@@ -184,7 +184,13 @@ mean over the worlds, `fpts_std` the sd, the 101 quantiles the marginal (`nba_pl
 record keeps each stat's drawn mean (`sim_<stat>`: the **drawn** column of the stat cell's hover against the **plan**)
 and the per-world samples (`field/optimal.py` solves the optimal lineup in each). A hand **fpts** pin moves the mean
 to the pin and scales the sd, the quantiles and the samples with it (`worlds.apply_fpts_pin`); the World's own number
-stays beside it. The mechanism and its calibration are in
+stays beside it (`fpts_model`). A player without a pin is not left at the World's mean either: he is drawn at
+`pub + public_weight x (World - pub)` (`worlds.blended`, config `projection.public_weight` 0.6; 1.0 = the World's number
+alone), scaled the same way. `worlds.level_of` is the one rule (a pin as typed, else the blend) and both readers apply
+it: the desk's draw (`ingest._draw_games`) and the draw the generator, the contest sim and the late swap read
+(`gamesim.draw.generate_player_samples`). Why 0.6: over 20 slates what was scored sat 0.56 of the way from the public
+number to ours, and where ours was 3+ above the public we ran 3.1 high
+([notes/public_blend_2026-11-23.md](notes/public_blend_2026-11-23.md); the gate is `scripts/nba/public_blend.py`). The mechanism and its calibration are in
 [field-and-simulation.md](field-and-simulation.md#the-draw-is-the-game-simulation).
 
 ### 11. Same-game correlation (the measurement; the sampler is the game simulation)
@@ -200,7 +206,8 @@ world, in the pie the five on the floor share.
 
 ## The public side (`field/public_projection.py`, `field/public_field.py`)
 
-Kept apart from ours and never moved by our edits. `pub_fpts` on `nba_player` is a replica of the
+Kept apart from ours and never moved by our edits (the other way round it does reach ours: every player's fantasy
+level is pulled toward it by `projection.public_weight`, step 10). `pub_fpts` on `nba_player` is a replica of the
 projection the field plays to (Stokastic, the provider the field model was fitted on): for priced
 players a fitted scale and shift on the DK points implied by the consensus prop means (within 1.13
 points of Stokastic held out), for unpriced players a ridge on history fantasy points, salary, starts

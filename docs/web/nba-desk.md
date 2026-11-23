@@ -202,7 +202,8 @@ under 8 minutes, then this season's games with a DNP row in red, his cut chance,
 row's minutes × his per-minute rate; green when the rate is the books', amber when the plan sits 15%+ from the books'
 mean). Layer 2, what came out: **fpts** (the World's mean ± sd over the worlds the game was drawn in; hover for each
 stat as planned and as drawn, the books' line and mean, the 10-50-90 of his night, the plan's total), **sim** (the
-number the field, the sim and the lineups use: the World's unless you type a number here), **val**, **opt** (the share of
+number the generator, the contest sim and the late swap use, greyed in the box: the World's mean pulled toward **pub** by
+config `projection.public_weight`, the hover says from what to what; a number typed here is used as is, never pulled), **val**, **opt** (the share of
 the solved worlds whose optimal lineup holds him, bold when the mean-projection optimal does; grey once a team was
 projected after the solve, a dash before the first Solve), **pub** and its **val**, **own**. The foot row adds each
 column up for the team (fpts: the World's, the plan's in the hover; opt: the worlds solved).

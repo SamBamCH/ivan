@@ -97,3 +97,39 @@ def test_store_merged_lays_the_draw_over_the_mapping():
     m = PS.merged(rec)
     assert list(m["fpts_mean"]) == [33.0, 18.0, 5.0] and m.loc["c", "fpts_std"] != m.loc["c", "fpts_std"] and m.loc["a", "minutes_p90"] == 38.0
     assert rec["n_worlds"] == 500 and m.loc["c", "quantiles"] is None
+
+
+def test_level_of_a_hand_pin_wins_and_the_rest_is_pulled_toward_the_public_number():
+    assert WS.blended(24.0, 20.0, 0.6) == 20.0 + 0.6 * 4.0 and WS.blended(18.0, 22.0, 0.5) == 20.0
+    assert WS.blended(24.0, 20.0, 1.0) == 24.0                                                      # weight 1: the World's number alone
+    assert WS.blended(24.0, None, 0.6) == 24.0 and WS.blended(24.0, 0.0, 0.6) == 24.0 and WS.blended(0.0, 20.0, 0.6) == 0.0     # nothing to pull toward
+    pins, pubs = {"a": 30.0}, {"a": 10.0, "b": 20.0}
+    assert WS.level_of("a", 24.0, pins, pubs, 0.6) == 30.0                                          # a hand fpts pin is never blended
+    assert abs(WS.level_of("b", 24.0, pins, pubs, 0.6) - 22.4) < 1e-9 and WS.level_of("c", 24.0, pins, pubs, 0.6) == 24.0
+    assert WS.public_weight({"projection": {"public_weight": 0.6}}) == 0.6 and WS.public_weight({}) == 1.0
+    assert WS.public_weight({"projection": {"public_weight": 7}}) == 1.0
+
+
+def test_the_lineups_draw_scales_every_player_to_his_level(monkeypatch):
+    """gamesim.draw.generate_player_samples (the generator, the contest sim, the late swap): a hand fpts pin and the public
+    blend reach the samples, as they reach the projection the desk shows."""
+    from ivan.sports.nba.gamesim import draw as D
+    rng = np.random.default_rng(0)
+    raw = {1: rng.gamma(4.0, 6.0, 500), 2: rng.gamma(4.0, 6.0, 500), 3: rng.gamma(4.0, 6.0, 500), 4: np.zeros(500)}
+
+    class _World:
+        pids = [1, 2, 3, 4]; names = ["pinned", "blended", "nopub", "zero"]
+        def to_player_samples(self):
+            return {k: v.copy() for k, v in raw.items()}
+
+    monkeypatch.setattr(W.World, "draw", classmethod(lambda cls, session, n=1000, seed=None, **kw: _World()))
+    monkeypatch.setattr(WS, "fpts_levels", lambda session, overrides=None: ({"pinned": 40.0}, {"pinned": 10.0, "blended": 14.0, "zero": 9.0}))
+    monkeypatch.setattr(WS, "public_weight", lambda config=None: 0.5)
+    out = D.generate_player_samples(None, n_samples=500, randomness=1.0, seed=3)
+    assert abs(out[1].mean() - 40.0) < 1e-6                                                         # the pin, not the blend
+    assert abs(out[2].mean() - (14.0 + 0.5 * (raw[2].mean() - 14.0))) < 1e-6                        # halfway to the public number
+    assert abs(out[2].std() / out[2].mean() - raw[2].std() / raw[2].mean()) < 1e-9                  # the shape of his night stays
+    assert np.allclose(out[3], raw[3]) and not out[4].any()                                         # no public number, or nothing drawn: untouched
+    monkeypatch.setattr(WS, "public_weight", lambda config=None: 1.0)
+    off = D.generate_player_samples(None, n_samples=500, randomness=1.0, seed=3)
+    assert np.allclose(off[2], raw[2]) and abs(off[1].mean() - 40.0) < 1e-6                         # weight 1: only the pin moves anything

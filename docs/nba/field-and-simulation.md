@@ -17,7 +17,9 @@ venv/bin/python scripts/nba/generate_lineups.py 10000 8 [--fresh] [--randomness 
 
 The count is split over worker processes. Each worker opens its own session, draws the slate's games
 (`gamesim.draw.generate_player_samples`: the game simulation, `ivan.sports.nba.gamesim.world.World`, up to 2,000
-worlds per call and resampled beyond that, every player's points in a world coming from the same simulated game) and
+worlds per call and resampled beyond that, every player's points in a world coming from the same simulated game; each
+player's samples are then scaled to his level, `projection.worlds.level_of`: a hand fpts pin as typed, else the World's mean
+pulled toward the public projection by `projection.public_weight`, the same numbers the desk shows) and
 solves one classic lineup per jittered sample
 (`field.solver.generate_single_classic_lineup`, an ILP under DK's roster PG/SG/SF/PF/C/G/F/UTIL,
 salary cap, min salary, max salary per team). Duplicate compositions are removed at the end. Draws are

@@ -302,6 +302,8 @@ def _draw_games(session: Session, slate: LiveSlate, pairs: Iterable[tuple], recs
     ctx = ctx or WS.context(session)
     n = int(n_worlds or WS.n_worlds())
     inputs = WS.game_inputs(session, ctx)
+    pins, pubs = WS.fpts_levels(session, overrides or {})
+    weight = WS.public_weight()
     done = []
     for team, opp in pairs:
         g = inputs.get(frozenset((str(team), str(opp))))
@@ -310,10 +312,13 @@ def _draw_games(session: Session, slate: LiveSlate, pairs: Iterable[tuple], recs
         sim = WS.simulate_game(session, ctx, g, n)
         for t in (sim.home, sim.away):
             frame, samples = sim.frames[t], sim.samples[t]
-            for name, ov in (overrides or {}).items():
-                v = ov.get("fpts") if isinstance(ov, dict) else None
-                if v is not None and name in frame.index:
-                    WS.apply_fpts_pin(frame, samples, name, float(v))
+            # each player's level: a hand fpts pin, else the World's mean pulled toward the public projection (projection.public_weight);
+            # the same rule the lineups' draw applies (gamesim.draw.generate_player_samples)
+            for name in list(frame.index):
+                mean = float(frame.loc[name, "fpts_mean"])
+                level = WS.level_of(name, mean, pins, pubs, weight)
+                if abs(level - mean) > 1e-9:
+                    WS.apply_fpts_pin(frame, samples, name, level)
             slate.write_sim(t, frame)
             rec = recs.get(t) or PSTORE.load(t)
             if rec is None:

@@ -39,6 +39,8 @@
  "projection": {
   "minutes_model": "rotation",
   "n_worlds": 1000,
+  "public_weight": 0.6,
+  "_public_weight_note": "public_weight (2026-11-23): how much of the gap between the World's fantasy mean and the public projection (pub_fpts) is ours; 1.0 = the World's number alone. Every player without a hand fpts pin is drawn at pub + weight x (World - pub), his samples scaled with it, on the desk and in the draw the generator, the contest sim and the late swap read. 20 slates rerun from the first tip record (2,177 player-games): what was scored sat 0.56 of the way from the public number to ours (under 1.0 on every slate, median 0.58); where ours was 3+ above the public (329, 0.8% owned) ours ran +3.1 high. docs/nba/notes/public_blend_2026-11-23.md.",
   "_n_worlds_note": "n_worlds (2026-11-09): worlds the game simulation draws per game when a team is projected (the desk's Refigure, a publish, project.py): every player's fantasy points, minutes and stats on the pool are the means over them, the sd and the 101 quantiles their spread. About 0.7 s a game at 1000. Replaced n_sims (the old minutes x rates Monte Carlo).",
   "rebalance": false,
   "salary_blend": true,

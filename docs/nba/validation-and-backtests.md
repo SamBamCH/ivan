@@ -313,6 +313,20 @@ inside it ([../web/nba-desk.md](../web/nba-desk.md#backtest-view-backtest-viewba
 A slate archived before 2026-10-23 has no tip record and cannot be rerun. First result (slate 156184, 2026-11-06, 500
 worlds): [notes/game_sim_fit_2026-11-07.md](notes/game_sim_fit_2026-11-07.md).
 
+## How much of our number to keep against the public's (`ivan.sports.nba.backtest.blend`, `scripts/nba/public_blend.py`)
+
+```bash
+venv/bin/python scripts/nba/public_blend.py [--since 2026-10-28] [--min-games 3] [-n 300] [--seed 0]
+```
+
+The gate behind `projection.public_weight`. Every held slate with a tip record is rerun from its first tip (the World's
+own mean: the rerun never applies the blend) and each player with a box score gives one row: ours, the tip record's
+`pub_fpts`, what he scored. Printed: the least-squares slope of `scored - pub` on `ours - pub`, pooled and per slate; the
+MAE with the weight fitted on the other slates; MAE and bias at weights 1, 0.75, 0.6, 0.5, 0; the bias by how far ours
+sat from the public number; and the 15 best players by projected value per slate under each weight (projected, scored,
+owned). Nothing is written. Read 2026-11-23 (20 slates, 2,177 player-games): slope 0.56, under 1.0 on every slate;
+[notes/public_blend_2026-11-23.md](notes/public_blend_2026-11-23.md).
+
 ## How the trailing history is weighted (`ivan.sports.nba.backtest.history_weights`, `scripts/nba/history_weights.py`)
 
 ```

@@ -18,9 +18,14 @@ the projection store and the desk hold for every player:
     context(session)                                   the WorldContext (profiles, foul rates, groups) cached per process on the history key
     n_worlds(config=None)                              config projection.n_worlds (default 1000): the one number every path draws at
     apply_fpts_pin(frame, samples, name, value)        a hand fpts pin: the mean becomes the pin, the sd, the quantiles and the samples scale
+    public_weight(config=None)                         config projection.public_weight: the share of the World's gap to the public projection kept
+    blended(mean, pub, weight)                         pub + weight x (mean - pub): the level of a player without a pin
+    fpts_levels(session, overrides=None)               (hand fpts pins, public projections) by name; level_of(name, mean, pins, pubs, weight) reads them:
+                                                       the one rule for a player's level, applied by ingest._draw_games and gamesim.draw alike
 
 The pool's fpts_mean, fpts_std, fpts_quantiles, minutes_p10 and minutes_p90 are these (live.LiveSlate.write_sim). The
-generator draws its own World for the field (gamesim.draw.generate_player_samples): the same inputs, the same distribution.
+generator draws its own World for the field (gamesim.draw.generate_player_samples): the same inputs, the same distribution,
+the same levels (level_of).
 """
 from __future__ import annotations
 
@@ -157,6 +162,55 @@ def simulate_game(session: Session, ctx: W.WorldContext, game: W.GameIn, n: Opti
                 p_home=float(np.mean(np.asarray(d["margin"]) > 0)), blowout=float(np.mean(np.abs(np.asarray(d["margin"])) >= BLOWOUT)),
                 p_ot=float(np.mean(d["overtime"] > 0)), garbage=float(np.mean(d["garbage_at"] >= 0)), garbage_on=bool(ctx.params.get("garbage", True)))
     return GameSim(home=game.home, away=game.away, n=n, seed=seed, frames=frames, samples=samples, game=info)
+
+
+def public_weight(config: Optional[dict] = None) -> float:
+    """config/nba.json projection.public_weight: how much of the gap between the World's fantasy mean and the public projection
+    is ours (1.0 = the World's number alone, the default without a config; 0.0 = the public's). Held to 0..1."""
+    try:
+        from ivan.core.config import cfg, load_config
+        return float(min(1.0, max(0.0, float(cfg(config if config is not None else load_config("nba"), "projection.public_weight", 1.0)))))
+    except Exception:   # noqa: BLE001 - no config: the World's number alone
+        return 1.0
+
+
+def blended(mean: float, pub, weight: float) -> float:
+    """The fantasy mean the sim and the lineups use for a player: the public projection plus `weight` of the World's gap to it.
+    The World's own number when the weight is 1, or when either number is missing or zero (nothing to pull toward)."""
+    try:
+        m = float(mean); p = float(pub) if pub is not None else 0.0
+    except (TypeError, ValueError):
+        return mean
+    if weight >= 1.0 or not np.isfinite(m) or not np.isfinite(p) or m <= 0 or p <= 0:
+        return m
+    return p + float(weight) * (m - p)
+
+
+def fpts_levels(session: Session, overrides: Optional[dict] = None) -> Tuple[Dict[str, float], Dict[str, float]]:
+    """
+    What moves a player's fantasy level off the World's own draw, by normalized name: (pins, pubs). pins: the hand fpts pins
+    (the desk's fpts box; `overrides` when the caller holds them, else the slate's overrides as layered). pubs: the pool's
+    public projection (nba_player.pub_fpts, a hand pub pin already in it). `level_of` reads them.
+    """
+    from ivan.sports.nba.models import NBAPlayer
+    from ivan.sports.nba.names import normalize_name
+    if overrides is None:
+        try:
+            from ivan.sports.nba.projection.live import read_overrides_full
+            overrides = read_overrides_full()
+        except BaseException:   # noqa: BLE001 - an unreadable overrides file (it raises SystemExit): no pins
+            overrides = {}
+    pins = {normalize_name(str(n)): float(v["fpts"]) for n, v in (overrides or {}).items() if isinstance(v, dict) and v.get("fpts") is not None}
+    pubs = {normalize_name(str(n)): float(p) for n, p in session.query(NBAPlayer.name, NBAPlayer.pub_fpts).all() if p}
+    return pins, pubs
+
+
+def level_of(name: str, mean: float, pins: Dict[str, float], pubs: Dict[str, float], weight: float) -> float:
+    """The fantasy mean a player is drawn at: his hand fpts pin when he has one (never blended), else the World's mean pulled
+    toward the public projection (`blended`)."""
+    if name in pins:
+        return float(pins[name])
+    return blended(mean, pubs.get(name), weight)
 
 
 def apply_fpts_pin(frame: pd.DataFrame, samples: Optional[dict], name: str, value: float) -> None:
