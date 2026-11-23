@@ -86,11 +86,14 @@ the sim, it is not where the random players come from, and it is not changed her
 
 ## Finding 3: the 240
 
-On 11-21 every team's planned minutes added to 240.0, so `stints.calibrate`'s scale (`240 / sum of the targets`) was 1.0
-on every team: the rescaling itself did nothing that night. It only acts when the pins do not add up, and then it moves
-every man on the team by the same factor, the pinned ones included.
+The pins are rescaled, on every team, and by more than it looks. Each team's planned minutes added to 240.0 on 11-21, but
+`stints.calibrate` scales the targets of everyone it draws to 240, and that includes the zero-minute men the plan left
+off (the fringe: each at his play chance x his few minutes). One team taken apart (BKN, slate 156723, 11-14): the rows
+added to 240, six fringe men added 22 expected minutes, the targets summed to 262 and every pin was scaled by 0.914
+before the draw: a 37 became 33.8 and was drawn at 34.8. (An earlier version of this note said the scale was 1.0; it had
+summed the planned rows only.)
 
-What the 20 slates show is that the pins are not met on average, in one direction:
+Across the 20 slates:
 
 | planned minutes | planned | drawn | played |
 |---|---|---|---|
@@ -99,13 +102,12 @@ What the 20 slates show is that the pins are not met on average, in one directio
 | 28-34 (priced) | 31.6 | 30.5 | 30.9 |
 | 34+ | 36.2 | 34.9 | 33.2 |
 
-The draw sits about a minute under the plan at every level: the planned men's drawn minutes added to 227 to 237 a team
-on 11-21, the rest going to the fringe men (planned zero, drawn in a share of the worlds). And the plan for the 34+ men
-is 3 minutes above what they play. So a pin is treated as the middle of a man's night with everyone in uniform, the team
-is forced to 240 on those terms, and the nights that are not like that (a fringe man plays, a rotation man sits, a
-blowout) come out of everyone. If a pin is to mean "when he plays", the total to hold at 240 is the expected one,
-`sum(minutes x chance of playing)` plus the fringe men's expected minutes, and the team page's total should show that
-number. Not changed here: it moves every team's minutes, so it needs the minutes gate (`rerun_slate.py --compare`).
+So the draw sits about a minute under the plan at every level, which is the fringe's share coming out of everyone in
+proportion; the planned men's drawn minutes added to 227 to 237 a team on 11-21. For the 34+ men the scale-down moves
+the draw toward what they play (planned 36.2, played 33.2), so the rescale is doing useful work by accident. What is
+wrong is that the page shows 240 and calls it balanced while the World works from 262. Shown and made editable on the
+branch `nba-play-chance` (the minutes total includes the fringe's expected minutes, and a play% box sets any man's
+chance): [play_chance_2026-11-23.md](play_chance_2026-11-23.md).
 
 ## The generator's width
 
