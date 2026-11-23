@@ -30,7 +30,7 @@ def team(request: Request, team: str):
 @slate.post("/team/{team}/pin", response_class=HTMLResponse)
 def pin(request: Request, team: str, player: str = Form(...), minutes: str = Form(""), fppm: str = Form(""), low: str = Form(""), high: str = Form(""),
         fpts: str = Form(""), pub: str = Form(""), points: str = Form(""), rebounds: str = Form(""), assists: str = Form(""), fg3m: str = Form(""),
-        steals: str = Form(""), blocks: str = Form(""), turnovers: str = Form("")):
+        steals: str = Form(""), blocks: str = Form(""), turnovers: str = Form(""), play: str = Form("")):
     """One row's hand values: blank clears that field. Minutes 0 scratches. A stat total (points, rebounds, assists, fg3m, steals,
     blocks, turnovers) pins that stat for the game: its per-minute rate becomes total / minutes, the other stats keep the model's."""
     if (b := _busy(request)) is not None:
@@ -53,8 +53,11 @@ def pin(request: Request, team: str, player: str = Form(...), minutes: str = For
         if desk.priced_total(team, key) and new_fppm is not None and new_fppm != old.get("fppm"):
             desk.flash.append(f"{key}: fppm overridden on a priced player; the books' total no longer holds for him")
         new_fpts, new_pub = _num(fpts, "fpts"), _num(pub, "pub")
+        new_play = _num(play, "play")
+        if new_play is not None and not 0 <= new_play <= 100:
+            desk.flash.append(f"{key}: play {new_play:g} ignored: a percent, 0 to 100"); new_play = None
         stat_vals = {k: _num(v, k) for k, v in dict(points=points, rebounds=rebounds, assists=assists, fg3m=fg3m, steals=steals, blocks=blocks, turnovers=turnovers).items()}
-        desk.set_override(key, minutes=new_min, fppm=new_fppm, min_low=lo, min_high=hi, fpts=new_fpts, pub=new_pub, **stat_vals)
+        desk.set_override(key, minutes=new_min, fppm=new_fppm, min_low=lo, min_high=hi, fpts=new_fpts, pub=new_pub, play=new_play, **stat_vals)
         desk.reproject(team)                                  # the solve re-balances the team around the edit and the game is drawn again
         if new_pub != old.get("pub"):
             # the public number moved: the stored public projection follows at once; the field built on it waits for the next

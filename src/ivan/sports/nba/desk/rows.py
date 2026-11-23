@@ -229,6 +229,17 @@ class RowsMixin:
             if fringe and name in proj.index and not pd.isna(proj.loc[name].get("minutes_sim", np.nan)):
                 min_sim = float(proj.loc[name]["minutes_sim"])              # what the World drew for him across his play-worlds
             p_cut = None if r is None or pd.isna(r.get("p_cut", np.nan)) else float(r["p_cut"])
+            # the share of the worlds he gets on the floor: his hand play chance, else what the last draw gave him (a zero-minute
+            # man: the chance he gets his few minutes); None before a draw
+            p_zero_now = None if r is None or pd.isna(r.get("p_zero", np.nan)) else float(r["p_zero"])
+            if fringe:
+                play = fr_p
+            elif out:
+                play = None
+            elif override_of(self.overrides, name).get("play") is not None:
+                play = min(1.0, max(0.0, float(override_of(self.overrides, name)["play"]) / 100.0))
+            else:
+                play = None if p_zero_now is None else 1.0 - p_zero_now
             p_zero = None if r is None or pd.isna(r.get("p_zero", np.nan)) else float(r["p_zero"])
             opt = self.optimal_of(p.id)
             ov = override_of(self.overrides, name)
@@ -254,7 +265,7 @@ class RowsMixin:
                              fppm_pin=ov.get("fppm"), low_pin=ov.get("min_low"), high_pin=ov.get("min_high"), stats=stats,
                              fpts_pin=ov.get("fpts"), pub_pin=ov.get("pub"), fpts_model=fpts_model, fpts_plan=plan,
                              p10=None if q is None else q[10], p50=None if q is None else q[50], p90=None if q is None else q[90], min_sim=min_sim,
-                             opt=opt.get("share"), opt_mean=bool(opt.get("in_mean")), p_cut=p_cut, p_zero=p_zero, fringe=fringe, fringe_p=fr_p, fringe_minutes=fr_min,
+                             opt=opt.get("share"), opt_mean=bool(opt.get("in_mean")), p_cut=p_cut, play=play, play_pin=ov.get("play"), p_zero=p_zero, fringe=fringe, fringe_p=fr_p, fringe_minutes=fr_min,
                              minutes_sd=None if r is None or r.get("minutes_sd") is None or pd.isna(r.get("minutes_sd")) else float(r["minutes_sd"]),
                              layer=self._layer_of(name), local=dict(self.local_overrides.get(name, {})), published_pins=self._published_of(name),
                              fpts=fpts, sd=sd,

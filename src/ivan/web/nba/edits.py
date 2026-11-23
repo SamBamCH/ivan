@@ -33,7 +33,7 @@ def _apply_pin_rows(team: str, rows: list) -> tuple[list, int, int]:
             continue
         old = override_of(desk.overrides, key)
         vals = {}
-        for k in ("minutes", "fppm", "fpts", "pub", *STAT_KEYS):
+        for k in ("minutes", "fppm", "fpts", "pub", "play", *STAT_KEYS):
             if k in r:
                 try:
                     vals[k] = _num(r.get(k), k)

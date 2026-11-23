@@ -46,6 +46,7 @@ class RosterPlayer:
     minutes_high: float | None = None
     position: str | None = None                    # DK eligibility ("PF/C"): the minutes solve's position group
     market_means: dict[str, float] | None = None   # stat -> the books' consensus mean: the solve's book-implied minutes anchor
+    play_override: float | None = None             # hand-set chance he plays tonight (0..1): replaces the cut history's (the desk's play box)
 
 
 @dataclass
@@ -266,13 +267,17 @@ def project_team(
         s_row = srow(name)
         own = None if s_row is None or "cut10" not in s_row.index else float(s_row["cut10"])
         held = by_name[name].minutes_override is not None               # a typed minutes pin; a locked row holds his minutes when he plays, not whether he does
+        p_cut = CUTS.cut_probability(cut_table, mins, own, starter=bool(by_name[name].starter), held=held, status=by_name[name].status, mode=cut_mode)
+        play_pin = by_name[name].play_override
         rec = {"player_name": name, "minutes": mins, "baseline": r["baseline"],
                "pinned": bool(alloc.loc[name, "pinned"]), "usage_mult": float(bump[name]),
                "games": r["games"], "fpm": fpm, "priced": r["priced"], "fpm_pinned": fpm_override is not None,
                "band_pinned": tau_from_band(by_name[name].minutes_low, by_name[name].minutes_high) is not None,
                "stat_pinned": sorted(stat_pins),
                "role": roles[name], "p_out": p_out[name], "rates": rates, "fringe": False,
-               "p_cut": CUTS.cut_probability(cut_table, mins, own, starter=bool(by_name[name].starter), held=held, status=by_name[name].status, mode=cut_mode),
+               "p_cut": p_cut,
+               # a hand play chance (the desk's play box): the share of the worlds he gets on the floor, whatever his cut history; None = the draw's own
+               "p_play": None if play_pin is None else float(play_pin),
                "cut10": own, "fringe_p": 0.0, "fringe_minutes": 0.0,
                "minutes_sd": None if s_row is None or "min_sd20" not in s_row.index or pd.isna(s_row["min_sd20"]) else float(s_row["min_sd20"])}
         for s in STATS:
@@ -287,10 +292,13 @@ def project_team(
         r = recs[p.name]; s_row = srow(p.name)
         own = None if s_row is None or "cut10" not in s_row.index else float(s_row["cut10"])
         fp, fm, _ = CUTS.fringe_profile(cut_table, own)
+        play_pin = getattr(p, "play_override", None)
+        if play_pin is not None:
+            fp = float(play_pin)                          # a hand play chance on a zero-minute man: how often he gets his few minutes
         rates = {s: r["rates"][s] for s in STATS}
         rec = {"player_name": p.name, "minutes": 0.0, "baseline": r["baseline"], "pinned": False, "usage_mult": 1.0, "games": r["games"], "fpm": r["fpm"],
                "priced": r["priced"], "fpm_pinned": False, "band_pinned": False, "stat_pinned": [], "role": "deep", "p_out": 0.0, "rates": rates, "fringe": True,
-               "p_cut": 0.0, "cut10": own, "fringe_p": fp, "fringe_minutes": fm, "minutes_sd": None, "fpts_mean": 0.0}
+               "p_cut": 0.0, "p_play": None if play_pin is None else float(play_pin), "cut10": own, "fringe_p": fp, "fringe_minutes": fm, "minutes_sd": None, "fpts_mean": 0.0}
         for s in STATS:
             rec[f"proj_{s}"] = 0.0
         rows.append(rec)

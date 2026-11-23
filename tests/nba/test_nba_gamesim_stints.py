@@ -143,3 +143,34 @@ def test_calibrate_puts_the_minutes_on_the_targets():
     assert np.abs(np.median(d["minutes"], axis=0) - np.array(targets)).max() < 2.5
     short = T.calibrate(_team(), p, [30, 30, 28, 26, 24, 20, 18, 16, 8])   # 200 minutes asked for: scaled to the 240 the team plays
     assert np.isclose(short["scale"], 1.2) and np.abs(short["tilt"]).max() < 6.0
+
+
+def _man(i, minutes, **kw):
+    from ivan.sports.nba.gamesim.world import PlayerIn
+    cells = [1] * 24 + [0] * 24 if i < 5 else [0] * 48
+    return PlayerIn(pid=i, name=f"p{i}", team="AAA", minutes=minutes, rates={}, cells=cells, boundary_sd=1.5, fpts_mean=minutes, fpts_std=8.0, **{"p_out": 0.0, **kw})
+
+
+def _played(side, n):
+    """The share of the worlds each man gets on the floor, the side stepped through the whole game."""
+    on = np.zeros((n, len(side.team.names)), dtype=bool)
+    for j in range(T.N_STEPS):
+        on |= side.stepper.step(j, np.zeros(n))
+    return on.mean(axis=0)
+
+
+def test_a_hand_play_chance_is_the_share_of_the_worlds_the_man_gets_on_the_floor():
+    """The desk's play box (the pool's p_play): 100 plays him in every world whatever his cut history and his status, 40 in 40% of them."""
+    mins = [34, 32, 30, 28, 26, 22, 20, 18, 16, 8, 6]; n = 1500
+    share = {f"p{i}": 0.5 for i in range(11)}
+    ctx = T.Context(_params(), {}, {})
+    hist = [_man(i, m, p_cut=0.0 if i < 5 else 0.6) for i, m in enumerate(mins)]
+    base = _played(ctx.side("AAA", hist, n, np.random.default_rng(0), 0.0, 13.0, {}, dnp_share=share, pool=True, pool_scale=1.0), n)
+    assert base[:5].min() == 1.0 and base[9] < 0.72 and base[10] < 0.72                                # the history: 30% of nights sat whole, and a short man is not always reached
+    said = [_man(i, m, p_cut=0.0 if i < 5 else 0.6, p_out=0.3 if i == 9 else 0.0, p_play={9: 1.0, 10: 0.4, 6: 0.25}.get(i)) for i, m in enumerate(mins)]
+    got = _played(ctx.side("AAA", said, n, np.random.default_rng(0), 0.0, 13.0, {}, dnp_share=share, pool=True, pool_scale=1.0), n)
+    assert got[9] > 0.985                                                                              # 'he plays tonight': every world, the 60% cut rate and the 30% scratch chance set aside
+    assert abs(got[10] - 0.4) < 0.05 and abs(got[6] - 0.25) < 0.05                                     # a chance is the chance
+    assert got[:5].min() == 1.0 and abs(got[7] - base[7]) < 0.06                                       # nobody else's night is rewritten
+    off = _played(ctx.side("AAA", said, n, np.random.default_rng(0), 0.0, 13.0, {}, pool=False), n)
+    assert off[9] > 0.985 and abs(off[10] - 0.4) < 0.05                                                # the rotation not drawn per world: a hand chance still holds

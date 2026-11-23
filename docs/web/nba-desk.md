@@ -198,7 +198,7 @@ priced players, the flags.
 The grid's columns, right of the 48 minute cells, are the two layers side by side. Layer 1, what you tell the
 simulation: **min** (his minutes, a pin box; hover for the minutes the World drew over his own games, the same chart
 as a stat's, with the set minutes as a dashed line on it, the drawn median and mean, the 10-90 band, the share of worlds he plays and the share
-under 8 minutes, then this season's games with a DNP row in red, his cut chance, and his own minutes sd), then one column per stat, **pts reb ast 3pm stl blk tov** (the plan for the game: the
+under 8 minutes, then this season's games with a DNP row in red, his cut chance, and his own minutes sd), **play%** (the share of the worlds he gets on the floor tonight: grey = what the last draw gave him, his cut history and the stint draw together; type a number to say otherwise, 100 = he plays tonight, and on a zero-minute row the chance he gets his few minutes, 0 to take him out of the draw; `Desk.team_rows`' `play`), then one column per stat, **pts reb ast 3pm stl blk tov** (the plan for the game: the
 row's minutes × his per-minute rate; green when the rate is the books', amber when the plan sits 15%+ from the books'
 mean). Layer 2, what came out: **fpts** (the World's mean ± sd over the worlds the game was drawn in; hover for each
 stat as planned and as drawn, the books' line and mean, the 10-50-90 of his night, the plan's total), **sim** (the
@@ -206,7 +206,11 @@ number the generator, the contest sim and the late swap use, greyed in the box: 
 config `projection.public_weight`, the hover says from what to what; a number typed here is used as is, never pulled), **val**, **opt** (the share of
 the solved worlds whose optimal lineup holds him, bold when the mean-projection optimal does; grey once a team was
 projected after the solve, a dash before the first Solve), **pub** and its **val**, **own**. The foot row adds each
-column up for the team (fpts: the World's, the plan's in the hover; opt: the worlds solved).
+column up for the team (fpts: the World's, the plan's in the hover; opt: the worlds solved). The **min** total is what the
+team is asked to play: the rows' minutes, with `+N` beside it for what the zero-minute men are expected to take (each one's
+few minutes x his play%). The two together should be 240; red when they are not, and the hover says the factor the World
+will scale every man's minutes by (rows 240 + 22 from the fringe: every pin x 0.92). Bring it back by lowering minutes or
+typing a zero-minute man's play% down.
 
 Every stat cell is a pin box and a hover. **Hover**: a chart of that stat, **his games** (blue: the share of the games he
 played this season at each value; last season's are added when he has under five) against **ours tonight** (orange: the
@@ -245,8 +249,8 @@ What a typed minutes number goes through, in plain words (the code-level version
 
 Inputs on the row:
 
-- **minutes** pins (0 scratches); a **stat** total per column; **fpts** (sim) pin; **pub** pin; blank unpins. Saved to
-  `minutes_overrides.csv` at once (columns `minutes, fppm, min_low, min_high, starter, fpts, pub, points, rebounds,
+- **minutes** pins (0 scratches); **play%** (0 to 100); a **stat** total per column; **fpts** (sim) pin; **pub** pin; blank unpins. Saved to
+  `minutes_overrides.csv` at once (columns `minutes, fppm, min_low, min_high, starter, fpts, pub, play, points, rebounds,
   assists, fg3m, steals, blocks, turnovers`); the team re-projects and is written to the pool (`/team/<TEAM>/pin`;
   **Refigure** and the pipeline buttons send every typed box the same way). The older **fppm** pin (every rate scaled
   together) is still read from the file and noted in the fpts hover; the stat boxes override it stat by stat.

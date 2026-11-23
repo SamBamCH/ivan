@@ -124,6 +124,14 @@ players of every tip record). A named starter is certain; a typed minutes pin (M
 hover shows the cut chance, the blank rows under the grid say `plays 39% · 8 min`
 ([notes/minutes_distribution_2026-11-10.md](notes/minutes_distribution_2026-11-10.md)).
 
+**A hand play chance overrides all of it for one man** (the team page's **play%** box; `play` in `minutes_overrides.csv`, in percent;
+`RosterPlayer.play_override` → the frame's `p_play` → `nba_player.p_play`, the hand value only). It is the share of the worlds
+he gets on the floor, whatever his cut history and his status say: 100 for a man who has been cut lately and plays tonight,
+40 for a toss-up. On a zero-minute man it is the chance he gets his few minutes (it also becomes his `fringe_p`; 0 takes
+him out of the draw). How the World honours it is in
+[field-and-simulation.md](field-and-simulation.md#the-draw-is-the-game-simulation); why, and what the minutes total now
+shows, in [notes/play_chance_2026-11-23.md](notes/play_chance_2026-11-23.md).
+
 ### 7. The rotation skeleton (`skeleton.py`, `rotation.py`, `team_profile.py`; config `minutes_model = rotation`)
 
 `rotation.curves` gives, per player, the recency-weighted share of recent games he was on the floor

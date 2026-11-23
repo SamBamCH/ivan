@@ -104,6 +104,7 @@ class NBAPlayer(NBABase):
     p_cut           = Column(Float,     nullable=True)   # the soft pool (projection/cuts.py): P(tonight's rotation does not hold for him: under 8 minutes)
     fringe_p        = Column(Float,     nullable=True)   # a player the mapping left at zero: P(he plays anyway) ...
     fringe_minutes  = Column(Float,     nullable=True)   # ... and the minutes he takes when he does
+    p_play          = Column(Float,     nullable=True)   # a hand play chance (the desk's play box): the share of the worlds the World gets him on the floor, whatever his cut history; NULL = the draw's own (a zero-minute man's hand chance is his fringe_p)
     minutes_sd      = Column(Float,     nullable=True)   # his own spread: sd of his minutes over his last 20 games played (history.min_sd20)
     status_changed_at = Column(DateTime, nullable=True)  # when he was last downgraded (to an out status, out of the five; changes.mark_status_changes): a prop
                                                         # a book posted before it priced his old role and does not count for him (market.fresh_rows cutoffs)

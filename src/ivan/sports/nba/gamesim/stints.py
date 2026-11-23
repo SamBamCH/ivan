@@ -794,12 +794,14 @@ def draw(team: TeamIn, p: dict, n: int, rng: np.random.Generator, margin: Option
 class Stepper:
     """The draw one step at a time: step(j, margin) returns who is on the floor during step j in each world, then makes the step's substitutions."""
     def __init__(self, team: TeamIn, p: dict, n: int, rng: np.random.Generator, tables: Optional[_Tables] = None, avail: Optional[np.ndarray] = None,
-                 tilt_world: Optional[np.ndarray] = None):
+                 tilt_world: Optional[np.ndarray] = None, must: Optional[np.ndarray] = None):
         """avail (n, k): who is in uniform in each world (a scratched starter's place at the tip goes to a draw from his usual replacements);
-        tilt_world (n, k): added to the team's tilt in that world (a night the coach does not use a man)."""
+        tilt_world (n, k): added to the team's tilt in that world (a night the coach does not use a man);
+        must (n, k): worlds a man is sure to get on the floor (a hand play chance): unused at a period break, he is one of the five that start the next."""
         self.t = team; self.T = tables or _Tables(p); self.n = n; self.rng = rng
         k = len(team.names); self.k = k
         self.avail = np.ones((n, k), dtype=bool) if avail is None else np.asarray(avail, dtype=bool)
+        self.must = None if must is None else np.asarray(must, dtype=bool)
         self.tilt = team.tilt[None, :] + (0.0 if tilt_world is None else np.asarray(tilt_world, dtype=float))
         f = np.array([[p["flow"].get(DOMAINS["group"][a], {}).get(DOMAINS["group"][b], 1.0) for b in team.group] for a in team.group])
         np.fill_diagonal(f, 0.0)
@@ -835,6 +837,8 @@ class Stepper:
             rb = np.where(self.on, 0, np.minimum((rest_end - 1e-6) // 120, 10)).astype(int)
             z = (T.b0 + T.b_p[bp, st, self.on.astype(int)] + self.role_b[None, :] + T.b_s[bp, mb, st] + T.b_f[trouble, bp] + T.b_r[rb, self.on.astype(int)]
                  + BREAK_TILT * self.tilt)
+            if self.must is not None:
+                z = z + 1e3 * (self.must & ~self.used)                         # a man who is to play tonight and has not: on at this break
             z = np.where(can, z, -1e9) + rng.gumbel(size=(n, k))
             top = np.argsort(-z, axis=1)[:, :5]
             new = np.zeros((n, k), dtype=bool); np.put_along_axis(new, top, True, axis=1)
@@ -890,7 +894,7 @@ def calibrate(team: TeamIn, p: dict, targets: Sequence[float], margin: Optional[
     whatever the tilts, so only the differences between them can be solved: the targets are first scaled to the 240
     the team will play (`scale`, 1.0 when they already add up) and the tilts are kept centred, which leaves how often
     the team substitutes where the history has it. Returns tilt, achieved, resid (against the scaled targets), scale,
-    and sets team.tilt.
+    zero (the share of the worlds each man never gets on the floor, everyone in uniform), and sets team.tilt.
     """
     tg = np.asarray(targets, dtype=float); T = tables or _Tables(p)
     scale = 240.0 / tg.sum() if tg.sum() > 0 else 1.0
@@ -906,7 +910,7 @@ def calibrate(team: TeamIn, p: dict, targets: Sequence[float], margin: Optional[
             break
         tilt = tilt + np.clip((tg - got) / TILT_MINUTES, -1.0, 1.0) * (0.9 if r < rounds // 2 else 0.6)
         tilt = np.clip(tilt - float((wt * tilt).sum()), -6.0, 6.0)
-    return {"tilt": tilt, "achieved": got, "resid": got - tg, "scale": scale}
+    return {"tilt": tilt, "achieved": got, "resid": got - tg, "scale": scale, "zero": (d["minutes"] <= 0).mean(axis=0)}
 
 
 # ----------------------------------------------------------------------------- the draw against played games
@@ -1052,7 +1056,11 @@ class Context:
         chance (p_cut x the DNP share of his cut nights; a fringe man 1 - fringe_p), the number sitting held near its expectation so the
         men at the end of the bench trade places from world to world; a man who plays is steered to his minutes as before (the minutes are
         his minutes when he plays), a fringe man who plays to his fringe minutes. No token-minute nights are added: the stint draw's own
-        spread makes them."""
+        spread makes them.
+        A hand play chance (q.p_play, the desk's play box) replaces all of that for the man: he gets on the floor in that share of the
+        worlds. The stint draw alone leaves him off in a share z of them (`calibrate`'s zero); under 1 - z he sits the rest of the
+        nights whole, over it he is put on at a period break in as many of the worlds as it takes (`Stepper(must=)`). The number is the
+        whole of his chance: his status's scratch chance (p_out) is not drawn on top of it."""
         names = [q.name for q in players]
         target = np.array([q.minutes if q.minutes > 0 else q.fringe_p * q.fringe_minutes for q in players], dtype=float)
         first = np.array([bool(q.cells[0]) if q.cells else False for q in players])
@@ -1064,9 +1072,15 @@ class Context:
         key = (team, tuple(names), tuple(np.round(target, 1)), tuple(starter), round(float(expected_margin), 1))
         if key not in self._tilts:
             cal = calibrate(tin, self.p, target, margin_paths(300, expected_margin, sd_margin, np.random.default_rng(5)), tables=self.tables)
-            self._tilts[key] = cal["tilt"]
-        tin.tilt = self._tilts[key]
-        avail = rng.random((n, len(players))) >= np.array([q.p_out for q in players])[None, :]
+            self._tilts[key] = (cal["tilt"], cal["zero"])
+        tin.tilt, zero = self._tilts[key]
+        said = np.array([getattr(q, "p_play", None) is not None for q in players])
+        want = np.array([float(q.p_play) if s else 1.0 for q, s in zip(players, said)]).clip(0.0, 1.0)
+        gets = 1.0 - np.clip(zero, 0.0, 1.0)                                    # the share of the worlds the stint draw gets him on by itself
+        sit_said = np.where(said & (gets > 0), np.clip(1.0 - want / np.maximum(gets, 1e-9), 0.0, 1.0), np.where(said, 1.0 - want, 0.0))
+        must_p = np.where(said & (want > gets) & (gets < 1.0), (want - gets) / np.maximum(1.0 - gets, 1e-9), 0.0)
+        # the scratch chance of his status; a man with a hand play chance has it inside that number
+        avail = rng.random((n, len(players))) >= np.array([0.0 if s else q.p_out for q, s in zip(players, said)])[None, :]
         tilt_w = np.zeros((n, len(players)))
         if cuts:
             cut = rng.random((n, len(players))) < np.array([q.p_cut for q in players])[None, :]
@@ -1076,13 +1090,17 @@ class Context:
             fringe = np.array([q.minutes <= 0 and q.fringe_p > 0 for q in players])
             sit_p = np.array([(1.0 - q.fringe_p) if f else min(SIT_MAX, pool_scale * q.p_cut * (dnp_share or {}).get(q.name, 0.0)) for q, f in zip(players, fringe)])
             sit_p = np.where(starter, 0.0, sit_p)                              # the five at the tip play
+            sit_p = np.where(said, sit_said, sit_p)                            # a hand play chance is the man's own, the five included
             avail &= ~sit_draw(sit_p, n, rng)
             # a fringe man's target is his unconditional minutes (fringe_p x fringe_minutes): in the worlds he plays, lift him to the minutes he plays
             lift = np.array([(q.fringe_minutes - q.fringe_p * q.fringe_minutes) / TILT_MINUTES if f else 0.0 for q, f in zip(players, fringe)])
             tilt_w = tilt_w + lift[None, :]
+        elif said.any():                                                       # the rotation not drawn per world: a hand chance still holds
+            avail &= ~sit_draw(sit_said, n, rng)
         short = avail.sum(axis=1) < 5                                          # never fewer than five in uniform
         avail[short] = True
-        return Side(tin, Stepper(tin, self.p, n, rng, self.tables, avail, tilt_w), avail)
+        must = (rng.random((n, len(players))) < must_p[None, :]) if must_p.any() else None
+        return Side(tin, Stepper(tin, self.p, n, rng, self.tables, avail, tilt_w, must), avail)
 
 
 SIT_MAX = 0.9                # no man in the pool sits more often than this

@@ -114,7 +114,15 @@ the stint draw it puts the bench low). **Who the coach uses tonight is drawn per
 night with his own chance (`gamesim.rotation_pool_scale` x `p_cut` x the DNP share of his cut nights; a fringe man `1 -
 fringe_p`), the number sitting held within one of its expectation so the end of the bench trades places from world to
 world; a man who plays is steered to his minutes, which are therefore his minutes when he plays, and a sitter's minutes
-go to the others. Gate on 13 slates: the 12-20 minute bench sits out 10% of worlds against 10% of real nights (3% without
+go to the others. **A hand play chance** (`nba_player.p_play`, the desk's play% box) replaces that reading for the man, and his
+status's scratch chance with it: he gets on the floor in exactly that share of the worlds (`stints.Context.side`). The stint
+draw by itself can leave a man off in a share of the worlds even in uniform (`calibrate`'s `zero`: small for a rotation
+man); under what the draw gives, he sits the rest of the nights whole, over it he is put on at a
+period break in as many worlds as it takes (`Stepper(must=)`: unused at a break, he is one of the five that start the next
+period). Every reader of the World gets it, since they all draw from the pool: the desk's projection, the generator, the
+contest sim, the late swap. **The minutes are scaled to 240 over everyone drawn**: `calibrate` scales the targets of
+the rows *and* of the zero-minute men (each at `fringe_p x fringe_minutes`) to 240, so six fringe men worth 22 expected
+minutes turn a 37 into 33.8 before the draw; the team page's minutes total shows the same sum. Gate on 13 slates: the 12-20 minute bench sits out 10% of worlds against 10% of real nights (3% without
 it) and scores under its own drawn 10th percentile 11% of the time instead of 19%, minutes MAE 5.46 against 5.49
 ([notes/rotation_pool_2026-11-19.md](notes/rotation_pool_2026-11-19.md)). Rerun of 25 slates, 2026-11-16: minutes MAE 4.97 against 5.31 published and
 fantasy points 7.60 against 7.92 ([notes/stint_model_2026-11-16.md](notes/stint_model_2026-11-16.md)). The tables are `data/nba/models/gamesim/stints.json` (`gamesim.py fit-stints`).

@@ -161,7 +161,7 @@ def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Pat
             boundary_sd=float(p["boundary_sd"]) if p.get("boundary_sd") else default_spread(float(p.get("minutes_proj") or 0.0)), p_out=float(p.get("p_out") or 0.0),
             fpts_mean=float(p.get("fpts_mean") or 0.0), fpts_std=float(p.get("fpts_std") or 0.0),
             p_cut=float(p.get("p_cut") or 0.0), fringe_p=float(p.get("fringe_p") or 0.0), fringe_minutes=float(p.get("fringe_minutes") or 0.0),
-            minutes_sd=float(p["minutes_sd"]) if p.get("minutes_sd") else None))
+            minutes_sd=float(p["minutes_sd"]) if p.get("minutes_sd") else None, p_play=None if p.get("p_play") is None else float(p["p_play"])))
     meta = dict(tip=tip.isoformat(timespec="minutes"), players=len(players), lined=sum(1 for g in games.values() if g.total is not None), games=len(games),
                 record=rec["meta"])
     return list(games.values()), day, meta
