@@ -294,7 +294,18 @@ venv/bin/python scripts/nba/rerun_slate.py --slate 156184 --rotation stints --no
 venv/bin/python scripts/nba/rerun_slate.py --compare plan,stints [--since 2026-11-01] [-n 400]  # every slate with a tip record under each rotation, scorecards pooled
 venv/bin/python scripts/nba/rerun_slate.py --compare stints,states --since 2026-11-09 --states-model FILE   # states = the stint draw steered by the state of each man's night
 venv/bin/python scripts/nba/fit_minutes_states.py [--until 2026-11-08 --out FILE] [--write]     # the minutes-by-state table (projection.minutes_states) and its leave-one-slate-out card
+venv/bin/python scripts/nba/rerun_slate.py --compare stints,props [--since ...]                 # props = every priced player solved to his prop's target (gamesim.prop_targets)
+venv/bin/python scripts/nba/prop_targets.py [--since ...] [--csv FILE] [--write]                # the props against what happened, and the line that takes a market mean to the real mean
 ```
+
+`prop_targets.py` (`ivan.sports.nba.backtest.props`) reads every slate's first tip record: each priced player's market
+mean per stat beside the main line it came from, that line's de-vigged P(over), and the real number (0 when he did not
+play). It prints how often the lines went over, the market mean against the real mean by stat and role and by the minutes
+really played against the pin, the fit `real = a + b x market mean` per stat and role, and on slates the fit did not see
+the bias and MAE of the market mean, one line per stat, a line per role and the main line itself. `--write` keeps the
+fit as `target` in `data/nba/models/projection_calibration.json`; `projection.market.target_mean` reads it (the code's
+own numbers when the file has none), and the rerun's targets come from the record's props through it
+(`rerun.targets_from_record`).
 
 `fit_minutes_states.py` fits what `gamesim.minutes_states` steers to (the centres per state and the bench's DNP chance,
 [field-and-simulation.md](field-and-simulation.md)) from every slate's first tip record against the box scores, prints the

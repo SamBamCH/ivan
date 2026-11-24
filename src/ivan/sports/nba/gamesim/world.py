@@ -85,6 +85,7 @@ class PlayerIn:
     fringe_p: float = 0.0               # a player the plan left at zero: P(he plays anyway) ...
     fringe_minutes: float = 0.0         # ... and the minutes he takes when he does
     minutes_sd: Optional[float] = None  # his own spread: the sd of his minutes over his recent games (history.min_sd20)
+    targets: Optional[Dict[str, float]] = None   # stat (PROP_STATS) -> the books' mean of it tonight: what his drawn mean is solved to (gamesim.prop_targets)
 
 
 @dataclass
@@ -141,6 +142,16 @@ def pool_setting() -> tuple:
         return False, 1.0
 
 
+def targets_setting() -> bool:
+    """config/nba.json gamesim.prop_targets: whether a priced player's drawn mean of each priced stat is solved to the books' mean
+    and the team's points to the line (`solve_targets`). Off without a config."""
+    try:
+        from ivan.core.config import cfg, load_config
+        return bool(cfg(load_config("nba"), "gamesim.prop_targets", False))
+    except Exception:   # noqa: BLE001 - no config file: the default
+        return False
+
+
 def states_setting() -> bool:
     """config/nba.json gamesim.minutes_states: with rotation = stints, whether a man's minutes are steered by the state of his night
     (starts / off the bench / does not play: projection.minutes_states) instead of to the pin. Off without a config."""
@@ -188,6 +199,8 @@ class WorldContext:
             params.setdefault("rotation_pool_scale", scale)
         if "minutes_states" not in params:
             params["minutes_states"] = states_setting()
+        if "prop_targets" not in params:
+            params["prop_targets"] = targets_setting()
         st = None
         if params["rotation"] == "stints":
             from ivan.sports.nba.gamesim import stints as ST
@@ -218,12 +231,49 @@ def _rates_of(p, league_rates: Dict[str, float]) -> Dict[str, float]:
 LEAGUE_RATES = {"points": 0.47, "rebounds": 0.185, "assists": 0.105, "steals": 0.031, "blocks": 0.021, "turnovers": 0.055, "fg3m": 0.055}
 
 
+TARGET_MIN_MINUTES = 8.0          # a prop is a target only for a man the plan has on the floor this long
+NEWS_BASIS_MINUTES = 15.0         # a priced teammate the rates were fetched with at this many minutes, now at zero: news after the props
+NEWS_LO, NEWS_HI = 0.6, 1.6       # how far a stale prop moves with the man's minutes until the books repost
+
+
+def live_targets(session: Session, players) -> Dict[str, Dict[str, float]]:
+    """
+    Normalized name -> {stat: what the books' prop says he will do tonight}, from the slate's market rates (nba_market_rate: the
+    books' mean and the minutes he projected to when the props were fetched) through projection.market.target_mean (the line per
+    stat and role that takes the market mean to the real mean). The prop holds whatever the minutes pin says, with one exception:
+    when a priced teammate the rates were fetched with at NEWS_BASIS_MINUTES or more is now at zero (ruled out after the props
+    were posted), the team's props are stale until the books repost, and each target moves with the man's own minutes against
+    those at the fetch (held to NEWS_LO .. NEWS_HI). Empty without the table.
+    """
+    from ivan.sports.nba.names import normalize_name
+    from ivan.sports.nba.projection.market import load_calibration, target_mean
+    try:
+        from ivan.sports.nba.models import NBAMarketRate
+        rows = session.query(NBAMarketRate).all()
+    except Exception:   # noqa: BLE001 - a slate file without the table
+        return {}
+    means: Dict[str, Dict[str, float]] = {}; basis: Dict[str, float] = {}
+    for r in rows:
+        if r.stat in PROP_STATS and r.market_mean and float(r.market_mean) > 0:
+            means.setdefault(r.player_name, {})[r.stat] = float(r.market_mean); basis[r.player_name] = float(r.basis_minutes or 0.0)
+    now = {normalize_name(p.name): (float(p.minutes_proj or 0.0), p.team, bool(p.rotation_cells[0]) if isinstance(p.rotation_cells, list) and p.rotation_cells else None) for p in players}
+    news = {now[nm][1] for nm, b in basis.items() if nm in now and b >= NEWS_BASIS_MINUTES and now[nm][0] <= 0}
+    cal = load_calibration(); out: Dict[str, Dict[str, float]] = {}
+    for nm, by in means.items():
+        if nm not in now or now[nm][0] < TARGET_MIN_MINUTES:
+            continue
+        mins, team, starter = now[nm]
+        f = float(np.clip(mins / basis[nm], NEWS_LO, NEWS_HI)) if team in news and basis.get(nm, 0.0) > 0 else 1.0
+        out[nm] = {st: target_mean(st, m, cal, starter) * f for st, m in by.items()}
+    return out
+
+
 def slate_inputs(session: Session, teams: Optional[dict] = None) -> List[GameIn]:
     """Every game of the slate with its players, lines and paces, from the pool."""
     from ivan.sports.nba.projection.lines import GameLines
     teams = teams or load_teams()
-    players = session.execute(select(__import__("ivan.sports.nba.models", fromlist=["NBAPlayer"]).NBAPlayer)).scalars().all()
-    players = [p for p in players if p.team and p.opponent and (p.fpts_mean is not None or (p.fringe_p or 0) > 0)]
+    everyone = session.execute(select(__import__("ivan.sports.nba.models", fromlist=["NBAPlayer"]).NBAPlayer)).scalars().all()
+    players = [p for p in everyone if p.team and p.opponent and (p.fpts_mean is not None or (p.fringe_p or 0) > 0)]
     tips: dict = {}
     for p in players:
         if p.gametime and (p.team not in tips or p.gametime < tips[p.team]):
@@ -234,6 +284,7 @@ def slate_inputs(session: Session, teams: Optional[dict] = None) -> List[GameIn]
         lines = GameLines(pd.DataFrame())
     games: Dict[tuple, GameIn] = {}
     from ivan.sports.nba.names import normalize_name
+    prop_targets = live_targets(session, everyone)          # everyone: a man ruled out is how a team's props are known to be stale
     for p in players:
         key = tuple(sorted([p.team, p.opponent]))
         if key not in games:
@@ -250,7 +301,8 @@ def slate_inputs(session: Session, teams: Optional[dict] = None) -> List[GameIn]
             cells=[int(x) for x in p.rotation_cells] if isinstance(p.rotation_cells, list) and len(p.rotation_cells) == MINUTES else None,
             boundary_sd=float(p.boundary_sd) if p.boundary_sd else None, p_out=float(p.p_out or 0.0), fpts_mean=float(p.fpts_mean or 0.0), fpts_std=float(p.fpts_std or 0.0),
             p_cut=float(p.p_cut or 0.0), fringe_p=float(p.fringe_p or 0.0), fringe_minutes=float(p.fringe_minutes or 0.0),
-            minutes_sd=float(p.minutes_sd) if p.minutes_sd else None, p_play=None if getattr(p, "p_play", None) is None else float(p.p_play)))
+            minutes_sd=float(p.minutes_sd) if p.minutes_sd else None, p_play=None if getattr(p, "p_play", None) is None else float(p.p_play),
+            targets=prop_targets.get(normalize_name(p.name))))
     return list(games.values())
 
 
@@ -435,8 +487,89 @@ def _defence(rng, off: dict, T_off: TeamSetup, cov_off: np.ndarray, acc_off: _Ac
     acc_def.blk += _split(rng, rng.binomial(off["fg_miss"], T_def.pie["p_blk"]), T_def.w_blk[None, :] * cov_def)
 
 
+PROP_STATS = ("points", "fg3m", "rebounds", "assists", "steals", "blocks")     # the stats a prop can hold (PlayerIn.targets keys)
+PROP_ROUNDS, PROP_WORLDS, PROP_STEP = 5, 300, 0.9                              # the solve: pilot games, their worlds, the damping of each step
+PROP_MULT_LO, PROP_MULT_HI = 0.2, 5.0
+PROP_REST_LO, PROP_REST_HI = 0.5, 1.5                                          # how far the unpriced players' rates may move to take what the priced leave
+
+
+def _drawn_means(setup: "TeamSetup", acc: "_Acc") -> Dict[str, np.ndarray]:
+    return dict(points=acc.pts().mean(axis=0), fg3m=acc.fg3m.mean(axis=0), rebounds=(acc.oreb + acc.dreb).mean(axis=0), assists=acc.ast.mean(axis=0),
+                steals=acc.stl.mean(axis=0), blocks=acc.blk.mean(axis=0))
+
+
+def _apply_mult(s: "TeamSetup", m: dict) -> None:
+    """The solve's multipliers on a fresh setup: a player's share of his team's shots, rebounds, assists, steals and blocks, and the team's attempts."""
+    rest = m.get("rest") or {}
+    a = lambda key: np.array([m[key].get(nm, rest.get(key, 1.0)) for nm in s.names], dtype=float)      # noqa: E731 - a man without a prop of the stat: the rest's factor
+    pts = a("points")
+    s.w_fg2 = s.w_fg2 * pts; s.w_ft = s.w_ft * pts; s.w_fg3 = s.w_fg3 * pts * a("fg3m")
+    reb = a("rebounds"); s.w_oreb = s.w_oreb * reb; s.w_dreb = s.w_dreb * reb
+    s.w_ast = s.w_ast * a("assists"); s.w_stl = s.w_stl * a("steals"); s.w_blk = s.w_blk * a("blocks")
+    for k in ("fg2a", "fg3a", "fta"):
+        s.pie[k] = s.pie[k] * float(m.get("team", 1.0))
+
+
+def solve_targets(game: GameIn, params: dict, teams: dict, prof_state, profiles, foul_state, foul_rates, groups, stints=None) -> Optional[dict]:
+    """
+    The props as what the game must produce (config gamesim.prop_targets). A priced player's drawn mean of a stat is his
+    target (PlayerIn.targets: the books' mean) and the team's drawn points are the line's, whatever the minutes: the game
+    is played PROP_ROUNDS times on PROP_WORLDS pilot worlds (one seed), and after each a priced player's weight in the
+    split of his team's shots (rebounds, assists, steals, blocks) moves by target / drawn, the team's attempts by line /
+    drawn. The splits are shares of a team total, so the players without a prop of the stat take what the priced leave:
+    one factor on all of them per stat (`rest`: team total less the priced targets over what they drew), held between
+    PROP_REST_LO and PROP_REST_HI (params prop_rest_floor) so props that add up to more than the team's total cannot
+    squeeze the rest to nothing; where the floor binds the priced land under their props in proportion. Among themselves
+    the rest keep their own rates and minutes. A player with a points prop and no threes prop keeps his own shot mix.
+    Returns team -> {stat: {name: multiplier}, "rest": {stat: factor}, "team": factor, "got": the last pilot's drawn
+    means}, or None when no player of the game has a target.
+    """
+    tg = {t: {p.name: p.targets for p in game.players.get(t, []) if p.targets} for t in (game.home, game.away)}
+    if not any(tg.values()):
+        return None
+    mult = {t: {**{s: {} for s in PROP_STATS}, "team": 1.0, "rest": {s: 1.0 for s in PROP_STATS}} for t in tg}
+    seed = int(params.get("prop_seed", 20261124))
+    lo = float(params.get("prop_rest_floor", PROP_REST_LO))
+    for r in range(PROP_ROUNDS):
+        d = _draw_game(game, PROP_WORLDS, np.random.default_rng(seed), params, teams, prof_state, profiles, foul_state, foul_rates, groups, None, stints, mult)
+        for t in tg:
+            s = d["setups"][t]; got = _drawn_means(s, d["accs"][t]); idx = {nm: j for j, nm in enumerate(s.names)}
+            mult[t]["got"] = {st: {nm: float(got[st][j]) for nm, j in idx.items()} for st in PROP_STATS}
+            mult[t]["got_points"] = float(d["points"][t].mean())
+            for st in PROP_STATS:
+                priced = [(idx[nm], float(want[st])) for nm, want in tg[t].items() if nm in idx and want.get(st) and want[st] > 0]
+                if not priced:
+                    continue
+                js = [j for j, _ in priced]
+                for j, w in priced:
+                    if got[st][j] <= 1e-6:
+                        continue
+                    nm = s.names[j]
+                    ratio = float(np.clip(w / got[st][j], 0.5, 2.0)) ** PROP_STEP
+                    mult[t][st][nm] = float(np.clip(mult[t][st].get(nm, 1.0) * ratio, PROP_MULT_LO, PROP_MULT_HI))
+                # the players without a prop of this stat: what the team's total leaves once the priced have theirs
+                rest_got = float(got[st].sum() - got[st][js].sum())
+                left = float(got[st].sum() - sum(w for _, w in priced))
+                if rest_got > 1e-6:
+                    ratio = float(np.clip(max(left, 1e-6) / rest_got, 0.5, 2.0)) ** PROP_STEP
+                    mult[t]["rest"][st] = float(np.clip(mult[t]["rest"][st] * ratio, lo, PROP_REST_HI))
+            target = s.target_points
+            if target and mult[t]["got_points"] > 0:
+                mult[t]["team"] = float(np.clip(mult[t]["team"] * (target / mult[t]["got_points"]) ** PROP_STEP, 0.7, 1.4))
+    return mult
+
+
 def draw_game(game: GameIn, n: int, rng: np.random.Generator, params: dict, teams: dict, prof_state: pd.DataFrame, profiles: PR.ShootingProfiles,
               foul_state: pd.DataFrame, foul_rates: RO.FoulRates, groups: Dict[str, str], state: Optional[dict] = None, stints=None) -> dict:
+    """One game, n worlds. With params["prop_targets"], the priced players' props are solved for first (`solve_targets`)."""
+    mult = solve_targets(game, params, teams, prof_state, profiles, foul_state, foul_rates, groups, stints) if params.get("prop_targets") else None
+    d = _draw_game(game, n, rng, params, teams, prof_state, profiles, foul_state, foul_rates, groups, state, stints, mult)
+    d["prop_mult"] = mult
+    return d
+
+
+def _draw_game(game: GameIn, n: int, rng: np.random.Generator, params: dict, teams: dict, prof_state: pd.DataFrame, profiles: PR.ShootingProfiles,
+               foul_state: pd.DataFrame, foul_rates: RO.FoulRates, groups: Dict[str, str], state: Optional[dict] = None, stints=None, mult: Optional[dict] = None) -> dict:
     """One game, n worlds. Returns per team the TeamSetup and accumulators, plus the game's margin, totals, possessions, overtime, garbage onsets."""
     P = SC.expected_possessions(game.pace_home, game.pace_away, params)
     if game.total is not None and game.spread_home is not None:
@@ -453,7 +586,11 @@ def draw_game(game: GameIn, n: int, rng: np.random.Generator, params: dict, team
                                     opp_target=targets[game.away]),
               game.away: setup_team(away_players, home_players, n, rng, P, targets[game.away], prof_state, profiles, foul_state, foul_rates, groups, teams, stints, -exp_home, params,
                                     opp_target=targets[game.home])}
-    accs = {t: _Acc(n, len(s.names)) for t, s in setups.items()}
+    if mult:
+        for t, s in setups.items():
+            if t in mult:
+                _apply_mult(s, mult[t])
+    accs ={t: _Acc(n, len(s.names)) for t, s in setups.items()}
     cov_plan = {t: s.F for t, s in setups.items()}
     garbage = {t: None for t in setups}                 # team -> (n, k, 48) coverage once the closers are pulled, or None
     in_garbage = np.zeros(n, dtype=bool); garbage_at = np.full(n, -1)

@@ -101,6 +101,31 @@ def rates_as_of(session: Session, day: date, players: list, odds: pd.DataFrame, 
     return out
 
 
+MIN_TARGET_MINUTES = 8.0     # a prop is a target only for a man the plan has on the floor this long (market.market_rates' own floor)
+
+
+def targets_from_record(players: list, odds: Optional[pd.DataFrame]) -> Dict[str, Dict[str, float]]:
+    """Normalized name -> {stat: what the books' prop says he will do} from the record's props (market.market_means through
+    market.target_mean), for the players the plan has at MIN_TARGET_MINUTES or more: what gamesim.prop_targets solves each priced
+    player's drawn means to."""
+    from ivan.sports.nba.projection.market import load_calibration, market_means, target_mean
+    cal = load_calibration()
+    if odds is None or not len(odds):
+        return {}
+    o = odds.copy(); o["player"] = o.player.map(normalize_name)
+    try:
+        mm = market_means(o)
+    except Exception:   # noqa: BLE001 - odd odds rows: no targets
+        return {}
+    on = {normalize_name(str(p["name"])): str(p.get("starter") or "") in ("confirmed", "expected") for p in players
+          if float(p.get("minutes_proj") or 0.0) >= MIN_TARGET_MINUTES}
+    out: Dict[str, Dict[str, float]] = {}
+    for nm, st, mean in zip(mm.player, mm.stat, mm["mean"]):
+        if nm in on and st in W.PROP_STATS and mean and mean > 0:
+            out.setdefault(nm, {})[st] = target_mean(st, float(mean), cal, starter=on[nm])
+    return out
+
+
 def soft_pool(players: list, state: pd.DataFrame) -> int:
     """
     A tip record without the soft pool (no p_cut / fringe_p / minutes_sd on any player: every record written before 2026-11-19,
@@ -140,6 +165,7 @@ def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Pat
     players = [p for p in rec["players"] if p.get("team") and p.get("opponent") and (p.get("fpts_mean") is not None or (p.get("fringe_p") or 0) > 0)]
     by_team = lines_from_record(rec["game_lines"], players)
     rates = rates_as_of(session, day, players, rec["odds"], history=(hist, state))
+    prop_targets = targets_from_record(players, rec["odds"])
     ev = X.load_events(); ev["game_date"] = pd.to_datetime(ev.game_date).dt.date
     seg = X.team_segments(ev[ev.game_date < day])
     paces = SC.team_paces(seg) if len(seg) else {}
@@ -161,7 +187,8 @@ def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Pat
             boundary_sd=float(p["boundary_sd"]) if p.get("boundary_sd") else default_spread(float(p.get("minutes_proj") or 0.0)), p_out=float(p.get("p_out") or 0.0),
             fpts_mean=float(p.get("fpts_mean") or 0.0), fpts_std=float(p.get("fpts_std") or 0.0),
             p_cut=float(p.get("p_cut") or 0.0), fringe_p=float(p.get("fringe_p") or 0.0), fringe_minutes=float(p.get("fringe_minutes") or 0.0),
-            minutes_sd=float(p["minutes_sd"]) if p.get("minutes_sd") else None, p_play=None if p.get("p_play") is None else float(p["p_play"])))
+            minutes_sd=float(p["minutes_sd"]) if p.get("minutes_sd") else None, p_play=None if p.get("p_play") is None else float(p["p_play"]),
+            targets=prop_targets.get(normalize_name(str(p["name"])))))
     meta = dict(tip=tip.isoformat(timespec="minutes"), players=len(players), lined=sum(1 for g in games.values() if g.total is not None), games=len(games),
                 record=rec["meta"])
     return list(games.values()), day, meta

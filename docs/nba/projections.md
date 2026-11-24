@@ -62,6 +62,14 @@ priced and stay on history. The solve is one vectorised bisection over every pai
 (line, probability, dispersion) triple (`market.means_from_tails`), a slate's props in well under a
 second.
 
+**The market mean is not the mean of what he does.** The solve assumes a full night; real nights include
+short ones (with the minutes within 3 of the pin a points line goes over 50% of the time, over every night
+46%). On 34 slates a points line averaged 13.0, the players 13.1 and the market mean 14.2; the mean runs 6%
+over a starter's points and 20% over a bench player's, and so in every stat. `market.target_mean(stat, mean,
+starter)` is the line that corrects it, per stat and role (`scripts/nba/prop_targets.py`). The rates of step
+2 are still built on the market mean; the target is what the game simulation solves a priced player to when
+`gamesim.prop_targets` is on ([field-and-simulation.md](field-and-simulation.md#the-draw-is-the-game-simulation)).
+
 ### 2. Market means to per-minute rates (`market.py`, `live.py`)
 
 A market mean is divided by the player's *basis minutes*, the minutes the model projected for him

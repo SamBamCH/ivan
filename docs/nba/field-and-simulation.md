@@ -102,7 +102,23 @@ player's trailing shooting percentages (`gamesim.profiles`) with the attempts sc
 points are what the lines say; the misses are rebounded at the team's share and, at the defence's share of the rest (`p_dreb`, about 0.84: the others are team rebounds), by the other five, the turnovers become
 the other team's steals, the missed shots its blocks, the makes carry assists. Garbage time (the closers out while the
 lead holds) is **off** by default (`config/nba.json → gamesim.garbage`): the grid's minutes already discount the blowout
-nights ([notes/garbage_time_2026-11-09.md](notes/garbage_time_2026-11-09.md)). **The rotation draw is a switch**
+nights ([notes/garbage_time_2026-11-09.md](notes/garbage_time_2026-11-09.md)). **The props as what the game must
+produce** (`config/nba.json → gamesim.prop_targets`, **off**; `gamesim.world.solve_targets`): without it a priced
+player's prop sets his per-minute rate and the split, the team factor and the minutes then move him off it (on 34
+slates the priced are drawn 1.5 points under their market mean and the unpriced take the difference). With it on, each
+priced player has a **target** per priced stat (points, rebounds, assists, threes, steals, blocks): what his prop says
+he will do, which is not the market mean but `projection.market.target_mean` of it, a line per stat and role fitted on
+what priced players really did (the market mean is solved as if he plays a full night and runs 6% over a starter's
+points and 20% over a bench player's; `scripts/nba/prop_targets.py` refits it). Before the draw the game is played five
+times on 300 pilot worlds and each priced player's weight in the split of his team's shots, rebounds, assists, steals
+and blocks moves until his drawn mean is the target; the team's attempts move until its points are the line's; the
+players without a prop of a stat share what the priced leave (one factor on all of them per stat, held between 0.5 and
+1.5, so props that add up to more than the team's total cannot squeeze the rest to nothing; among themselves they keep
+their own rates and minutes). The target holds whatever the minutes pin: a pin changes when he scores, not how much.
+The one exception is news (`gamesim.world.live_targets`): when a priced teammate the rates were fetched with at 15+
+minutes is now at zero, the team's props are stale until the books repost, and each target moves with the man's
+minutes against those at the fetch (held to 0.6 .. 1.6). The solve costs about 1.5 more draws a game.
+[notes/prop_targets_2026-11-24.md](notes/prop_targets_2026-11-24.md). **The rotation draw is a switch**
 (`config/nba.json → gamesim.rotation`). `plan` is the mapped grid with its substitution times jittered.
 `stints` (the setting since 2026-11-16) draws the rotation stint by stint inside the minute loop (`gamesim.stints`): each team's players are steered
 to the pool's minutes (one tilt per player, solved once per team and kept for the process), the mapped grid only names

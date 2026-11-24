@@ -113,3 +113,56 @@ def test_world_with_the_rotation_drawn_stint_by_stint():
     a = d["accs"]["AAA"].minutes
     assert a[:, 0].max() == 0.0 and a[:, 5:].mean() > b[:, 5:].mean() + 3.0                        # the scratched man never plays; the bench takes his minutes
     assert (d["garbage_at"] < 0).all()                                                             # no separate garbage pull on this path
+
+
+def test_prop_targets_put_the_priced_on_their_props_and_the_rest_on_what_is_left():
+    """gamesim.prop_targets: a priced player's drawn mean of each priced stat is his target whatever his minutes, the team's points stay on the line,
+    and the players without a prop take what the priced leave."""
+    home = _players("AAA", 1, True); away = _players("BBB", 100, False)
+    home[0].targets = {"points": 26.0, "rebounds": 9.0, "assists": 2.0}          # the plan has him near 19 points
+    home[1].targets = {"points": 12.0}
+    home[5].targets = {"points": 2.0}                                            # a bench man the books have low
+    game = W.GameIn(home="AAA", away="BBB", spread_home=-5.0, total=230.0, pace_home=100.0, pace_away=100.0, players={"AAA": home, "BBB": away})
+    pr = PR.ShootingProfiles.build(_box()); st = pr.latest()
+    fr = RO.FoulRates(pd.DataFrame(columns=["player", "game_date", "game_id", "f_num", "m_den"])); fs = pd.DataFrame(columns=["f_num", "m_den"])
+    params = dict(SC.DEFAULTS, pace_a=0.0, pace_b=1.0, kappa=0.0, lambda_pace=0.0, q_tie=0.0)
+    off = W.draw_game(game, 1500, np.random.default_rng(0), params, W.LEAGUE_DEFAULTS, st, pr, fs, fr, {}, None)
+    on = W.draw_game(game, 1500, np.random.default_rng(0), dict(params, prop_targets=True), W.LEAGUE_DEFAULTS, st, pr, fs, fr, {}, None)
+    assert off["prop_mult"] is None and not any(on["prop_mult"]["BBB"][s] for s in W.PROP_STATS)     # nobody on BBB is priced: only its points go to the line
+    a0, a1 = off["accs"]["AAA"], on["accs"]["AAA"]
+    pts0, pts1 = a0.pts().mean(axis=0), a1.pts().mean(axis=0)
+    assert abs(pts1[0] - 26.0) < 0.9 and abs(pts1[1] - 12.0) < 0.7 and abs(pts1[5] - 2.0) < 0.4 and abs(pts0[0] - 26.0) > 3.0
+    assert abs((a1.oreb + a1.dreb).mean(axis=0)[0] - 9.0) < 0.5 and abs(a1.ast.mean(axis=0)[0] - 2.0) < 0.3
+    assert abs(a1.pts().sum(axis=1).mean() - a0.pts().sum(axis=1).mean()) < 2.5  # the team's points are the line's either way
+    rest = [2, 3, 4, 6, 7, 8, 9]
+    left = a1.pts().sum(axis=1).mean() - pts1[[0, 1, 5]].sum()
+    assert abs(pts1[rest].sum() - left) < 1e-6 and pts1[rest].sum() < pts0[rest].sum()       # what the priced leave, and less than before
+    assert np.allclose(pts1[[2, 3, 4]] / pts1[[2, 3, 4]].sum(), pts0[[2, 3, 4]] / pts0[[2, 3, 4]].sum(), atol=0.03)   # among themselves as before
+    assert abs(on["accs"]["BBB"].pts().mean(axis=0) - off["accs"]["BBB"].pts().mean(axis=0)).max() < 1.5
+
+
+def test_live_targets_hold_the_prop_against_a_pin_and_move_only_on_news():
+    """The prop is the total whatever the pin; a priced teammate ruled out after the fetch makes the team's props stale, and they move with the minutes."""
+    from types import SimpleNamespace as NS
+    from ivan.sports.nba.projection import market as M
+
+    def rate(name, stat, mean, basis):
+        return NS(player_name=name, stat=stat, market_mean=mean, basis_minutes=basis)
+
+    class _Ses:
+        def __init__(self, rows): self.rows = rows
+        def query(self, _): return NS(all=lambda: self.rows)
+
+    start = [1] + [0] * 47; bench = [0] * 48
+    rows = [rate("a one", "points", 20.0, 30.0), rate("a one", "turnovers", 3.0, 30.0), rate("a two", "points", 10.0, 20.0), rate("a three", "points", 15.0, 28.0),
+            rate("b one", "points", 20.0, 30.0), rate("b two", "points", 12.0, 28.0), rate("b deep", "points", 4.0, 9.0)]
+    pl = lambda name, team, mins, cells: NS(name=name, team=team, minutes_proj=mins, rotation_cells=cells)     # noqa: E731
+    players = [pl("A One", "AAA", 36.0, start), pl("A Two", "AAA", 20.0, bench), pl("A Three", "AAA", 28.0, start),
+               pl("B One", "BBB", 36.0, start), pl("B Two", "BBB", 0.0, None), pl("B Deep", "BBB", 5.0, bench)]
+    cal = M.load_calibration()
+    t = W.live_targets(_Ses(rows), players)
+    assert t["a one"] == {"points": M.target_mean("points", 20.0, cal, True)}                      # pinned 36 against 30 at the fetch: the prop holds; turnovers are never a target
+    assert t["a two"]["points"] == M.target_mean("points", 10.0, cal, False) < t["a one"]["points"]  # the bench's own line
+    assert abs(t["b one"]["points"] - M.target_mean("points", 20.0, cal, True) * 1.2) < 1e-9        # B Two (28 at the fetch) is out: stale, moves with his minutes
+    assert "b two" not in t and "b deep" not in t                                                   # out; under the minutes floor
+    assert W.live_targets(_Ses([]), players) == {}

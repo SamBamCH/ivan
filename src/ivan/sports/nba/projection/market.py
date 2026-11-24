@@ -32,9 +32,29 @@ CALIBRATION_JSON = MODELS_DIR / "projection_calibration.json"
 DEFAULT_DISPERSION = {"points": 12.0, "rebounds": 10.0, "assists": 8.0, "steals": 50.0, "blocks": 30.0, "turnovers": 20.0, "fg3m": 10.0}
 
 
+# real = a + b x market mean, per stat and role: the mean of what a priced player does against the mean solved from his prop.
+# The solve assumes a full night; real nights include short ones, so the market mean runs high, most for the bench (points 20%
+# over what a bench player scored, 6% for a starter). One line per stat still left the bench high and the starters low in every
+# stat, so each role has its own. Fitted 2026-11-24 on 34 slates (scripts/nba/prop_targets.py; "target" in the file overrides).
+DEFAULT_TARGET = {"points": {"start": [-0.796, 0.989], "bench": [-0.676, 0.899]}, "rebounds": {"start": [0.002, 0.949], "bench": [0.247, 0.797]},
+                  "assists": {"start": [0.141, 0.907], "bench": [0.326, 0.718]}, "fg3m": {"start": [0.032, 0.950], "bench": [-0.002, 0.842]},
+                  "steals": {"start": [-0.078, 0.923], "bench": [-0.071, 0.818]}, "blocks": {"start": [0.004, 0.836], "bench": [0.176, 0.610]}}
+
+
+def target_mean(stat: str, mean: float, cal: dict | None = None, starter: bool | None = None) -> float:
+    """What a priced player is expected to do in a stat, from his market mean (the fitted line above; never under 5% of the mean).
+    A table fitted by role ({"start": [a, b], "bench": [a, b]} per stat) is read with `starter` (None: the starters' line)."""
+    ab = ((cal if cal is not None else load_calibration()).get("target") or DEFAULT_TARGET).get(stat)
+    if isinstance(ab, dict):
+        ab = ab.get("bench" if starter is False else "start") or ab.get("start") or ab.get("bench")
+    if not ab:
+        return float(mean)
+    return float(max(0.05 * float(mean), ab[0] + ab[1] * float(mean)))
+
+
 def load_calibration() -> dict:
-    """{"dispersion": {stat: k}} from data/nba/models/projection_calibration.json; the defaults when the file is missing."""
-    cal = {"dispersion": dict(DEFAULT_DISPERSION)}
+    """{"dispersion": {stat: k}, "target": {stat: [a, b]}} from data/nba/models/projection_calibration.json; the defaults when the file is missing."""
+    cal = {"dispersion": dict(DEFAULT_DISPERSION), "target": dict(DEFAULT_TARGET)}
     if CALIBRATION_JSON.exists():
         try:
             cal.update(json.loads(CALIBRATION_JSON.read_text()))

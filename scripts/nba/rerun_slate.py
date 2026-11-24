@@ -86,8 +86,10 @@ def compare(rotations, n, seed, since, params) -> int:
             _, sess = S.open(dg)
             try:
                 # stints-cuts: with the soft pool's cut nights on top; states: the stint draw steered by the state of each man's night (projection.minutes_states)
+                # props: the stint draw with every priced player's stats solved to his props and the team's points to the line (gamesim.prop_targets)
                 over = ({"rotation": "stints", "stint_cuts": True} if rot == "stints-cuts" else {"rotation": "stints", "minutes_states": True} if rot == "states"
-                        else {"rotation": rot, "minutes_states": False})
+                        else {"rotation": "stints", "minutes_states": False, "prop_targets": True} if rot == "props"
+                        else {"rotation": rot, "minutes_states": False, "prop_targets": False})
                 r = R.rerun(sess, dg, n=n, seed=seed, log=lambda *_: None, params={**params, **over}, write=False)
             except Exception as e:   # noqa: BLE001 - a slate that cannot be rerun is said and skipped
                 print(f"slate {dg} ({rot}): {type(e).__name__}: {e}"); continue
