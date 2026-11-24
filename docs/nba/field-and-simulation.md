@@ -116,7 +116,18 @@ the stint draw it puts the bench low). **Who the coach uses tonight is drawn per
 night with his own chance (`gamesim.rotation_pool_scale` x `p_cut` x the DNP share of his cut nights; a fringe man `1 -
 fringe_p`), the number sitting held within one of its expectation so the end of the bench trades places from world to
 world; a man who plays is steered to his minutes, which are therefore his minutes when he plays, and a sitter's minutes
-go to the others. **A hand play chance** (`nba_player.p_play`, the desk's play% box) replaces that reading for the man, and his
+go to the others. **The minutes by the state of a man's night** (`config/nba.json → gamesim.minutes_states`, **off**;
+`projection/minutes_states.py`, table `data/nba/models/minutes_states.json` from `scripts/nba/fit_minutes_states.py`)
+replace the pin as what the draw steers to: a man who starts, a man who comes off the bench and a man who does not play
+are three different nights, and one pinned number is wrong in a way that depends on which (off the bench pinned at 25, he
+plays 22.6; starting pinned at 27.5, 28.0; starting pinned at 34, 32.2). With it on, each man with a pin is steered to
+his **centre**: the pin shrunk toward his own recent minutes in tonight's state (games started, or games off the bench;
+the pin alone on a fitted line when he has under three such games), a man off the bench does not get on the floor with a
+chance fitted on his pin (in place of `rotation_pool_scale` x `p_cut` x the DNP share, and counting the worlds the stint
+draw leaves him off by itself), and a man who takes a scratched starter's place at the tip is steered to his centre as a
+starter in that world. Who starts is the mapping's five; the spread around the centre is the stint draw's own. Without the
+table on file the draw steers to the pins. The gate and what it showed:
+[notes/minutes_states_2026-11-24.md](notes/minutes_states_2026-11-24.md). **A hand play chance** (`nba_player.p_play`, the desk's play% box) replaces that reading for the man, and his
 status's scratch chance with it: he gets on the floor in exactly that share of the worlds (`stints.Context.side`). The stint
 draw by itself can leave a man off in a share of the worlds even in uniform (`calibrate`'s `zero`: small for a rotation
 man); under what the draw gives, he sits the rest of the nights whole, over it he is put on at a

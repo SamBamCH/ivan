@@ -292,7 +292,15 @@ venv/bin/python scripts/nba/rerun_slate.py --slate 156184 [-n 1000] [--seed 0] [
 venv/bin/python scripts/nba/rerun_slate.py --slate 156184 --list
 venv/bin/python scripts/nba/rerun_slate.py --slate 156184 --rotation stints --no-write          # the slate under the other rotation draw, nothing left on file
 venv/bin/python scripts/nba/rerun_slate.py --compare plan,stints [--since 2026-11-01] [-n 400]  # every slate with a tip record under each rotation, scorecards pooled
+venv/bin/python scripts/nba/rerun_slate.py --compare stints,states --since 2026-11-09 --states-model FILE   # states = the stint draw steered by the state of each man's night
+venv/bin/python scripts/nba/fit_minutes_states.py [--until 2026-11-08 --out FILE] [--write]     # the minutes-by-state table (projection.minutes_states) and its leave-one-slate-out card
 ```
+
+`fit_minutes_states.py` fits what `gamesim.minutes_states` steers to (the centres per state and the bench's DNP chance,
+[field-and-simulation.md](field-and-simulation.md)) from every slate's first tip record against the box scores, prints the
+pin against the fitted centre on slates the fit did not see, and writes `data/nba/models/minutes_states.json` only with
+`--write`. For a gate, fit up to a day into a file (`--until`, `--out`) and compare on the later slates with
+`--states-model`.
 
 The World drawn from the slate's **tip record** ([data.md](data.md): the pool with its minutes, grid rows and scratch
 probabilities as the desk had them, the props and the game lines at the tip) with the history cut at that day (the
@@ -378,6 +386,7 @@ First read: [notes/chooser_replay_2026-11-24.md](notes/chooser_replay_2026-11-24
 
 ```bash
 venv/bin/python scripts/nba/tail_audit.py [--since 2026-11-02] [--slate DG ...] [--worlds 1000] [--out DIR]
+venv/bin/python scripts/nba/tail_audit.py --since 2026-11-09 --states [--states-model FILE]     # the redraw with the minutes steered by state
 ```
 
 Whether the top of the draw is nights that happen. Each held slate with a tip record is drawn again from its first tip

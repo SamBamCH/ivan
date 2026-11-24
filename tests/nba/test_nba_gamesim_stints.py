@@ -174,3 +174,32 @@ def test_a_hand_play_chance_is_the_share_of_the_worlds_the_man_gets_on_the_floor
     assert got[:5].min() == 1.0 and abs(got[7] - base[7]) < 0.06                                       # nobody else's night is rewritten
     off = _played(ctx.side("AAA", said, n, np.random.default_rng(0), 0.0, 13.0, {}, pool=False), n)
     assert off[9] > 0.985 and abs(off[10] - 0.4) < 0.05                                                # the rotation not drawn per world: a hand chance still holds
+
+
+def test_minutes_by_state_steer_the_man_to_his_centre_and_sit_him_with_the_state_chance():
+    """gamesim.minutes_states: the stint draw steers to the state's centre instead of the pin, and a man off the bench does not play with the state's chance."""
+    mins = [34, 32, 30, 28, 26, 24, 20, 18, 14, 8]; n = 1500
+
+    class _States:
+        def of(self, names, pins, starter):
+            pins = np.asarray(pins, dtype=float); centre = pins.copy(); centre[5] = 18.0; centre[0] = 31.0          # p5 pinned at 24 plays 18 off the bench
+            dnp = np.where(np.asarray(starter), 0.0, 0.0); dnp = dnp.astype(float); dnp[9] = 0.5; dnp[8] = 0.2
+            return dict(centre=centre, as_starter=centre + 4.0, dnp=dnp)
+
+    def minutes(states):
+        ctx = T.Context(_params(), {}, {}); ctx.states = _States()
+        side = ctx.side("AAA", [_man(i, m) for i, m in enumerate(mins)], n, np.random.default_rng(0), 0.0, 13.0, {}, pool=True, pool_scale=1.0, states=states)
+        on = np.zeros((n, len(mins)))
+        for j in range(T.N_STEPS):
+            on += side.stepper.step(j, np.zeros(n))
+        return on * T.STEP / 60.0
+
+    off, on = minutes(False), minutes(True)
+    assert np.median(on[:, 5]) < np.median(off[:, 5]) - 3.0                                             # the centre, not the pin
+    assert np.median(on[:, 0]) < np.median(off[:, 0]) - 1.0
+    assert abs((on[:, 9] <= 0).mean() - 0.5) < 0.06 and abs((on[:, 8] <= 0).mean() - 0.2) < 0.06        # the state's chance is the whole of it
+    assert (on[:, :5] > 0).all() and np.allclose(on.sum(axis=1), 240.0)
+    ctx = T.Context(_params(), {}, {})                                                                  # no table on file: the pins as before
+    a = ctx.side("AAA", [_man(i, m) for i, m in enumerate(mins)], 50, np.random.default_rng(0), 0.0, 13.0, {}, pool=True, states=True)
+    b = ctx.side("AAA", [_man(i, m) for i, m in enumerate(mins)], 50, np.random.default_rng(0), 0.0, 13.0, {}, pool=True, states=False)
+    assert (a.avail == b.avail).all() and np.allclose(a.team.tilt, b.team.tilt)

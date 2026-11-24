@@ -12,6 +12,9 @@ data/nba/slates/<dg>/rerun/<stamp>-<commit>/ for the backtest screen's "current 
                                                                                       (gamesim.stints; --stints-model a tables file fitted as of the slate)
     scripts/nba/rerun_slate.py --compare plan,stints [--since 2026-11-01] [-n 400]     every slate with a tip record under each rotation, the scorecards pooled
                                                                                       side by side; nothing is written
+    scripts/nba/rerun_slate.py --compare stints,states --since 2026-11-09 --states-model /tmp/states.json
+                                                                                      states = the stint draw steered by the state of each man's night
+                                                                                      (projection.minutes_states); --states-model a table fitted on earlier slates
 """
 from __future__ import annotations
 
@@ -31,6 +34,7 @@ def main() -> int:
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--rotation", choices=["plan", "stints"], help="the World's rotation draw for this run (default: config gamesim.rotation)")
     ap.add_argument("--stints-model", help="the stint tables to use (default data/nba/models/gamesim/stints.json)")
+    ap.add_argument("--states-model", help="the minutes-by-state table to use with --compare ...,states (default data/nba/models/minutes_states.json)")
     ap.add_argument("--no-write", action="store_true"); ap.add_argument("--compare", help="comma-separated rotations to pool over every slate with a tip record")
     ap.add_argument("--since", help="with --compare: slates from this day")
     a = ap.parse_args()
@@ -39,6 +43,8 @@ def main() -> int:
         params["rotation"] = a.rotation
     if a.stints_model:
         params["stints_path"] = a.stints_model
+    if a.states_model:
+        params["minutes_states_path"] = a.states_model
     if a.compare:
         return compare(a.compare.split(","), a.n, a.seed, a.since, params)
     dg, sess = S.open(a.slate)
@@ -79,7 +85,9 @@ def compare(rotations, n, seed, since, params) -> int:
         for rot in rotations:
             _, sess = S.open(dg)
             try:
-                over = {"rotation": "stints", "stint_cuts": True} if rot == "stints-cuts" else {"rotation": rot}    # stints-cuts: with the soft pool's cut nights on top
+                # stints-cuts: with the soft pool's cut nights on top; states: the stint draw steered by the state of each man's night (projection.minutes_states)
+                over = ({"rotation": "stints", "stint_cuts": True} if rot == "stints-cuts" else {"rotation": "stints", "minutes_states": True} if rot == "states"
+                        else {"rotation": rot, "minutes_states": False})
                 r = R.rerun(sess, dg, n=n, seed=seed, log=lambda *_: None, params={**params, **over}, write=False)
             except Exception as e:   # noqa: BLE001 - a slate that cannot be rerun is said and skipped
                 print(f"slate {dg} ({rot}): {type(e).__name__}: {e}"); continue

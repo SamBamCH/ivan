@@ -794,15 +794,16 @@ def draw(team: TeamIn, p: dict, n: int, rng: np.random.Generator, margin: Option
 class Stepper:
     """The draw one step at a time: step(j, margin) returns who is on the floor during step j in each world, then makes the step's substitutions."""
     def __init__(self, team: TeamIn, p: dict, n: int, rng: np.random.Generator, tables: Optional[_Tables] = None, avail: Optional[np.ndarray] = None,
-                 tilt_world: Optional[np.ndarray] = None, must: Optional[np.ndarray] = None):
+                 tilt_world: Optional[np.ndarray] = None, must: Optional[np.ndarray] = None, start_lift: Optional[np.ndarray] = None):
         """avail (n, k): who is in uniform in each world (a scratched starter's place at the tip goes to a draw from his usual replacements);
         tilt_world (n, k): added to the team's tilt in that world (a night the coach does not use a man);
-        must (n, k): worlds a man is sure to get on the floor (a hand play chance): unused at a period break, he is one of the five that start the next."""
+        must (n, k): worlds a man is sure to get on the floor (a hand play chance): unused at a period break, he is one of the five that start the next;
+        start_lift (k,): added to a man's tilt in the worlds he takes a scratched starter's place at the tip (his minutes as a starter over his minutes off the bench)."""
         self.t = team; self.T = tables or _Tables(p); self.n = n; self.rng = rng
         k = len(team.names); self.k = k
         self.avail = np.ones((n, k), dtype=bool) if avail is None else np.asarray(avail, dtype=bool)
         self.must = None if must is None else np.asarray(must, dtype=bool)
-        self.tilt = team.tilt[None, :] + (0.0 if tilt_world is None else np.asarray(tilt_world, dtype=float))
+        self.tilt = np.broadcast_to(team.tilt[None, :] + (0.0 if tilt_world is None else np.asarray(tilt_world, dtype=float)), (n, k)).copy()
         f = np.array([[p["flow"].get(DOMAINS["group"][a], {}).get(DOMAINS["group"][b], 1.0) for b in team.group] for a in team.group])
         np.fill_diagonal(f, 0.0)
         self.w = PAIR_MIX * team.pairs + (1 - PAIR_MIX) * f / np.maximum(f.sum(axis=1, keepdims=True), 1e-9) + 0.01      # out -> in
@@ -816,6 +817,8 @@ class Stepper:
             ok = sc.sum(axis=1) > 0
             pick = np.argmax(np.log(sc[ok] + 1e-300) + rng.gumbel(size=sc[ok].shape), axis=1)
             self.on[rows[ok], pick] = True
+            if start_lift is not None:
+                self.tilt[rows[ok], pick] += np.asarray(start_lift, dtype=float)[pick]
         self.tis = np.zeros((n, k)); self.rest = np.zeros((n, k)); self.used = self.on.copy(); self.sno = self.on.astype(int)
         self.fouls = np.zeros((n, k), dtype=int)
         self.role_o = self.T.o_r[team.band, team.group]; self.role_i = self.T.i_b[team.band, team.group]; self.role_b = self.T.b_b[team.band, team.group]
@@ -1034,9 +1037,10 @@ class Context:
     """What the World needs of the stint model for a slate: the tables, every team's recent swap moments (cut at as_of), the tilts solved so far."""
     def __init__(self, p: dict, moments: Dict[str, pd.DataFrame], groups: Dict[str, str]):
         self.p = p; self.tables = _Tables(p); self.moments = moments; self.groups = groups; self._tilts: Dict[tuple, np.ndarray] = {}
+        self.states = None                                                     # projection.minutes_states.Targets when the minutes are steered by state
 
     @classmethod
-    def build(cls, session: Session, groups: Dict[str, str], as_of=None, p: Optional[dict] = None) -> "Context":
+    def build(cls, session: Session, groups: Dict[str, str], as_of=None, p: Optional[dict] = None, states: bool = False, states_path=None) -> "Context":
         end = pd.Timestamp(as_of) if as_of is not None else pd.Timestamp.now().normalize() + pd.Timedelta(days=1)
         q = ("select game_id, game_date, team, player_name, stint_no, start_sec, end_sec, to_buzzer, starter from nba_stint "
              "where game_date < :end and game_date >= :start")
@@ -1046,10 +1050,14 @@ class Context:
         for team, ts in st.groupby("team"):
             last = list(dict.fromkeys(ts.sort_values(["game_date", "game_id"]).game_id))[-TIP_GAMES:]
             moments[team] = swap_moments(ts[ts.game_id.isin(last)])
-        return cls(p or load(), moments, groups)
+        ctx = cls(p or load(), moments, groups)
+        if states:
+            from ivan.sports.nba.projection import minutes_states as MS
+            ctx.states = MS.Targets.build(session, as_of=None if as_of is None else pd.Timestamp(as_of).date(), path=states_path or MS.TABLE_JSON)
+        return ctx
 
     def side(self, team: str, players: Sequence, n: int, rng: np.random.Generator, expected_margin: float, sd_margin: float, foul_rate: Dict[str, float],
-             dnp_share: Optional[Dict[str, float]] = None, cuts: bool = False, pool: bool = False, pool_scale: float = 1.0) -> "Side":
+             dnp_share: Optional[Dict[str, float]] = None, cuts: bool = False, pool: bool = False, pool_scale: float = 1.0, states: bool = False) -> "Side":
         """players: the World's PlayerIn rows for the team, in the order of its TeamSetup. cuts: also draw the soft pool's cut nights (off: the
         stint draw already spreads a bench man's minutes, and the cut nights on top put the bench 1.2 and the deep bench 3.3 minutes low on the
         rerun of 25 slates, 2026-11-16). pool: the team's rotation is drawn per world (`sit_draw`): each man sits the whole night with his own
@@ -1060,18 +1068,30 @@ class Context:
         A hand play chance (q.p_play, the desk's play box) replaces all of that for the man: he gets on the floor in that share of the
         worlds. The stint draw alone leaves him off in a share z of them (`calibrate`'s zero); under 1 - z he sits the rest of the
         nights whole, over it he is put on at a period break in as many of the worlds as it takes (`Stepper(must=)`). The number is the
-        whole of his chance: his status's scratch chance (p_out) is not drawn on top of it."""
+        whole of his chance: his status's scratch chance (p_out) is not drawn on top of it.
+        states (config gamesim.minutes_states, with the fitted table on file): the minutes by the state of the night
+        (projection.minutes_states). A man with a pin is steered to his centre in the plan's state (the pin shrunk toward his own
+        minutes when he starts, or when he comes off the bench) instead of the pin; a man off the bench does not get on the floor
+        with the fitted chance for his pin (in place of pool_scale x p_cut x the DNP share; the worlds the stint draw leaves him
+        off by itself count toward it); a man who takes a scratched starter's place is steered to his centre as a starter in that
+        world. The rotation is drawn per world as under `pool`."""
         names = [q.name for q in players]
         target = np.array([q.minutes if q.minutes > 0 else q.fringe_p * q.fringe_minutes for q in players], dtype=float)
         first = np.array([bool(q.cells[0]) if q.cells else False for q in players])
         order = np.lexsort((-target, ~first))                                  # the mapped starters first, then by minutes
         starter = np.zeros(len(players), dtype=bool); starter[order[:5]] = True
+        steer = target; dnp_state = None; start_lift = None
+        if states and self.states is not None:
+            s = self.states.of(names, [q.minutes for q in players], starter)
+            pinned = s["centre"] > 0
+            steer = np.where(pinned, s["centre"], target)
+            dnp_state = s["dnp"]; start_lift = np.where(pinned, np.maximum(s["as_starter"] - s["centre"], 0.0) / TILT_MINUTES, 0.0)
         tin = TeamIn(names, starter, target, [self.groups.get(nm, "wing") for nm in names],
                      team_pairs(self.moments.get(team, pd.DataFrame(columns=["outs", "ins"])), names, self.groups, self.p["flow"]),
                      [foul_rate.get(nm, LEAGUE_FOULS_36 / 36.0) for nm in names])
-        key = (team, tuple(names), tuple(np.round(target, 1)), tuple(starter), round(float(expected_margin), 1))
+        key = (team, tuple(names), tuple(np.round(steer, 1)), tuple(starter), round(float(expected_margin), 1))
         if key not in self._tilts:
-            cal = calibrate(tin, self.p, target, margin_paths(300, expected_margin, sd_margin, np.random.default_rng(5)), tables=self.tables)
+            cal = calibrate(tin, self.p, steer, margin_paths(300, expected_margin, sd_margin, np.random.default_rng(5)), tables=self.tables)
             self._tilts[key] = (cal["tilt"], cal["zero"])
         tin.tilt, zero = self._tilts[key]
         said = np.array([getattr(q, "p_play", None) is not None for q in players])
@@ -1086,9 +1106,12 @@ class Context:
             cut = rng.random((n, len(players))) < np.array([q.p_cut for q in players])[None, :]
             dnp = cut & (rng.random((n, len(players))) < np.array([(dnp_share or {}).get(q.name, 0.0) for q in players])[None, :])
             avail &= ~dnp; tilt_w = np.where(cut & ~dnp, -CUT_TILT, 0.0)
-        if pool:
+        if pool or dnp_state is not None:
             fringe = np.array([q.minutes <= 0 and q.fringe_p > 0 for q in players])
             sit_p = np.array([(1.0 - q.fringe_p) if f else min(SIT_MAX, pool_scale * q.p_cut * (dnp_share or {}).get(q.name, 0.0)) for q, f in zip(players, fringe)])
+            if dnp_state is not None:                                          # the state's DNP chance is the whole of it: what the stint draw leaves off by itself counts
+                by_state = np.where(gets > 0, np.clip(1.0 - (1.0 - dnp_state) / np.maximum(gets, 1e-9), 0.0, SIT_MAX), dnp_state)
+                sit_p = np.where(fringe, sit_p, by_state)
             sit_p = np.where(starter, 0.0, sit_p)                              # the five at the tip play
             sit_p = np.where(said, sit_said, sit_p)                            # a hand play chance is the man's own, the five included
             avail &= ~sit_draw(sit_p, n, rng)
@@ -1100,7 +1123,7 @@ class Context:
         short = avail.sum(axis=1) < 5                                          # never fewer than five in uniform
         avail[short] = True
         must = (rng.random((n, len(players))) < must_p[None, :]) if must_p.any() else None
-        return Side(tin, Stepper(tin, self.p, n, rng, self.tables, avail, tilt_w, must), avail)
+        return Side(tin, Stepper(tin, self.p, n, rng, self.tables, avail, tilt_w, must, start_lift), avail)
 
 
 SIT_MAX = 0.9                # no man in the pool sits more often than this

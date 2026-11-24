@@ -141,6 +141,16 @@ def pool_setting() -> tuple:
         return False, 1.0
 
 
+def states_setting() -> bool:
+    """config/nba.json gamesim.minutes_states: with rotation = stints, whether a man's minutes are steered by the state of his night
+    (starts / off the bench / does not play: projection.minutes_states) instead of to the pin. Off without a config."""
+    try:
+        from ivan.core.config import cfg, load_config
+        return bool(cfg(load_config("nba"), "gamesim.minutes_states", False))
+    except Exception:   # noqa: BLE001 - no config file: the default
+        return False
+
+
 @dataclass
 class WorldContext:
     """
@@ -176,10 +186,13 @@ class WorldContext:
         if "rotation_pool" not in params:
             params["rotation_pool"], scale = pool_setting()
             params.setdefault("rotation_pool_scale", scale)
+        if "minutes_states" not in params:
+            params["minutes_states"] = states_setting()
         st = None
         if params["rotation"] == "stints":
             from ivan.sports.nba.gamesim import stints as ST
-            st = ST.Context.build(session, groups, as_of=as_of, p=ST.load(Path(params["stints_path"])) if params.get("stints_path") else None)
+            st = ST.Context.build(session, groups, as_of=as_of, p=ST.load(Path(params["stints_path"])) if params.get("stints_path") else None,
+                                  states=bool(params["minutes_states"]), states_path=params.get("minutes_states_path"))
         return cls(params=params, teams=teams, groups=groups, profiles=profiles, prof_state=prof_state, foul_rates=fr, foul_state=foul_state, as_of=as_of, stints=st)
 
     def with_params(self, params: dict) -> "WorldContext":
@@ -307,7 +320,8 @@ def _setup_stints(players, opp_players, n, rng, P, target_points, prof_state, pr
     ct = CUTS.load_table()
     side = stints.side(players[0].team if players else "", players, n, rng, expected_margin, float(params.get("real_sd_margin", 13.0)),
                        {p.name: foul_rates.rate(foul_state, p.name, p.minutes) for p in players},
-                       dnp_share={p.name: CUTS.dnp_share(ct, p.minutes, None) for p in players if p.p_cut > 0}, cuts=bool(params.get("stint_cuts", False)), pool=bool(params.get("rotation_pool", False)), pool_scale=float(params.get("rotation_pool_scale", 1.0)))
+                       dnp_share={p.name: CUTS.dnp_share(ct, p.minutes, None) for p in players if p.p_cut > 0}, cuts=bool(params.get("stint_cuts", False)), pool=bool(params.get("rotation_pool", False)), pool_scale=float(params.get("rotation_pool_scale", 1.0)),
+                       states=bool(params.get("minutes_states", False)))
     k = len(players)
     return _finish_setup(players, opp_players, P, target_points, prof_state, profiles, teams, np.zeros((n, k, MINUTES)), np.zeros((n, k), dtype=int), side.avail.copy(), side, opp_target=opp_target)
 

@@ -99,6 +99,7 @@ data/nba/
 │   └── stok.csv                    a Stokastic export to record as a yardstick (ingest.py --stok-csv)
 ├── models/
 │   ├── cuts.json                   the soft pool (projection/cuts.py, `gamesim.py fit-cuts`): P(cut) and P(DNP | cut) by role and own-cut bin, the token minutes, the fringe profile
+│   ├── minutes_states.json         the minutes by the state of a man's night (projection/minutes_states.py, `fit_minutes_states.py --write`): per state the centre's line on the pin and on his own minutes in the state, the bench's DNP chance by pin; read only with gamesim.minutes_states on, absent until fitted
 │   ├── projection_calibration.json per-stat negative-binomial dispersion: a prop line's over price to a mean (market.means_from_tails; hand-kept, fitted 2026-10)
 │   ├── team_minutes.json           the projection's game constants: scratch probabilities by status and salary, margin sd, overtime rate (hand-kept; measured 2026-10)
 │   ├── correlation.json            the role-pair correlation table measured 2026-10 on walk-forward residuals: the game sim's check target

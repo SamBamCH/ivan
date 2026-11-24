@@ -75,12 +75,14 @@ def _pit(sample: np.ndarray, x: float) -> float:
     return float((np.searchsorted(s, x, side="left") + np.searchsorted(s, x, side="right")) / (2.0 * len(s)))
 
 
-def audit_slate(session: Session, dg: int, box: pd.DataFrame, n: int = 1000, seed: int = 0, root: Optional[Path] = None, log: Log = lambda m: None) -> dict:
+def audit_slate(session: Session, dg: int, box: pd.DataFrame, n: int = 1000, seed: int = 0, root: Optional[Path] = None, log: Log = lambda m: None,
+                params: Optional[dict] = None) -> dict:
+    """params: overrides on the World's parameters for the redraw (e.g. {"minutes_states": True})."""
     from ivan.sports.nba.projection import worlds as WS
     tips = T.tips_of(dg, root)
     if not tips:
         raise ValueError("no tip record")
-    res = RR.rerun(session, dg, n=n, seed=seed, tip=tips[0], root=root, log=lambda m: None, write=False)
+    res = RR.rerun(session, dg, n=n, seed=seed, tip=tips[0], root=root, log=lambda m: None, write=False, params=params)
     world = res["world"]; day = res["meta"]["day"]
     rec = T.read_tip(dg, tips[0], root)
     tip = {int(p["id"]): p for p in rec["players"] if p.get("id") is not None}
@@ -197,7 +199,7 @@ def _our_side(dg: int, players: pd.DataFrame, root: Optional[Path], log: Log) ->
 
 
 def audit(dgs: Optional[Iterable[int]] = None, since: Optional[str] = None, until: Optional[str] = None, n: int = 1000, seed: int = 0,
-          root: Optional[Path] = None, log: Log = print) -> dict:
+          root: Optional[Path] = None, log: Log = print, params: Optional[dict] = None) -> dict:
     want = [int(d) for d in dgs] if dgs else sorted(S.held(root))
     players, lineups, exposure, skipped = [], [], [], []
     pooled: Dict[tuple, Dict[str, list]] = defaultdict(lambda: defaultdict(list))
@@ -212,7 +214,7 @@ def audit(dgs: Optional[Iterable[int]] = None, since: Optional[str] = None, unti
             try:
                 if box is None:
                     box = box_history(ses)
-                out = audit_slate(ses, dg, box, n=n, seed=seed, root=root, log=log)
+                out = audit_slate(ses, dg, box, n=n, seed=seed, root=root, log=log, params=params)
             finally:
                 ses.close()
         except (ValueError, FileNotFoundError) as e:

@@ -11,6 +11,7 @@ against their own simulated scores. Nothing is written to a slate.
     scripts/nba/tail_audit.py --since 2026-11-02
     scripts/nba/tail_audit.py --slate 156338 --worlds 500
     scripts/nba/tail_audit.py --since 2026-11-02 --out /tmp/tails          # also players.csv, exposure.csv, lineups.csv
+    scripts/nba/tail_audit.py --since 2026-11-09 --states                  # the redraw with the minutes steered by state
 
 About 20 s a slate at 1,000 worlds.
 """
@@ -28,8 +29,13 @@ def main() -> int:
     ap.add_argument("--worlds", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=None, help="a directory for players.csv, exposure.csv and lineups.csv")
+    ap.add_argument("--states", action="store_true", help="redraw with the minutes steered by state (projection.minutes_states), whatever the config says")
+    ap.add_argument("--states-model", default=None, help="with --states: the table to use (default data/nba/models/minutes_states.json)")
     a = ap.parse_args()
-    out = TA.audit(a.slate, since=a.since, until=a.until, n=a.worlds, seed=a.seed, log=lambda m: print(m, flush=True))
+    params = None
+    if a.states:
+        params = {"rotation": "stints", "minutes_states": True, **({"minutes_states_path": a.states_model} if a.states_model else {})}
+    out = TA.audit(a.slate, since=a.since, until=a.until, n=a.worlds, seed=a.seed, log=lambda m: print(m, flush=True), params=params)
     print()
     print(TA.report(out))
     if a.out:
