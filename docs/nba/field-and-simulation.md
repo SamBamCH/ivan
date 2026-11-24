@@ -81,7 +81,9 @@ the score distribution and the conservation checks (the field should collect the
 `sim/slate` under `IVAN_SEED`) and every contest scores its field and candidates in those same worlds, so world
 *w* is the same games in every contest and the slate chooser can add the contests' results world by world. The
 report records it as `contest.draw = "slate"` (a contest simulated on its own would say `"contest"`, and the slate
-chooser refuses it). The simulation is plain Monte Carlo (each candidate scored in each world against a sampled
+chooser refuses it). The draw itself is kept beside the run's contest artifacts as `draw.npz`
+(`contest.simulate.save_draw` / `load_draw`: `player_id`, `fpts` worlds × players, `seed`), so a lineup's payout
+in world *w* can be traced to the players who scored in it; nothing reads it back into a sim. The simulation is plain Monte Carlo (each candidate scored in each world against a sampled
 field); the NFL's conditioned closed-form sim has no NBA counterpart yet.
 
 **The draw is the game simulation** (`ivan.sports.nba.gamesim.world.World`, plan and findings in

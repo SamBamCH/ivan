@@ -35,6 +35,18 @@ def test_pay_against_the_field_with_copies():
     assert r[0] == 1 and abs(p[0] - 15.0 / 3) < 1e-9
 
 
+def test_the_runs_draw_is_kept_and_read_back(tmp_path):
+    raw = {7: np.array([1.0, 2.0, 3.0]), 3: np.array([10.0, 20.0, 30.0]), 9: "not samples"}
+    path = SC.save_draw({"raw": raw, "n": 3, "seed": None}, tmp_path / "sim")
+    assert path.name == "draw.npz"
+    d = SC.load_draw(tmp_path / "sim")
+    assert list(d["player_id"]) == [3, 7] and d["seed"] is None
+    assert d["fpts"].shape == (3, 2) and list(d["fpts"][:, 0]) == [10.0, 20.0, 30.0]
+    assert SC.load_draw(tmp_path / "nothing") is None
+    SC.save_draw({"raw": raw, "n": 3, "seed": 42}, tmp_path / "sim")
+    assert SC.load_draw(tmp_path / "sim")["seed"] == 42
+
+
 def test_field_sizes_cap_less_our_entry():
     from ivan.sports.nba.contest.simulate import field_sizes
     assert field_sizes([14268, 71343, 2971, 1], 25000) == [14267, 24999, 2970, 1]

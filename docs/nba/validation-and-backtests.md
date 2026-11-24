@@ -343,10 +343,68 @@ Run it before changing a constant in `history.py`; the rerun gate below covers t
 the World, not the minutes (a tip record already holds the minutes). Measured 2026-11-16:
 `notes/history_weights_2026-11-16.md`.
 
+## Ways of choosing, scored in the real contests (`ivan.sports.nba.backtest.choosers`, `scripts/nba/compare_choosers.py`)
+
+```bash
+venv/bin/python scripts/nba/compare_choosers.py [--since 2026-11-02] [--until DAY] [--slate DG ...] [--csv rows.csv]
+```
+
+For every held slate with a stored candidate pool, and every contest of it with a final standings export and entries of
+ours (N of them), six ways of filling those N entries from the same pool are scored in the real contest: our entries
+are taken out of the export, the book put in, and everyone ranked and paid again (`results.ranked_payouts`, ties sharing
+the places they cover).
+
+| Book | What it is |
+|---|---|
+| `entered` | our entries as DraftKings scored them, late swaps included: the ledger's number |
+| `chosen` | the chooser's lineups before lock (the newest `chosen_entries.lineups.*.csv` before lock), not late-swapped; its `claimed` column is the chooser's own ROI claim |
+| `top_proj` | the N of the pool with the highest summed projection, ours as it stood when the chooser ran (the newest `output/projections/projections.*.csv` at or before the choose stamp) |
+| `top_proj_cap` | the same with no player in more than 60% of the N (it comes back short when the pool is too narrow) |
+| `top_proj_tip` | the N highest on our projection at the first tip (the tip record): it knows the late news |
+| `top_pub` | the N highest on the public projection at the first tip; read it against `top_proj_tip` |
+| `pool_random` | N of the pool at random, the mean of 20 draws: the pool's floor |
+
+Only `entered` is late-swapped, so `chosen` is what the other books are read against. A book lineup's points are its
+players' in the export's player table (the box score for a player nobody drafted); the log line per contest says for what
+share of the field's entries the same table gives back DraftKings' points. Printed: each book's entries, fees, won, net,
+ROI, cash rate, real points per lineup, projection, real ownership (summed `%Drafted`), and the share of its lineups in
+the field's top 1% and 10%; then book against book with the slates resampled (the gap in dollars and in points per
+lineup, with the 5th and 95th percentile); then slate by slate. Slates without a pool are listed as skipped (the
+`lineup` table is kept from 2026-11-02). Nothing is written to a slate: the databases are opened read-only. The
+points gap is the number to read on a few weeks of slates; the dollars turn on two or three nights.
+First read: [notes/chooser_replay_2026-11-24.md](notes/chooser_replay_2026-11-24.md).
+
+## The tail audit (`ivan.sports.nba.backtest.tails`, `scripts/nba/tail_audit.py`)
+
+```bash
+venv/bin/python scripts/nba/tail_audit.py [--since 2026-11-02] [--slate DG ...] [--worlds 1000] [--out DIR]
+```
+
+Whether the top of the draw is nights that happen. Each held slate with a tip record is drawn again from its first tip
+(`backtest.rerun` with nothing written) and every player's fantasy points are scaled to his level as the live draw scales
+them (`gamesim.draw`: every sample times level / the World's mean, the level pulled toward the public projection by
+`projection.public_weight`). Printed, by planned-minutes band and starter / bench:
+
+- minutes and fantasy points, pooled drawn against pooled real, at the median, p90, p99 and maximum; how often the real
+  number was over the player's drawn p90 and p99 (10% and 1% when the draw is right) and the share of worlds over the
+  band's real maximum;
+- a player's own record: the share of worlds in which he beats the most minutes / fantasy points he has on file, against
+  the once in games + 1 nights a record falls and against how often one really fell;
+- the level scaling: player-games by level / mean, with how often they sit and the drawn p99 with and without it;
+- long nights (8+ minutes over the plan): how often, and fantasy points a minute on them against ordinary nights;
+- our exposure against the real field (the largest contest's `%Drafted`): the players the chooser's picks held 15+
+  points over the field, what they were projected and scored, and their flags above;
+- our picked lineups against their own simulated scores (`lineup_simulation_results`): where the real score fell, and
+  the share of a lineup's simulated payout that came from its best 1% of worlds.
+
+`--out` also writes `players.csv`, `exposure.csv` and `lineups.csv`. About 30 s a slate at 1,000 worlds.
+First read: [notes/tail_audit_2026-11-24.md](notes/tail_audit_2026-11-24.md).
+
 ## What does not exist yet
 
 - A replay adapter for NBA (`ivan.core.replay` runs archived slates with today's code; only NFL plugs in),
-  so there is no end-to-end "replay a month with the current pipeline" and no settle/tax report.
+  so there is no end-to-end "replay a month with the current pipeline" and no settle/tax report. The chooser
+  comparison above scores books built from the stored pool; it does not draw, simulate or choose again.
 - A refit of the two-group field's parameters from the field backtest (the one-off fit of 2026-10-24 was not kept).
 - Lineup and pool validation (did sim ROI rank lineups the way the real field did) from the sim
   artifacts, which `ivan.core.validation.lineup_report` / `pool_report` are built for; the NBA adapter is

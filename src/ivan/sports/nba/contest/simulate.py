@@ -11,7 +11,8 @@ scores    one draw of every player's points per run (slate_draw -> gamesim.draw.
           ranking one below the field entries that outscore it and sharing the payout with its exact copies
 results   per candidate (the best KEEP_RESULTS by mean ROI): fpts / payout / ROI / rank in every world, as
           lineup_simulation_results rows (the slate's earlier rows are replaced); a sim artifact
-          (<artifact_dir>/contest_<id>.npz + .json, ivan.core.artifacts) with the field and its exposures; a report
+          (<artifact_dir>/contest_<id>.npz + .json, ivan.core.artifacts) with the field and its exposures; the run's
+          draw itself (<artifact_dir>/draw.npz: every player's points in every world, save_draw / load_draw); a report
           (contest_sim_report row + diagnostics/<contest>/report.json) with the field's shape and the checks
 
 scripts/nba/sim.py is argparse around simulate_entries.
@@ -93,6 +94,35 @@ def slate_draw(session: Session, n_samples: int, log: Log = print) -> dict:
     ns = next((int(v.shape[0]) for v in raw.values() if isinstance(v, np.ndarray)), 0)
     log(f"one shared draw of {len(raw)} players x {ns} worlds for every contest of the run" + (f" (seed {seed})" if seed is not None else ""))
     return {"raw": raw, "n": ns, "seed": seed}
+
+
+DRAW_FILE = "draw.npz"
+
+
+def save_draw(draw: dict, artifact_dir: str | Path) -> Path:
+    """
+    The run's shared draw beside the contest artifacts: <artifact_dir>/draw.npz with player_id (P,), fpts (worlds x P,
+    float32) and seed. World w here is world w of every per-lineup result of the run, so a lineup's payout in a world can be
+    traced to the players who scored in it (scripts/nba/tail_audit.py reads the same question from a rerun for the slates
+    before this file was kept). A record only: nothing reads it back into a sim.
+    """
+    pids = sorted(int(p) for p, v in draw["raw"].items() if isinstance(v, np.ndarray) and v.shape[0] == draw["n"])
+    path = Path(artifact_dir) / DRAW_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(path, player_id=np.array(pids, dtype=np.int64),
+                        fpts=np.column_stack([draw["raw"][p] for p in pids]).astype(np.float32) if pids else np.zeros((int(draw["n"]), 0), dtype=np.float32),
+                        seed=np.array(-1 if draw.get("seed") is None else int(draw["seed"])))
+    return path
+
+
+def load_draw(artifact_dir: str | Path) -> Optional[dict]:
+    """{"player_id": (P,), "fpts": (worlds, P), "seed": int or None} from a run's kept draw, or None when the run kept none."""
+    path = Path(artifact_dir) / DRAW_FILE
+    if not path.exists():
+        return None
+    with np.load(path) as z:
+        seed = int(z["seed"])
+        return {"player_id": z["player_id"], "fpts": z["fpts"], "seed": None if seed < 0 else seed}
 
 
 def player_samples_matrix(session: Session, pid_to_idx: Dict[int, int], n_samples: int, seed: Optional[int] = None, raw: Optional[dict] = None):
@@ -194,6 +224,11 @@ def simulate_entries(session: Session, entries_csv, config_path, n_sims: int, fi
     # one draw of the players' points for the whole run: every contest scores its field and candidates in the same worlds,
     # which is what lets the slate chooser read the contests' results as one book (world w = the same games everywhere)
     draw = slate_draw(session, n_sims, log=log) if len(contests) else None
+    if draw is not None and art is not None:
+        try:
+            log(f"the run's draw kept: {save_draw(draw, art)}")
+        except OSError as e:                                           # the record of the draw must never stop a sim
+            log(f"the run's draw was not kept ({e})")
     for i, (cid, name) in enumerate(zip(contests["Contest ID"], contests["Contest Name"]), 1):
         log(f"--- {i}/{len(contests)} ---")
         try:
