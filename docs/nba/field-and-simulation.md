@@ -103,7 +103,7 @@ points are what the lines say; the misses are rebounded at the team's share and,
 the other team's steals, the missed shots its blocks, the makes carry assists. Garbage time (the closers out while the
 lead holds) is **off** by default (`config/nba.json → gamesim.garbage`): the grid's minutes already discount the blowout
 nights ([notes/garbage_time_2026-11-09.md](notes/garbage_time_2026-11-09.md)). **The props as what the game must
-produce** (`config/nba.json → gamesim.prop_targets`, **off**; `gamesim.world.solve_targets`): without it a priced
+produce** (`config/nba.json → gamesim.prop_targets`, on since 2026-11-24; `gamesim.world.solve_targets`): without it a priced
 player's prop sets his per-minute rate and the split, the team factor and the minutes then move him off it (on 34
 slates the priced are drawn 1.5 points under their market mean and the unpriced take the difference). With it on, each
 priced player has a **target** per priced stat (points, rebounds, assists, threes, steals, blocks): what his prop says
@@ -126,7 +126,9 @@ solve. The target holds whatever the minutes pin: a pin changes when he scores, 
 The one exception is news (`gamesim.world.live_targets`): when a priced teammate the rates were fetched with at 15+
 minutes is now at zero, the team's props are stale until the books repost, and each target moves with the man's
 minutes against those at the fetch (held to 0.6 .. 1.6). The solve costs about 1.5 more draws a game.
-[notes/prop_targets_2026-11-24.md](notes/prop_targets_2026-11-24.md). **The rotation draw is a switch**
+Gate on 34 slates: lineup-eligible bias +0.76 to -0.14 and MAE 8.37 to 8.19 (the public projection 8.49), priced bench
++1.80 to -0.36, unpriced bench +5.00 to +1.73, stars pinned 33+ still 1.0 short
+([notes/prop_targets_2026-11-24.md](notes/prop_targets_2026-11-24.md)). **The rotation draw is a switch**
 (`config/nba.json → gamesim.rotation`). `plan` is the mapped grid with its substitution times jittered.
 `stints` (the setting since 2026-11-16) draws the rotation stint by stint inside the minute loop (`gamesim.stints`): each team's players are steered
 to the pool's minutes (one tilt per player, solved once per team and kept for the process), the mapped grid only names
