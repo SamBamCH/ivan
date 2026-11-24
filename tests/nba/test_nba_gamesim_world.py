@@ -116,8 +116,8 @@ def test_world_with_the_rotation_drawn_stint_by_stint():
 
 
 def test_prop_targets_put_the_priced_on_their_props_and_the_rest_on_what_is_left():
-    """gamesim.prop_targets: a priced player's drawn mean of each priced stat is his target whatever his minutes, the team's points stay on the line,
-    and the players without a prop take what the priced leave."""
+    """gamesim.prop_targets: a priced player's drawn mean of each priced stat is his target whatever his minutes, the team is never pushed over
+    the line, and the players without a prop are held at what unpriced players really produce once most of the team is priced."""
     home = _players("AAA", 1, True); away = _players("BBB", 100, False)
     home[0].targets = {"points": 26.0, "rebounds": 9.0, "assists": 2.0}          # the plan has him near 19 points
     home[1].targets = {"points": 12.0}
@@ -126,19 +126,24 @@ def test_prop_targets_put_the_priced_on_their_props_and_the_rest_on_what_is_left
     pr = PR.ShootingProfiles.build(_box()); st = pr.latest()
     fr = RO.FoulRates(pd.DataFrame(columns=["player", "game_date", "game_id", "f_num", "m_den"])); fs = pd.DataFrame(columns=["f_num", "m_den"])
     params = dict(SC.DEFAULTS, pace_a=0.0, pace_b=1.0, kappa=0.0, lambda_pace=0.0, q_tie=0.0)
-    off = W.draw_game(game, 1500, np.random.default_rng(0), params, W.LEAGUE_DEFAULTS, st, pr, fs, fr, {}, None)
-    on = W.draw_game(game, 1500, np.random.default_rng(0), dict(params, prop_targets=True), W.LEAGUE_DEFAULTS, st, pr, fs, fr, {}, None)
-    assert off["prop_mult"] is None and not any(on["prop_mult"]["BBB"][s] for s in W.PROP_STATS)     # nobody on BBB is priced: only its points go to the line
-    a0, a1 = off["accs"]["AAA"], on["accs"]["AAA"]
+    draw = lambda p: W.draw_game(game, 1500, np.random.default_rng(0), p, W.LEAGUE_DEFAULTS, st, pr, fs, fr, {}, None)      # noqa: E731
+    off = draw(params); on = draw(dict(params, prop_targets=True))
+    assert off["prop_mult"] is None and not any(on["prop_mult"]["BBB"][s] for s in W.PROP_STATS) and not on["prop_mult"]["BBB"]["team"]     # nobody on BBB is priced: left as it was
+    a0, a1 = off["accs"]["AAA"], on["accs"]["AAA"]; m = on["prop_mult"]["AAA"]
     pts0, pts1 = a0.pts().mean(axis=0), a1.pts().mean(axis=0)
     assert abs(pts1[0] - 26.0) < 0.9 and abs(pts1[1] - 12.0) < 0.7 and abs(pts1[5] - 2.0) < 0.4 and abs(pts0[0] - 26.0) > 3.0
     assert abs((a1.oreb + a1.dreb).mean(axis=0)[0] - 9.0) < 0.5 and abs(a1.ast.mean(axis=0)[0] - 2.0) < 0.3
-    assert abs(a1.pts().sum(axis=1).mean() - a0.pts().sum(axis=1).mean()) < 2.5  # the team's points are the line's either way
     rest = [2, 3, 4, 6, 7, 8, 9]
-    left = a1.pts().sum(axis=1).mean() - pts1[[0, 1, 5]].sum()
-    assert abs(pts1[rest].sum() - left) < 1e-6 and pts1[rest].sum() < pts0[rest].sum()       # what the priced leave, and less than before
-    assert np.allclose(pts1[[2, 3, 4]] / pts1[[2, 3, 4]].sum(), pts0[[2, 3, 4]] / pts0[[2, 3, 4]].sum(), atol=0.03)   # among themselves as before
+    # the books have priced little of this team (three men): the ones without a prop keep what their own rates drew, among themselves as before
+    assert m["cover"] < W.PROP_COVER_LO and abs(pts1[rest].sum() - m["own"]["points"]) < 2.5
+    assert np.allclose(pts1[[2, 3, 4]] / pts1[[2, 3, 4]].sum(), pts0[[2, 3, 4]] / pts0[[2, 3, 4]].sum(), atol=0.03)
+    assert a1.pts().sum(axis=1).mean() <= a0.pts().sum(axis=1).mean() + 1.0      # never pushed over the line
     assert abs(on["accs"]["BBB"].pts().mean(axis=0) - off["accs"]["BBB"].pts().mean(axis=0)).max() < 1.5
+    # most of the team priced: the men without a prop come down toward PROP_REST_LEVEL of their own, and the team with them
+    for i in (2, 3, 6, 7, 8):
+        home[i].targets = {"points": float(round(pts0[i] * 0.9, 1))}
+    most = draw(dict(params, prop_targets=True)); m2 = most["prop_mult"]["AAA"]; p2 = most["accs"]["AAA"].pts().mean(axis=0)
+    assert m2["cover"] >= W.PROP_COVER_HI - 1e-9 and p2[[4, 9]].sum() < 0.93 * pts0[[4, 9]].sum() and p2.sum() < pts0.sum() - 5.0
 
 
 def test_live_targets_hold_the_prop_against_a_pin_and_move_only_on_news():

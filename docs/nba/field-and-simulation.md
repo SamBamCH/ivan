@@ -111,10 +111,18 @@ he will do, which is not the market mean but `projection.market.target_mean` of 
 what priced players really did (the market mean is solved as if he plays a full night and runs 6% over a starter's
 points and 20% over a bench player's; `scripts/nba/prop_targets.py` refits it). Before the draw the game is played five
 times on 300 pilot worlds and each priced player's weight in the split of his team's shots, rebounds, assists, steals
-and blocks moves until his drawn mean is the target; the team's attempts move until its points are the line's; the
-players without a prop of a stat share what the priced leave (one factor on all of them per stat, held between 0.5 and
-1.5, so props that add up to more than the team's total cannot squeeze the rest to nothing; among themselves they keep
-their own rates and minutes). The target holds whatever the minutes pin: a pin changes when he scores, not how much.
+and blocks moves until his drawn mean is the target. The players without a prop of a stat are held, as a group, at
+what unpriced players really produce against their own rates and minutes (`PROP_REST_LEVEL`: points 0.76, rebounds
+0.83, assists 0.78, threes 0.81, steals 0.86, blocks 0.91; a man without a points prop sits out 19% of nights), among
+themselves in proportion to their own rates; the discount applies in full once 80% of the team's planned minutes carry
+a points prop and fades to nothing at 50% (a team whose props are half posted is not a team of fringe men). The team's
+own total of each stat (its attempts for points; its rebound, assist, steal and block shares) moves so it is the sum of
+the two. **The line is a ceiling on the team's points, not a target**: the targets are what priced players really do,
+short nights included, so with the rest they add up to less than the line (the points a short night loses go to men
+outside the pool; real pools score about 5% under the line), and pushing the team up to it would hand those points to
+the unpriced. When they add up to more than the line the team is the line, the rest give way down to half their own,
+and past that the priced land under their targets in proportion. A team with no priced player is drawn as without the
+solve. The target holds whatever the minutes pin: a pin changes when he scores, not how much.
 The one exception is news (`gamesim.world.live_targets`): when a priced teammate the rates were fetched with at 15+
 minutes is now at zero, the team's props are stale until the books repost, and each target moves with the man's
 minutes against those at the fetch (held to 0.6 .. 1.6). The solve costs about 1.5 more draws a game.

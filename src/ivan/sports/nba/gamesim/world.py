@@ -490,7 +490,12 @@ def _defence(rng, off: dict, T_off: TeamSetup, cov_off: np.ndarray, acc_off: _Ac
 PROP_STATS = ("points", "fg3m", "rebounds", "assists", "steals", "blocks")     # the stats a prop can hold (PlayerIn.targets keys)
 PROP_ROUNDS, PROP_WORLDS, PROP_STEP = 5, 300, 0.9                              # the solve: pilot games, their worlds, the damping of each step
 PROP_MULT_LO, PROP_MULT_HI = 0.2, 5.0
-PROP_REST_LO, PROP_REST_HI = 0.5, 1.5                                          # how far the unpriced players' rates may move to take what the priced leave
+# what players without a prop of a stat really produce against what their own rates and minutes draw (34 slates, 2026-11-24:
+# a man without a points prop does not play 19% of nights and plays 12.6 minutes against a pin of 15.7)
+PROP_REST_LEVEL = {"points": 0.76, "rebounds": 0.83, "assists": 0.78, "fg3m": 0.81, "steals": 0.86, "blocks": 0.91}
+PROP_COVER_LO, PROP_COVER_HI = 0.5, 0.8                                        # the share of a team's planned minutes with a points prop: under LO the rest keep their own rates, from HI they are at PROP_REST_LEVEL
+PROP_REST_FLOOR = 0.5                                                          # how far under their own the rest give way when the props add up to more than the line
+PROP_TEAM_PIE = {"rebounds": ("oreb_share", "p_dreb"), "assists": ("ast_share",), "steals": ("p_stl",), "blocks": ("p_blk",)}   # the team's own total of a stat
 
 
 def _drawn_means(setup: "TeamSetup", acc: "_Acc") -> Dict[str, np.ndarray]:
@@ -499,63 +504,86 @@ def _drawn_means(setup: "TeamSetup", acc: "_Acc") -> Dict[str, np.ndarray]:
 
 
 def _apply_mult(s: "TeamSetup", m: dict) -> None:
-    """The solve's multipliers on a fresh setup: a player's share of his team's shots, rebounds, assists, steals and blocks, and the team's attempts."""
-    rest = m.get("rest") or {}
+    """The solve's multipliers on a fresh setup: each player's share of his team's shots, rebounds, assists, steals and blocks, and the team's own totals."""
+    rest = m.get("rest") or {}; team = m.get("team") or {}
     a = lambda key: np.array([m[key].get(nm, rest.get(key, 1.0)) for nm in s.names], dtype=float)      # noqa: E731 - a man without a prop of the stat: the rest's factor
     pts = a("points")
     s.w_fg2 = s.w_fg2 * pts; s.w_ft = s.w_ft * pts; s.w_fg3 = s.w_fg3 * pts * a("fg3m")
     reb = a("rebounds"); s.w_oreb = s.w_oreb * reb; s.w_dreb = s.w_dreb * reb
     s.w_ast = s.w_ast * a("assists"); s.w_stl = s.w_stl * a("steals"); s.w_blk = s.w_blk * a("blocks")
     for k in ("fg2a", "fg3a", "fta"):
-        s.pie[k] = s.pie[k] * float(m.get("team", 1.0))
+        s.pie[k] = s.pie[k] * float(team.get("points", 1.0))
+    for stat, keys in PROP_TEAM_PIE.items():
+        for k in keys:
+            s.pie[k] = float(np.clip(s.pie[k] * float(team.get(stat, 1.0)), 0.0, 0.97))
 
 
 def solve_targets(game: GameIn, params: dict, teams: dict, prof_state, profiles, foul_state, foul_rates, groups, stints=None) -> Optional[dict]:
     """
-    The props as what the game must produce (config gamesim.prop_targets). A priced player's drawn mean of a stat is his
-    target (PlayerIn.targets: the books' mean) and the team's drawn points are the line's, whatever the minutes: the game
-    is played PROP_ROUNDS times on PROP_WORLDS pilot worlds (one seed), and after each a priced player's weight in the
-    split of his team's shots (rebounds, assists, steals, blocks) moves by target / drawn, the team's attempts by line /
-    drawn. The splits are shares of a team total, so the players without a prop of the stat take what the priced leave:
-    one factor on all of them per stat (`rest`: team total less the priced targets over what they drew), held between
-    PROP_REST_LO and PROP_REST_HI (params prop_rest_floor) so props that add up to more than the team's total cannot
-    squeeze the rest to nothing; where the floor binds the priced land under their props in proportion. Among themselves
-    the rest keep their own rates and minutes. A player with a points prop and no threes prop keeps his own shot mix.
-    Returns team -> {stat: {name: multiplier}, "rest": {stat: factor}, "team": factor, "got": the last pilot's drawn
-    means}, or None when no player of the game has a target.
+    The props as what the game must produce (config gamesim.prop_targets). The game is played PROP_ROUNDS times on
+    PROP_WORLDS pilot worlds (one seed) and after each, per team and stat:
+
+      a priced player's weight in the split of his team's shots (rebounds, assists, steals, blocks) moves by target /
+      drawn, so his drawn mean is his target (PlayerIn.targets: what his prop says he will do) whatever his minutes;
+      the players without a prop of the stat are held, as a group, at PROP_REST_LEVEL of what their own rates and
+      minutes drew before the solve (what unpriced players really produce against their rates: they sit out one night
+      in five), keeping their rates among themselves; on a team the books have priced less than PROP_COVER_HI of (by
+      planned minutes) the discount fades, to none at PROP_COVER_LO: its props are not all posted yet;
+      the team's own total of the stat (its attempts for points; its rebound, assist, steal and block shares) moves so
+      it is the sum of the two.
+
+    Points are never over the line: the targets are what priced players really do, short nights included, so with the
+    rest they add up to less than the line (the points a short night loses go to men outside the pool), and the team is
+    not pushed up to it. When they add up to more, the team is the line, the rest give way down to PROP_REST_FLOOR of
+    their own, and past that the priced land under their targets in proportion. A team with no priced player is left
+    as without the solve. Threes have no team total of their own (they are a share of the attempts). The split is among
+    the five on the floor with the minute's volume fixed, so a set of targets that asks five men who are always on
+    together for more than their minutes hold cannot be met: they land as near as the multipliers' bounds allow.
+    Returns team -> {stat: {name: multiplier}, "rest": {stat: factor}, "team": {stat: factor}, "got": the last pilot's
+    drawn means, "own": the rest's drawn totals before the solve}, or None when no player of the game has a target.
     """
     tg = {t: {p.name: p.targets for p in game.players.get(t, []) if p.targets} for t in (game.home, game.away)}
     if not any(tg.values()):
         return None
-    mult = {t: {**{s: {} for s in PROP_STATS}, "team": 1.0, "rest": {s: 1.0 for s in PROP_STATS}} for t in tg}
+    mult = {t: {**{s: {} for s in PROP_STATS}, "team": {}, "rest": {s: 1.0 for s in PROP_STATS}, "own": {}} for t in tg}
     seed = int(params.get("prop_seed", 20261124))
-    lo = float(params.get("prop_rest_floor", PROP_REST_LO))
+    level = {**PROP_REST_LEVEL, **(params.get("prop_rest_level") or {})}
+    floor = float(params.get("prop_rest_floor", PROP_REST_FLOOR))
+    step = lambda want, got: float(np.clip(want / max(got, 1e-9), 0.5, 2.0)) ** PROP_STEP      # noqa: E731
     for r in range(PROP_ROUNDS):
         d = _draw_game(game, PROP_WORLDS, np.random.default_rng(seed), params, teams, prof_state, profiles, foul_state, foul_rates, groups, None, stints, mult)
         for t in tg:
+            if not tg[t]:
+                continue
             s = d["setups"][t]; got = _drawn_means(s, d["accs"][t]); idx = {nm: j for j, nm in enumerate(s.names)}
             mult[t]["got"] = {st: {nm: float(got[st][j]) for nm, j in idx.items()} for st in PROP_STATS}
-            mult[t]["got_points"] = float(d["points"][t].mean())
+            # how much of the team the books have priced (the share of its planned minutes with a points prop): the rest are held at
+            # PROP_REST_LEVEL only when most of it is, since a man without a prop on a team whose props are half posted is not a fringe man
+            pj = [idx[nm] for nm, want in tg[t].items() if nm in idx and want.get("points")]
+            cover = float(s.base[pj].sum() / max(float(s.base.sum()), 1e-9))
+            ramp = float(np.clip((cover - PROP_COVER_LO) / (PROP_COVER_HI - PROP_COVER_LO), 0.0, 1.0))
+            mult[t]["cover"] = cover
             for st in PROP_STATS:
                 priced = [(idx[nm], float(want[st])) for nm, want in tg[t].items() if nm in idx and want.get(st) and want[st] > 0]
                 if not priced:
                     continue
                 js = [j for j, _ in priced]
+                total = float(got[st].sum()); rest_got = total - float(got[st][js].sum())
+                if r == 0:                                    # the rest before the solve; its shots without the flat factor to the line
+                    mult[t]["own"][st] = rest_got / (float(s.factor) if st in ("points", "fg3m") and s.factor else 1.0)
+                own = mult[t]["own"][st]
+                sum_t = sum(w for _, w in priced); rest_want = (1.0 - (1.0 - level.get(st, 1.0)) * ramp) * own; scale = 1.0
+                if st == "points" and s.target_points and sum_t + rest_want > float(s.target_points):
+                    rest_want = max(floor * own, float(s.target_points) - sum_t)
+                    scale = max(0.1, float(s.target_points) - rest_want) / sum_t
                 for j, w in priced:
-                    if got[st][j] <= 1e-6:
-                        continue
-                    nm = s.names[j]
-                    ratio = float(np.clip(w / got[st][j], 0.5, 2.0)) ** PROP_STEP
-                    mult[t][st][nm] = float(np.clip(mult[t][st].get(nm, 1.0) * ratio, PROP_MULT_LO, PROP_MULT_HI))
-                # the players without a prop of this stat: what the team's total leaves once the priced have theirs
-                rest_got = float(got[st].sum() - got[st][js].sum())
-                left = float(got[st].sum() - sum(w for _, w in priced))
-                if rest_got > 1e-6:
-                    ratio = float(np.clip(max(left, 1e-6) / rest_got, 0.5, 2.0)) ** PROP_STEP
-                    mult[t]["rest"][st] = float(np.clip(mult[t]["rest"][st] * ratio, lo, PROP_REST_HI))
-            target = s.target_points
-            if target and mult[t]["got_points"] > 0:
-                mult[t]["team"] = float(np.clip(mult[t]["team"] * (target / mult[t]["got_points"]) ** PROP_STEP, 0.7, 1.4))
+                    if got[st][j] > 1e-6:
+                        nm = s.names[j]
+                        mult[t][st][nm] = float(np.clip(mult[t][st].get(nm, 1.0) * step(w * scale, got[st][j]), PROP_MULT_LO, PROP_MULT_HI))
+                if rest_got > 1e-6 and rest_want > 0:
+                    mult[t]["rest"][st] = float(np.clip(mult[t]["rest"][st] * step(rest_want, rest_got), PROP_MULT_LO, PROP_MULT_HI))
+                if (st == "points" or st in PROP_TEAM_PIE) and total > 1e-6:
+                    mult[t]["team"][st] = float(np.clip(mult[t]["team"].get(st, 1.0) * step(sum_t * scale + rest_want, total), 0.5, 1.5))
     return mult
 
 
