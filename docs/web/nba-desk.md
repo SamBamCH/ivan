@@ -317,7 +317,7 @@ included: his stints added up in seconds, the box score's number and the one in 
 and overtime having no column (the cell's tooltip says how much of it was overtime). Under the players who played, past a
 dashed line, the played game lists **who sat it**: first the men who were available and not used (a grey **DNP**), then
 the men who were out (a red **OUT** with the reason: the injury as the league listed it, "two-way, not active", "on G
-League assignment"; two-way and assigned players last), as blank rows with no minutes. They come from the league's box
+League assignment"; two-way and assigned players last), as blank rows with no minutes; a long reason is cut short in the row and whole on hover. They come from the league's box
 score feed (`nba_sat`, `data_fetch.sat.game_sat`; terminal `scripts/nba/sat.py show --game-id ID --team XXX`, filled by the
 nightly or `scripts/nba/sat.py fetch`); a game not fetched yet shows none. These rows are never struck through for
 tonight's status: the hover on the name says when such a player is also out tonight. Tonight's foot row adds the
