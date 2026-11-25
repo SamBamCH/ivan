@@ -27,6 +27,7 @@ The design note is [notes/plan_slates_2026-11-03.md](notes/plan_slates_2026-11-0
 | `historical_contest_information`, `payouts`, `classic_contest_metadata` | slate | the slate's DK contests and payout tables | `contests.upsert_contests` / `fetch_payouts` / `ensure_contest` (the sim) | slate bundle |
 | `nba_stats` | history | box scores, one row per player-game, both seasons | `nightly.py` (`data_fetch.boxscores.fetch_boxscores`) | reference |
 | `nba_stint`, `nba_sub`, `nba_foul` | history | when each player was on the floor, substitution pairs, personal fouls, from the play-by-play (`data_clean.pbp`) | `nightly.py`, `pbp.py` | stints only |
+| `nba_sat` | history | who was with a team for a game and did not play it: `out` (inactive: hurt, a two-way player not called up, on assignment; or on the active list and held out) or `dnp` (available, not used), with the feed's reason code and description, from the league's box score feed (`data_fetch.sat`; `nba_stats` has the active list alone and no reason) | `nightly.py`, `sat.py` | reference |
 | `nba_projection_capture` | history | our projection per player at a moment, keyed by slate and lock: sources `ours` (every refresh and the snapshot Generate, Sim and the late swap take first), `at_tip` (the archive timer), `dk_avg`, a Stokastic CSV; carries the history context the scorecard needs | `project_slate`, `archive_at_lock.py` | reference |
 | `archived_slate`, `archived_blob` | history | the slate archive: a capture per refresh and per tip with the pool, the props and the game lines as JSON (`ivan.core.archive`), by slate key | `ingest.store_slate`, `archive_at_lock.py` | reference (`archived_slate`) |
 | `projection_snapshot` | slate | last season's Stokastic projections and our own, one `fpts_mean` per player-day | the old pipeline; `ingest.py --stok-csv` | no |
@@ -115,7 +116,7 @@ data/nba/
 │   ├── rotowire/{lineups,news}/
 │   ├── odds/{events,props,lines}/ and {events,props,lines}_hist/
 │   ├── nba_api/pbp/<game id>/
-│   └── nba_live/{scoreboard,boxscore}/   (late swap --live)
+│   └── nba_live/{scoreboard,boxscore}/   (late swap --live; the final box score per game for who sat, sat.py)
 ├── derived/
 │   ├── contests/<id>/              lineups.parquet, players.csv, field.json from a FINAL standings export (field.json: final, locked_entries)
 │   ├── field_backtest/             the field backtest's model field per capture and public projection (a cache)

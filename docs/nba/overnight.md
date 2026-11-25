@@ -35,14 +35,19 @@ In order, each step guarded so a failure does not stop the next (except the box 
    PlayByPlayV3, raw under `nba_api/pbp/`), then fouls and substitution pairs parsed from the stored raw
    feed for up to 200 games each (no fetch). Tables `nba_stint`, `nba_foul`, `nba_sub`. The rotation grids
    and the skeleton read these.
-4. **Standings derive** (`standings.derive_pending`): parses every standings export on disk that has no
+4. **Who sat** (`data_fetch.sat.process_game`, also `scripts/nba/sat.py fetch`): for up to 60 games since October 1
+   without rows, newest first, the league's box score feed (one request a game, no key, raw under
+   `nba_live/boxscore/<game id>`) gives every player who did not play: `out` (inactive, or on the active list and
+   held out) or `dnp` (available, not used), with the feed's reason. Table `nba_sat`; the team page's past-game grid
+   lists them. A game the feed does not yet call final stores nothing and is asked again.
+5. **Standings derive** (`standings.derive_pending`): parses every standings export on disk that has no
    derived folder yet. It never fetches; the scrape is yours (below).
-5. **Results ledger** (`results.ledger_days`): the money per held past slate from the final exports, cached under
+6. **Results ledger** (`results.ledger_days`): the money per held past slate from the final exports, cached under
    `slates/<dg>/results/ledger.json` so the picker and the home tile never pay the parse; a complete slate is not touched
    ([validation-and-backtests.md](validation-and-backtests.md#the-money-ivansportsnbaresults-scriptsnbaresultspy)).
-6. **Experience** (`experience.fetch`, also `scripts/nba/experience.py fetch`): nba_api's all-players list, one
+7. **Experience** (`experience.fetch`, also `scripts/nba/experience.py fetch`): nba_api's all-players list, one
    request, each player's first NBA season into `data/nba/derived/players/experience.json` (the desk's rookie marks).
-7. **Feed**: `feed.publish("nba", which="both")` writes the reference bundle (box scores, stints, captures, models,
+8. **Feed**: `feed.publish("nba", which="both")` writes the reference bundle (box scores, stints, captures, models,
    `data/nba/derived`) and every held slate's bundle into `data/feed/nba/`; the server's next pull rsyncs it over (nothing is pushed).
 
 A laptop that wakes with no network yet fails at step 1 with a DNS error and nothing else runs; the
@@ -116,7 +121,7 @@ without fetching:
 |---|---|---|---|
 | `live` | the history's shared live tables: `odds`, `game_odds`, `nba_news`, `nba_slate_news` | | on every pull's request, every nightly |
 | `slates/<dg>/` (one per held slate) | from its `slate.sqlite`: `nba_player`, `starting_lineups`, `nba_market_rate`, `historical_contest_information`, `payouts`, `classic_contest_metadata` | its `edits/` (as the consumer's `published/` layer), its `projection/` store (mirrored), its `slate.json` | with the live part; `publish --slate DG` one slate (fetched first when not held) |
-| `reference` | `nba_stats`, `nba_stint`, `nba_foul`, `nba_sub` (the game simulation's foul rates and substitutions), `nba_projection_capture`, `archived_slate` | `data/nba/models/`, `data/nba/derived/`, `data/nba/diagnostics/scorecard/`, `data/nba/input/historical_lines.csv` | every nightly |
+| `reference` | `nba_stats`, `nba_stint`, `nba_foul`, `nba_sub` (the game simulation's foul rates and substitutions), `nba_sat` (who sat each game), `nba_projection_capture`, `archived_slate` | `data/nba/models/`, `data/nba/derived/`, `data/nba/diagnostics/scorecard/`, `data/nba/input/historical_lines.csv` | every nightly |
 
 Never published: a slate's lineups, sims and reports, the consumer's own edits. A bundle is a gzipped SQL dump plus a
 manifest with stamps and digests (per slate: the tables', the edits' and the store's); the consumer replaces exactly

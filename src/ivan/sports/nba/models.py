@@ -508,3 +508,20 @@ class NBASub(NBABase):
     player_in   = Column(String, nullable=False, index=True)
     period      = Column(Integer, nullable=False)
     elapsed     = Column(Float, nullable=False)
+
+
+class NBASat(NBABase):
+    """One player who was with a team for a game and did not play it: out (inactive, or dressed and held out hurt) or
+    available and not used (a coach's decision). From the league's box score feed (data_fetch.sat)."""
+    __tablename__ = "nba_sat"
+    __table_args__ = (UniqueConstraint("game_id", "player_name", name="uq_nba_sat"),)
+
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    game_id     = Column(String, nullable=False, index=True)
+    game_date   = Column(Date, nullable=True, index=True)
+    team        = Column(String, nullable=False, index=True)
+    player_name = Column(String, nullable=False, index=True)       # normalized
+    display     = Column(String, nullable=True)                     # the name as the feed writes it
+    kind        = Column(String, nullable=False)                    # "out" | "dnp"
+    reason      = Column(String, nullable=True)                     # the feed's code: INACTIVE_INJURY, DNP_COACH, ...
+    note        = Column(String, nullable=True)                     # the feed's description ("Left Ankle; Sprain")

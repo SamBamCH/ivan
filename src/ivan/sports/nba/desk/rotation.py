@@ -194,6 +194,20 @@ class RotationMixin:
                                  hist=hist, cells=cells, marks=marks, pf=pf, spots=[int(x) for x in spots.loc[n].values], tips=cell_tips, played=played, ot=ot,
                                  group=SK_group(names[n].position) if n in names else "wing", rank=ROT._spot_rank(names[n].position if n in names else None, None),
                                  foul_short=bool(pf >= FOUL_SHORT_PF and hist and mins < FOUL_SHORT_SHARE * hist), heir_of=""))
+            # under them, who sat: the men who were out, and the ones available and not used (nba_sat, the league's feed)
+            from ivan.sports.nba.data_fetch import sat as SAT
+            have = set(grid.index)
+            for s in SAT.game_sat(self.session, last["game_id"], team):
+                n = s["player_name"]
+                if n in have:
+                    continue
+                have.add(n)
+                p = names.get(n)
+                rows.append(dict(name=n if p else (s["display"] or n), key=n, pos=p.position if p else "", salary=p.salary if p else None, status=(p.status or "").upper() if p else "",
+                                 starter=False, new_starter=False, out=bool(is_out.get(n, False)), gone=p is None, vacated=False, locked=False, minutes=0, target=None,
+                                 hist=None if curve is None or n not in curve.index else float(curve.loc[n, "minutes"]), cells=[False] * 48, marks=[None] * 48, pf=0,
+                                 spots=[-1] * 48, tips=[None] * 48, played=None, ot=0.0, group=SK_group(p.position) if p else "wing", rank=ROT._spot_rank(p.position if p else None, None),
+                                 foul_short=False, heir_of="", sat=s["kind"], sat_why=s["why"], sat_minor=str(s["reason"] or "").startswith("INACTIVE_GLEAGUE")))
             shown = ctx.get(str(last["game_id"])) or {}
             return {**base, "kind": "last", "rows": rows, "counts": ROT.column_counts(grid), "game_id": last["game_id"], "last_game": last["game_date"], "fouls": True,
                     "shade": shown.get("shade", ""), "why": shown.get("why", ""),
@@ -272,8 +286,10 @@ class RotationMixin:
                 break
         if last is None:
             last = max((i for i, r in enumerate(rows) if r.get("starter") and not r.get("vacated")), default=None)
+        first_sat = next((i for i, r in enumerate(rows) if r.get("sat")), None)
         for i, r in enumerate(rows):
             r["sep"] = (i == last)
+            r["sat_first"] = (i == first_sat)                 # the line over the men who sat a played game
         return rows
 
     def row_order(self, team: str) -> dict[str, int]:
@@ -337,8 +353,11 @@ class RotationMixin:
     def order_rows(rows: list[dict], owners: list[str]) -> list[dict]:
         """
         Starters in spot order 1-5 (guards to bigs, the lanes' order). The bench in spot order too when every bench player
-        fills one spot all game; when any of them fills several, the bench is by minutes instead. Vacated slots last.
+        fills one spot all game; when any of them fills several, the bench is by minutes instead. Vacated slots last. Under a
+        played game, who sat it: the men available and not used, then the men who were out (two-way and assigned players last).
         """
+        sat = sorted((r for r in rows if r.get("sat")), key=lambda r: (r["sat"] != "dnp", bool(r.get("sat_minor")), -(r.get("hist") or 0.0), -(r.get("salary") or 0)))
+        rows = [r for r in rows if not r.get("sat")]
         spot_of_owner = {o: k for k, o in enumerate(owners)}
         def spots_filled(r):
             return sorted({sp for sp, on in zip(r.get("spots") or [], r.get("cells") or []) if on and sp >= 0})
@@ -352,7 +371,7 @@ class RotationMixin:
         else:
             bench.sort(key=lambda r: (-r["minutes"], -(r.get("salary") or 0)))
         vacated.sort(key=lambda r: -r["minutes"])
-        return starters + bench + vacated
+        return starters + bench + vacated + sat
 
     @staticmethod
     def lanes_of(rows: list[dict], owners: list[str]) -> list[dict]:

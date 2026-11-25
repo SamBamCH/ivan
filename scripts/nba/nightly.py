@@ -4,6 +4,7 @@ Nightly NBA data job: box scores for the current season (nba_api), capped per ru
 because of nba_api rate limits; the timer runs it three times a day so it catches up.
 Then the projection scorecard for every slate whose box scores have arrived
 (ivan.sports.nba.backtest.validation.run_pending_scorecards) -> data/nba/diagnostics/scorecard/.
+Then the play-by-play stints, and who sat each game (ivan.sports.nba.data_fetch.sat -> nba_sat).
 Then every player's first NBA season (ivan.sports.nba.data_fetch.experience) for the desk's rookie marks.
 """
 import argparse
@@ -57,6 +58,14 @@ def main() -> int:
                 logging.info(f"substitutions parsed for {min(len(missing_subs), 200)} games")
         except Exception as e:   # noqa: BLE001
             logging.warning(f"play-by-play failed: {type(e).__name__}: {e}")
+        try:                                                                      # who sat each game: out, or available and not used (the past-game grid)
+            from ivan.sports.nba.data_fetch import sat as SAT
+            ids = SAT.games_without_sat(session, since=__import__("datetime").date(season_year(season), 10, 1))[:60]
+            for gid in ids:
+                SAT.process_game(session, gid, log=lambda m: None); __import__("time").sleep(0.3)
+            logging.info(f"who sat: {len(ids)} games")
+        except Exception as e:   # noqa: BLE001
+            logging.warning(f"who sat failed: {type(e).__name__}: {e}")
         try:
             from ivan.sports.nba.data_clean.standings import derive_pending
             derived = derive_pending(session, log=logging.info)

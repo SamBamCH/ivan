@@ -314,7 +314,13 @@ the slot each player held (the lanes under it name each spot's holders; there is
 cell is that player's n-th foul in that minute. A played game's **min** column is what the player played, overtime
 included: his stints added up in seconds, the box score's number and the one in the minutes hover
 (`projection.rotation.last_game_grid`); the cells only approximate it, each stint edge being rounded to a whole minute
-and overtime having no column (the cell's tooltip says how much of it was overtime). Tonight's foot row adds the
+and overtime having no column (the cell's tooltip says how much of it was overtime). Under the players who played, past a
+dashed line, the played game lists **who sat it**: first the men who were available and not used (a grey **DNP**), then
+the men who were out (a red **OUT** with the reason: the injury as the league listed it, "two-way, not active", "on G
+League assignment"; two-way and assigned players last), as blank rows with no minutes. They come from the league's box
+score feed (`nba_sat`, `data_fetch.sat.game_sat`; terminal `scripts/nba/sat.py show --game-id ID --team XXX`, filled by the
+nightly or `scripts/nba/sat.py fetch`); a game not fetched yet shows none. These rows are never struck through for
+tonight's status: the hover on the name says when such a player is also out tonight. Tonight's foot row adds the
 minutes up under `min` and, under `proj`, adds up the team's projected fantasy points beside its trailing average.
 Rookies carry a purple **R** badge with their games played this season (`R4`) and a purple edge on the name, on
 tonight's grid and on a past game's alike (`Desk.rookie_of`). A rookie is a player whose first NBA season is this one
