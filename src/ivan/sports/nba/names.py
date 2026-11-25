@@ -31,6 +31,7 @@ ALIASES = {
     "ronald holland": "ron holland",       # the shared overrides map "ronald holland ii"; without the suffix it reaches here
     "nicolas claxton": "nic claxton",      # the shared overrides map it too; kept so the rule reads whole here
     "alexandre sarr": "alex sarr",
+    "ej harkless": "elijah harkless",      # DraftKings writes the initials
 }
 
 
