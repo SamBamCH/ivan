@@ -183,11 +183,17 @@
   .game .gh { display:flex; gap:14px; align-items:baseline; margin-bottom:6px } .game .gh .muted { font-size:12px }
   /* the team page's two views */
   table.rot-grid:not(.hist) td.cell { cursor:default; background:#f4f4f5 }   /* tonight: read-only; a heat cell's inline colour is the share of worlds on the floor, mixed solid (the frozen block must hide the columns scrolled under it) */
-  .heat-key { display:inline-flex; align-items:center; gap:2px; margin-left:6px; font-size:10px; color:var(--muted) } .heat-key i { display:inline-block; width:11px; height:11px; border:1px solid #d4d4d8; margin-left:2px }
-  /* the heat steps: never is white with a dot grid, any real share starts at a blue that cannot be mistaken for it, always is navy */
-  table.rot-grid td.cell.h0, .heat-key i.h0 { background:#fff } table.rot-grid td.cell.heat.h0 { box-shadow:inset 0 -1px 0 #ececee }
-  table.rot-grid td.cell.h1, .heat-key i.h1 { background:#cfe0fc } table.rot-grid td.cell.h2, .heat-key i.h2 { background:#9dc0f9 } table.rot-grid td.cell.h3, .heat-key i.h3 { background:#6399f3 }
-  table.rot-grid td.cell.h4, .heat-key i.h4 { background:#3572e8 } table.rot-grid td.cell.h5, .heat-key i.h5 { background:#1d4ed8 } table.rot-grid td.cell.h6, .heat-key i.h6 { background:#172554 }
+  .heat-key { display:inline-flex; align-items:center; gap:2px; margin-left:6px; font-size:10px; color:var(--muted) } .heat-key i { display:inline-block; width:10px; height:15px; border:1px solid #d4d4d8; margin-left:5px }
+  /* a heat cell (tonight's grid, the backtest game's): a bar from the bottom as tall as the share of the worlds he is on the floor that minute (--p), so a row reads as a
+     silhouette, full = always, empty = never; the colour says the band at a glance: navy = usually on (80%+), blue = sometimes, pale = rarely (under 20%). The track is solid
+     (the frozen block must hide the columns scrolled under it) */
+  .heat { --bar:#3572e8; --track:#eff0f2 } .heat.hl { --bar:#93b8f5 } .heat.hh { --bar:#172554 }
+  table.rot-grid tbody.rows tr > td.cell.heat, table.bg-grid td.c.heat, .heat-key i.heat { background:linear-gradient(to top, var(--bar) max(var(--p, 0%), 9%), var(--track) 0) }
+  table.rot-grid tbody.rows tr > td.cell.heat.hn, table.bg-grid td.c.heat.hn, .heat-key i.heat.hn { background:var(--track) }
+  /* the backtest lays what was played over it: a minute he played keeps the solid bar and the rest of the cell turns orange (played beyond the share we gave him: a blank
+     minute he played is all orange); a minute he sat has its bar hatched (ours, did not happen). Orange and hatching are the miss, solid blue the part we had */
+  table.bg-grid td.c.heat.on, .heat-key i.heat.on { background:linear-gradient(to top, var(--bar) max(var(--p, 0%), 9%), #f59e0b 0) } table.bg-grid td.c.heat.hn.on, .heat-key i.heat.hn.on { background:#f59e0b }
+  table.bg-grid td.c.heat.sat, .heat-key i.heat.sat { background:linear-gradient(to top, transparent max(var(--p, 0%), 9%), var(--track) 0), repeating-linear-gradient(45deg, #fff 0 2px, var(--bar) 2px 4px) } table.bg-grid td.c.heat.hn.sat { background:var(--track) }
   .rot-bar form.simteam { display:inline-flex; align-items:center; gap:4px; margin-right:4px } .rot-bar form.simteam input { width:64px; font:inherit; font-size:12px; padding:2px 4px } .rot-bar form.simteam .spin { display:none } .rot-bar form.simteam .spin.htmx-request, .rot-bar form.simteam.htmx-request .spin { display:inline-block }
   .pop .distslot:not(:empty) { margin-bottom:6px } .pop .distslot .statchart .sc-books { margin-top:2px }
   .sides { display:grid; grid-template-columns:1fr; gap:16px }       /* one team across the screen (2026-10-25) */ .side { min-width:0 }
@@ -244,8 +250,8 @@
   .bt-rot { margin:6px 0 4px; overflow-x:auto } table.bt-grid { border-collapse:collapse; width:auto; margin-top:3px } table.bt-grid td { padding:0; border:0; height:11px; font-size:10px; white-space:nowrap }
   table.bt-grid td.nm { padding-right:6px; max-width:140px; overflow:hidden; text-overflow:ellipsis } table.bt-grid td.mn { padding-right:6px; text-align:right; font-variant-numeric:tabular-nums }
   table.bt-grid td.c { width:8px; min-width:8px; background:#f1f1f1; border-right:1px solid #fff; border-bottom:1px solid #fff } table.bt-grid td.c.q { border-left:2px solid #bbb }
-  table.bt-grid td.c.both { background:var(--accent) } table.bt-grid td.c.act { background:#34a853 } table.bt-grid td.c.ours { background:#f3b2ad }
-  .bt-rot .sw { display:inline-block; width:9px; height:9px; border-radius:2px; vertical-align:-1px; margin:0 2px 0 6px } .bt-rot .sw.both { background:var(--accent) } .bt-rot .sw.act { background:#34a853 } .bt-rot .sw.ours { background:#f3b2ad }
+  table.bt-grid td.c.both { background:var(--accent) } table.bt-grid td.c.act { background:#f59e0b } table.bt-grid td.c.ours { background:repeating-linear-gradient(45deg,#dbeafe 0 2px,#93c5fd 2px 4px) }
+  .bt-rot .sw { display:inline-block; width:9px; height:9px; border-radius:2px; vertical-align:-1px; margin:0 2px 0 6px } .bt-rot .sw.both { background:var(--accent) } .bt-rot .sw.act { background:#f59e0b } .bt-rot .sw.ours { background:repeating-linear-gradient(45deg,#dbeafe 0 2px,#93c5fd 2px 4px) }
   .bt tr.final td { font-weight:700; border-top:2px solid var(--line) }
   .sib { font-size:13px; margin:0 0 12px; padding:6px 10px; border:1px solid #fde68a; background:#fffbeb; border-radius:6px } .sib form { display:inline; margin-left:8px } .sib .warn { color:var(--warn) }
   .bt tr.pick { cursor:pointer } .bt tr.pick:hover td { background:#eef4ff } .bt tr.pick.on td { background:#e3ecfb }
@@ -276,12 +282,10 @@
   .bg-bar input.pinned, table.bg-grid input.pinned { border-color:var(--accent); background:#eef4ff; font-weight:700 } table.bg-grid input[type=checkbox].pinned { outline:2px solid var(--accent) }
   .bg-world { margin:6px 2px 10px; line-height:1.6 }
   .bg-team { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin:10px 0 } .bg-th { display:flex; gap:16px; align-items:baseline; flex-wrap:wrap } .bg-th h3 { margin:0; font-size:15px }
-  .bg-team .grid-scroll { overflow-x:auto } .bg-th .heat-key { margin-left:auto } .heat-key i.on, table.bg-grid td.c.on { box-shadow:inset 0 -4px 0 #eb6834 }
+  .bg-team .grid-scroll { overflow-x:auto } .bg-th .heat-key { margin-left:auto }
   table.bg-grid { border-collapse:collapse; width:auto; font-size:11px; margin-top:6px } table.bg-grid th, table.bg-grid td { padding:1px 5px; white-space:nowrap; border:0; border-bottom:1px solid #f0f0f0; font-variant-numeric:tabular-nums }
   table.bg-grid th { color:var(--muted); font-weight:600; text-align:left; font-size:10px } table.bg-grid th.n, table.bg-grid td.n { text-align:right } table.bg-grid .sep { border-left:2px solid #bbb }
   table.bg-grid th.c, table.bg-grid td.c { width:11px; min-width:11px; max-width:11px; padding:0; height:18px; border-right:1px solid #fff; overflow:hidden; font-size:9px } table.bg-grid th.c { overflow:visible; border-right:0 } table.bg-grid .c.q { border-left:2px solid #bbb }
-  table.bg-grid td.c.h0 { background:#f4f4f5 } table.bg-grid td.c.h1 { background:#cfe0fc } table.bg-grid td.c.h2 { background:#9dc0f9 } table.bg-grid td.c.h3 { background:#6399f3 }
-  table.bg-grid td.c.h4 { background:#3572e8 } table.bg-grid td.c.h5 { background:#1d4ed8 } table.bg-grid td.c.h6 { background:#172554 }
   table.bg-grid td.c.cnt { background:none; text-align:center; color:var(--muted) } table.bg-grid td.c.cnt.bad { color:var(--bad); font-weight:700 } table.bg-grid tfoot td { border-bottom:0; border-top:2px solid var(--line) }
   table.bg-grid td.nm { min-width:210px } table.bg-grid button.pl { font:inherit; border:0; background:none; padding:0; cursor:pointer; color:var(--ink) } table.bg-grid button.pl:hover { color:var(--accent); text-decoration:underline }
   table.bg-grid .rsal { font-size:9px; color:var(--muted) } table.bg-grid td.st { white-space:nowrap } table.bg-grid td.st input { margin:0 3px 0 0; vertical-align:-2px }

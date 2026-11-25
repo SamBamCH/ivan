@@ -291,13 +291,14 @@ box scores lag until the nightly brings last night's game, so a back to back can
 runs.
 
 The **rotation grid** (`_nba_rotation.html`): players × 48 minutes, a heatmap. Each cell is the share of the World's
-worlds the player is on the floor in that minute (the store record's `cover`, `Desk.drawn_of`), coloured in steps so
-playing and not playing cannot be confused: white = never (under 2%), five blues darkening with every fifth of the
-worlds, navy = always (98%+); the key is in the grid's bar and the exact share in the cell's tooltip. The foot row is
+worlds the player is on the floor in that minute (the store record's `cover`, `Desk.drawn_of`), drawn as a bar from
+the bottom of the cell as tall as that share, so a row reads as a silhouette: full = always, empty = never (under 2%).
+The bar's colour is the band, to tell on from off at a glance: navy = usually on (80%+), blue = sometimes, pale =
+rarely (under 20%); the key is in the grid's bar and the exact share in the cell's tooltip. The foot row is
 the number on the floor each minute (five). It is read-only:
 the rows follow the minutes in the **min** column (type a number, **Refigure**) and the starter calls, and the World
-decides when each man plays (config `gamesim.rotation`). A player the plan left at zero is a blank row, faintly shaded
-where the World plays him anyway. A team with no draw on record yet shows a blank grid and says so until it is
+decides when each man plays (config `gamesim.rotation`). A player the plan left at zero is a blank row, with low pale
+bars where the World plays him anyway. A team with no draw on record yet shows a blank grid and says so until it is
 simulated (**Simulate team**, or any edit). **Map** (`POST /team/<TEAM>/map`, `Desk.map_team`; terminal `scripts/nba/mapping.py --slate DG
 --map TEAM`) pins every player with minutes at the minutes he shows and records what the team was mapped against;
 **Clear pins** (`/rotation/clear`) drops the mapping and every minutes pin on the team; **drop** (the × beside a name,
@@ -437,7 +438,7 @@ player table (`ivan.sports.nba.backtest.slate`). The slate's first screen, top t
   the **team's panel** (`GET /backtest/team/<TEAM>`, `_nba_bt_team.html`) above the table: the team's totals, **the game
   as played over our grid** (the grid drawn on the desk, `slates/<dg>/edits/rotations/<TEAM>.json`, else the grid rows
   the archive kept at the tip, `rotation_cells`, kept from 2026-10-29 by `archive_at_lock.py`; each minute marked on the
-  floor in both, played but not in ours, or in ours and sat; the share of the 240 player-minutes on the floor in both) and
+  floor in both (blue), played but not in ours (orange), or in ours and sat (hatched); the share of the 240 player-minutes on the floor in both) and
   the team's rows with the same columns. The same overlay is on a live slate's team page, per past game (the last-game
   panel's **vs our grid** box).
 
@@ -454,8 +455,11 @@ first time a day is opened in a server process, a second or two after that) and 
 
 Each team's table is the pre-lock grid read backwards. Per pool player who was projected or played:
 
-- **the grid**: each of the 48 minutes coloured by the share of the drawn worlds he is on the floor (the pre-lock heat
-  steps), with an **orange bar under the minutes he really was on the floor** (the stored stints). The foot row is the
+- **the grid**: tonight's heat cells (a bar as tall as the share of the drawn worlds he is on the floor that minute,
+  navy 80%+, blue, pale under 20%) with what was played laid over them (the stored stints): **a minute he played** keeps
+  the solid bar and the rest of the cell is orange (he played beyond the share we gave him; all orange = we never had
+  him on), **a minute he sat** has its bar hatched (we had him on, he was not). Solid blue is what we had right, orange
+  and hatching the miss, each in proportion to its size. The foot row is the
   drawn five per minute.
 - **min**: published at the tip, **set** (the draw's input, a box), the drawn mean (hover: 10-90, how often he plays),
   played (red when 6 or more from the drawn mean).
