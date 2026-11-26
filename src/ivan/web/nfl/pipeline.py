@@ -136,8 +136,8 @@ STEPS: list[Step] = [
     ),
     Step(
         key="contests", title="Fetch contests & payouts",
-        blurb="Looks up the upcoming DraftKings contests and their payout tables. The simulator needs these for every contest in your entries file.",
-        build=lambda f: [_script("get_contest_ids.py"), _script("get_payouts.py")],
+        blurb="Looks up the upcoming DraftKings contests and their payout tables, then adds by id any contest of your entries file the lobby no longer lists (filled or locked). The simulator needs these for every contest in your entries file.",
+        build=lambda f: [_script("get_contest_ids.py"), _script("get_payouts.py"), _script("add_contests.py")],
         progress=_contests_progress,
     ),
     Step(

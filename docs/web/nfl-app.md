@@ -55,7 +55,9 @@ or "locked") and its mode.
    machine's slate, lineups and sims are untouched. A job like the others, so its log shows below.
    1 **Ingest**: the slate (showdown and classic draft groups from DraftKings), re-fetch players, update odds
    (`ingest.py -p --draft-group ID --update-odds`). Re-run near lock for fresh odds.
-   2 **Contests + payouts** (`get_contest_ids.py`, `get_payouts.py`).
+   2 **Contests + payouts** (`get_contest_ids.py`, `get_payouts.py`, then `add_contests.py`: every contest of the uploaded
+   entries file that the lobby no longer lists, filled or locked, is added by id with its payout table from DraftKings'
+   contest detail; upload the entries file first).
    3 **Generate**: lineups (10,000 default), parallel workers (`generate_lineups.py N J`).
    4 **Sim**: simulations, field cap, duplicates in classic (`sim.py -n 1000 -c 10000 --entries data/nfl/input/web/entries.csv`);
    replaces earlier results.

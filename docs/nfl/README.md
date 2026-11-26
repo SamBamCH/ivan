@@ -27,7 +27,7 @@ game lines ────────────┘        │
                                 ├─► fit FPTS distributions (odds model; salary / environment+usage for unpriced stats; K from kicking markets; DST from the lines)
                                 ├─► ownership: sampler → calibration lines / learned model; projection snapshot
                                 └─► artifacts: projections.<stamp>.csv, environment.<stamp>.csv, usage.<stamp>.csv
-get_contest_ids.py + get_payouts.py ─► contests + payout tables
+get_contest_ids.py + get_payouts.py + add_contests.py ─► contests + payout tables
 generate_lineups.py N J ─► lineup pool (correlated samples → ILP, deduped; correlation check per game)
 sim.py ─► per contest: sampled field (dupe model), one shared draw per slate, lineup_simulation_results, contest_sim_report, sim artifact
 choose.py ─► DK upload CSV + exposures + lineups + choose json + simroi npz

@@ -64,7 +64,7 @@
           {% for f in step_fields.ingest %}{{ knob(f) }}{% endfor %}
         </div></form>
       <form method="post" action="{{ root }}/run/contests" class="step"><i>2</i>
-        <button title="the upcoming DraftKings contests and their payout tables; the sim needs them for every contest in the entries file (get_contest_ids.py, get_payouts.py)">Contests + payouts</button></form>
+        <button title="the upcoming DraftKings contests and their payout tables; then any contest of the entries file the lobby no longer lists, added by id; the sim needs them for every contest in the entries file (get_contest_ids.py, get_payouts.py, add_contests.py)">Contests + payouts</button></form>
       <form method="post" action="{{ root }}/run/generate" class="step has-knobs"><i>3</i>
         <button {% if not ready.generate %}disabled{% endif %} title="{% if ready.generate %}the candidate lineups the sim scores (generate_lineups.py N J){% else %}ingest a slate first{% endif %}">Generate</button>
         <div class="knobs"><div class="knobs-title">generate</div>{% for f in step_fields.generate %}{{ knob(f) }}{% endfor %}</div></form>
