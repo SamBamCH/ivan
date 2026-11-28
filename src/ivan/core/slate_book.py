@@ -10,9 +10,9 @@ The two inputs are the entries file (which contests, how many entries in
 each, the fee) and the bankroll in dollars. Everything else follows:
 
   candidates   (contest, lineup) pairs. Each carries its net dollars in
-               every world, fee x ROI, after the per-contest empirical-Bayes
-               shrinkage (chooser.shrink_rows), so the book never ranks on
-               a lineup's sampling noise.
+               every world, fee x ROI, on the run's ROI estimate per
+               contest (chooser.estimate_rows: shrunk toward the pool, the
+               sim's own, or a share of each lineup's swing believed).
   objective    mean over worlds of log(1 + book_w / bankroll), the Kelly
                objective for a season played one slate at a time. The log
                is what makes the picks a portfolio: a lineup that wins in
@@ -45,7 +45,7 @@ from typing import Callable, List, Optional, Sequence
 
 import numpy as np
 
-from ivan.core.chooser import SampledDistances, fill_stats, quality_features, shrink_rows, viz_payload
+from ivan.core.chooser import SampledDistances, estimate_rows, fill_stats, quality_features, viz_payload
 from ivan.core.portfolio import book_summary, dollar_book_summary, improve_book, pick_book
 
 METHOD = "slate"
@@ -96,7 +96,7 @@ def choose_book(contests: Sequence[ContestCandidates], bankroll: float, weights:
     per = []
     for c in contests:
         live = c.n > 0 and c.roi_raw.size > 0
-        roi_m, shrink = shrink_rows(c.roi_raw) if live else (np.zeros((0, 0), dtype=np.float32), {})
+        roi_m, shrink = estimate_rows(c.roi_raw, c.fpts, weights) if live else (np.zeros((0, 0), dtype=np.float32), {})
         raw, q, _, norm = quality_features(c.cash, roi_m, weights) if live else (np.zeros((0, 2)), np.zeros(0), None, (np.zeros(2), np.zeros(2)))
         per.append({"c": c, "live": live, "roi_m": roi_m, "shrink": shrink, "raw": raw, "q": q, "norm": norm})
     worlds = {p["roi_m"].shape[1] for p in per if p["live"]}
@@ -144,7 +144,7 @@ def choose_book(contests: Sequence[ContestCandidates], bankroll: float, weights:
         if p["live"]:
             top_global.extend(offsets[g] + int(i) for i in np.argsort(-p["q"])[:p["c"].slots])
     chosen = dollar_book_summary(net[selected], fees_total, bankroll)
-    cf = _cross_fit(per, bankroll, slots, fees_total, improve)
+    cf = _cross_fit(per, bankroll, slots, fees_total, improve, weights)
     book = {"method": METHOD, "bankroll_dollars": bankroll, "worlds": W, "shared": shared, "clipped_worlds": int(diag.get("clipped", 0)),
             "fees": fees_total, "entries": int(len(selected)), "chosen": chosen,
             "greedy": greedy_summary,
@@ -189,7 +189,8 @@ def choose_book(contests: Sequence[ContestCandidates], bankroll: float, weights:
                                  "lineups_shared": sum(1 for lid in own_ids if len(used.get(lid, [])) > 1),
                                  "honest_roi": ((cf_c or {}).get("out_of_sample") or {}).get("mean")})
         fill_stats(stats, *c.counts[:3], N, raw[top_q], raw[sel], sel, weights, c.counts[4],
-                   by_lineup={c.lineup_ids[i]: {"cash_pct": float(raw[i, 0]), "avg_roi": float(raw[i, 1])} for i in sel}, book=book_c, trace=trace_c)
+                   by_lineup={c.lineup_ids[i]: {"cash_pct": float(raw[i, 0]), "avg_roi": float(raw[i, 1]), "avg_roi_raw": float(roi_raw[i].mean())} for i in sel},
+                   book=book_c, trace=trace_c)
         stats["viz"] = viz_payload(c.lineup_ids, raw, p["q"], dist, c.fpts, sel, top_q, trace_c, 0.0, weights, p["norm"], book_c, method=METHOD)
         stats["viz"]["slate"] = book
         picks.append(own_ids); stats_by.append(stats)
@@ -203,10 +204,10 @@ def _empty_stats(c: ContestCandidates, weights: dict) -> dict:
     return stats
 
 
-def _cross_fit(per: list, bankroll: float, slots: Sequence[int], fees_total: float, improve: bool) -> Optional[dict]:
+def _cross_fit(per: list, bankroll: float, slots: Sequence[int], fees_total: float, improve: bool, weights: Optional[dict] = None) -> Optional[dict]:
     """
     The slate book's honest expectation: choose on the even worlds the way
-    the real pass does (shrunk per contest, greedy then the exchange pass),
+    the real pass does (the run's ROI estimate per contest, greedy then the exchange pass),
     score on the odd ones. Both halves are scored on the raw rows, so the gap
     is selection alone (the shrunk in-sample book is kept for reference).
     Returns the slate's in/out-of-sample dollar books and each contest's
@@ -224,7 +225,8 @@ def _cross_fit(per: list, bankroll: float, slots: Sequence[int], fees_total: flo
         if not p["live"]:
             continue
         roi_raw = p["c"].roi_raw
-        RA, _ = shrink_rows(roi_raw[:, fit])
+        fp = np.asarray(p["c"].fpts)
+        RA, _ = estimate_rows(roi_raw[:, fit], fp[:, :S][:, fit] if fp.ndim == 2 and fp.shape[1] >= S else None, weights)
         RB = roi_raw[:, ~fit]
         RA_by[g], RB_by[g] = RA, RB
         fee = np.float32(p["c"].fee)

@@ -128,8 +128,8 @@ card ("OUT on the 18:00 slate's pool, refreshed 18:40 (here Q): refresh this sla
    [--bankroll-dollars B]`, [../nba/field-and-simulation.md](../nba/field-and-simulation.md#choose-contestchoosepy-contestexportpy)).
    6 **Late swap** opens the late swap view.
    Under the steps (the producer only; a consumer has the header's one stamp): when each input was last fetched (props, DraftKings, starters, projected; amber when old), when
-   the news was read, the slate's lineups and sim rows; then **the terminal** (the job's status and log, the desk's
-   messages), the exports and the latest picks.
+   the news was read, the slate's lineups and how many candidate results the sim left; then **the terminal** (the job's status and log, the desk's
+   messages), the exports and the latest picks (per contest the picks' mean ROI on the rows the chooser ranked on, with the sim's own number in grey beside it, their cash rate and the book's median and chance of a loss).
 3. **Contests** (folded once the entries are on file): **Upload entries CSV** (the DraftKings entries export, saved as
    `data/nba/input/entries.csv`; the page reloads), every contest of the file with its fee, field and our entries,
    checked against the loaded slate (`historical_contest_information`): green the loaded slate, red another slate's

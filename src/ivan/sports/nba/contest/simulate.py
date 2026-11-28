@@ -9,9 +9,11 @@ scores    one draw of every player's points per run (slate_draw -> gamesim.draw.
           simulation), so world w is the same games in every contest and the slate chooser can add the contests'
           results world by world; every candidate is scored against the field in every world (simulate_vs_field),
           ranking one below the field entries that outscore it and sharing the payout with its exact copies
-results   per candidate (the best KEEP_RESULTS by mean ROI): fpts / payout / ROI / rank in every world, as
-          lineup_simulation_results rows (the slate's earlier rows are replaced); a sim artifact
-          (<artifact_dir>/contest_<id>.npz + .json, ivan.core.artifacts) with the field and its exposures; the run's
+results   for EVERY candidate, its points and its payout in every world, as arrays beside the run's artifacts
+          (contest.results: <artifact_dir>/scores.npz once per run, results_<id>.npz per contest; the arrays of the
+          slate's earlier runs are removed). Nothing is cut before the chooser. A call without an artifact directory
+          (a test, a one-off) keeps the best KEEP_RESULTS by mean ROI as lineup_simulation_results rows instead.
+          A sim artifact (<artifact_dir>/contest_<id>.npz + .json, ivan.core.artifacts) with the field and its exposures; the run's
           draw itself (<artifact_dir>/draw.npz: every player's points in every world, save_draw / load_draw); a report
           (contest_sim_report row + diagnostics/<contest>/report.json) with the field's shape and the checks
 
@@ -34,6 +36,7 @@ from sqlalchemy.orm import Session
 from ivan.core.artifacts import contest_artifact_paths, jsonable
 from ivan.core.seed import seed_for
 from ivan.sports.common.payouts import scale_payouts_correctly
+from ivan.sports.nba.contest import results as RS
 from ivan.sports.nba.data_fetch import contests as C
 from ivan.sports.nba.models import ContestPayout, ContestSimReport, Lineup, LineupSimulationResult, NBAPlayer
 from ivan.sports.nba.paths import DIAG_DIR
@@ -198,6 +201,10 @@ def simulate_entries(session: Session, entries_csv, config_path, n_sims: int, fi
     session.commit()
     if n_old or n_rep:
         log(f"cleared the previous sim: {n_old:,} per-lineup results, {n_rep} contest reports")
+    if art is not None:
+        n_arr = RS.clear_old(art)
+        if n_arr:
+            log(f"removed {n_arr} result file(s) of the slate's earlier runs")
     log(f"Simulating {len(contests)} contest(s): {n_sims} sims each, field cap {field_cap:,}" + (f"; run artifacts -> {art}" if art else ""))
     out = {"contests": int(len(contests)), "simulated": 0, "failed": [], "reports": {}, "skipped": []}
     biggest: dict = {}
@@ -285,7 +292,7 @@ def prebuild_field(session: Session, contest_ids, field_cap: int, log: Log = pri
 # one of a few providers' projections through a little personal noise, the rest build loosely. It never touches the
 # candidate table. Every candidate is then scored against it in every world: its rank is one more than the field
 # entries that outscore it, and it splits the payout with any exact copies of itself in the field.
-KEEP_RESULTS = 6000          # candidates whose per-world results are stored (the best by mean ROI): what the chooser reads
+KEEP_RESULTS = 6000          # without an artifact directory: candidates whose per-world results are stored as rows (the best by mean ROI)
 CAND_CHUNK = 4000
 
 
@@ -306,7 +313,8 @@ def pay_against(field_sorted: np.ndarray, scores: np.ndarray, copies: np.ndarray
 def simulate_vs_field(session: Session, contest_id: int, contest_name: str, field_cap: int = 10000, num_sims: int = 1000,
                       log: Log = print, own_out: Optional[dict] = None, artifact_dir: str | Path | None = None,
                       draw: Optional[dict] = None) -> dict:
-    """Score every candidate lineup against the two-group field; store per-world results for the best KEEP_RESULTS. Returns a report.
+    """Score every candidate lineup against the two-group field and store every candidate's per-world results (contest.results:
+    arrays under artifact_dir; without one, rows for the best KEEP_RESULTS). Returns a report.
     With artifact_dir, writes contest_<id>.npz / .json there: the sampled field (unique lineups x copies), its player exposures and
     every candidate's mean ROI and cash rate, which the desk's exposures tab reads (a sampled field per simmed contest).
     `draw` is the run's shared player draw (slate_draw), so world w is the same games in every contest of the run; without it the
@@ -355,21 +363,38 @@ def simulate_vs_field(session: Session, contest_id: int, contest_name: str, fiel
         return s, payout, rank
 
     means = np.zeros(len(cands)); cashes = np.zeros(len(cands))
+    store = artifact_dir is not None
+    need_scores = store and not (Path(artifact_dir) / RS.SCORES_FILE).exists()      # the run's first contest writes every candidate's points
+    pay_all = np.zeros((len(cands), ns), dtype=np.float32) if store else None
+    fpts_all = np.zeros((len(cands), ns), dtype=np.float32) if need_scores else None
     for a in range(0, len(cands), CAND_CHUNK):
         idx = np.arange(a, min(a + CAND_CHUNK, len(cands)))
-        _, payout, _ = score(idx)
+        sc, payout, _ = score(idx)
         means[idx] = (payout.mean(axis=0) - entry_fee) / entry_fee; cashes[idx] = (payout > 0).mean(axis=0)
-    keep = np.argsort(-means)[:KEEP_RESULTS]
+        if store:
+            pay_all[idx] = payout.T
+        if need_scores:
+            fpts_all[idx] = sc.T
+    keep = np.argsort(-means) if store else np.argsort(-means)[:KEEP_RESULTS]
     session.query(LineupSimulationResult).filter(LineupSimulationResult.contest_id == int(contest_id)).delete(synchronize_session=False)
     session.commit()
-    for a in range(0, len(keep), CAND_CHUNK):
-        idx = keep[a:a + CAND_CHUNK]
-        s, payout, rank = score(idx)
-        roi = (payout - entry_fee) / entry_fee
-        for j, i in enumerate(idx):
-            session.add(LineupSimulationResult(lineup_id=int(cands[i][0]), contest_id=int(contest_id), contest_name=contest_name,
-                                               fpts=s[:, j].astype(float).tolist(), payout=payout[:, j].tolist(), roi=roi[:, j].tolist(), rank=rank[:, j].tolist()))
-        session.commit()
+    results_at = None
+    if store:
+        ids_all = [lid for lid, _ in cands]
+        if need_scores:
+            RS.write_scores(artifact_dir, ids_all, fpts_all)
+        RS.write_results(artifact_dir, contest_id, ids_all, pay_all, entry_fee)
+        results_at = {"dir": str(Path(artifact_dir).resolve()), "run": Path(artifact_dir).name, "candidates": len(cands), "worlds": int(ns)}
+        del pay_all, fpts_all
+    else:
+        for a in range(0, len(keep), CAND_CHUNK):
+            idx = keep[a:a + CAND_CHUNK]
+            s, payout, rank = score(idx)
+            roi = (payout - entry_fee) / entry_fee
+            for j, i in enumerate(idx):
+                session.add(LineupSimulationResult(lineup_id=int(cands[i][0]), contest_id=int(contest_id), contest_name=contest_name,
+                                                   fpts=s[:, j].astype(float).tolist(), payout=payout[:, j].tolist(), roi=roi[:, j].tolist(), rank=rank[:, j].tolist()))
+            session.commit()
     exposure = Counter(p for lu in field for p in lu)
     if own_out is not None:
         own_out.update({int(pid): 100.0 * c / n for pid, c in exposure.items()}); own_out["total_entries"] = field_sz
@@ -392,6 +417,7 @@ def simulate_vs_field(session: Session, contest_id: int, contest_name: str, fiel
               "contest": {"id": int(contest_id), "name": contest_name, "entry_fee": entry_fee, "total_entries": field_sz, "field_cap": int(field_cap or 0),
                           "multi_entry": int(contest.multi_entry or 150), "start": contest.date, "candidates": len(cands),
                           "draw": "slate" if draw else "contest"},
+              "results": results_at,
               "field": {"sampler": {"sampler": "two_group", **{k: v for k, v in field_params().items() if k != "notes"}}, "sampled": int(n),
                         "unique": len(copies), "dup_share": _f(sum(c for c in copies.values() if c > 1) / n), "max_copies": int(max(copies.values())),
                         "median_projection": _f(np.median(fs)), "players_without_projection": missing,

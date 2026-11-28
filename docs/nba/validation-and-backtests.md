@@ -396,6 +396,33 @@ lineup, with the 5th and 95th percentile); then slate by slate. Slates without a
 points gap is the number to read on a few weeks of slates; the dollars turn on two or three nights.
 First read: [notes/chooser_replay_2026-11-24.md](notes/chooser_replay_2026-11-24.md).
 
+## Which ROI estimate picks the lineups that really did well (`ivan.sports.nba.backtest.roi_estimates`, `scripts/nba/roi_estimates.py`)
+
+```bash
+venv/bin/python scripts/nba/roi_estimates.py [--since 2026-11-02] [--until DAY] [--slate DG ...] [--k 0 --k 0.25 ...] [--csv rows.csv]
+```
+
+For every contest of a past slate with a final standings export, entries of ours (N) and stored sim results, every stored
+candidate is given what it would really have been paid: its players' real points, ranked alone against the real field
+with our entries taken out, ties sharing their places. The top N candidates by each reading of the sim are then a book:
+
+| Book | Ranked by |
+|---|---|
+| `raw` | the sim's own mean ROI |
+| `shrunk` | mean ROI after `chooser.shrink_rows` (where that makes every lineup the same, N at random) |
+| `swing_k` | mean ROI with a share k of each lineup's swing believed (`chooser.swing_rows`), one book per `--k` (0, 0.25, 0.5, 0.75) |
+| `sim_median` | the lineup's median simulated score |
+| `our_proj`, `pub_proj` | the summed projection: ours when the chooser ran, the public's at the first tip |
+| `random` | N candidates at random |
+
+Printed per book: real net and ROI, real points per lineup, real cash rate, the share in the field's top 10% and 1%, and
+its gap to `raw` in points and dollars with the share of slate resamples in which it is ahead. It is what
+`choose.swing` is set from. Two limits: the candidates of a run from before the result arrays are the best 6,000 by raw
+ROI (a pool already picked on the number under test; the header says how many contests come from which store), and a
+top-N rule is not the slate book, so it says which reading carries the signal, not what the chooser would have entered.
+The points gap is the number to read; the dollars turn on a few nights. Read only.
+First read: [notes/roi_estimate_2026-11-28.md](notes/roi_estimate_2026-11-28.md).
+
 ## The tail audit (`ivan.sports.nba.backtest.tails`, `scripts/nba/tail_audit.py`)
 
 ```bash
@@ -417,7 +444,7 @@ them (`gamesim.draw`: every sample times level / the World's mean, the level pul
 - long nights (8+ minutes over the plan): how often, and fantasy points a minute on them against ordinary nights;
 - our exposure against the real field (the largest contest's `%Drafted`): the players the chooser's picks held 15+
   points over the field, what they were projected and scored, and their flags above;
-- our picked lineups against their own simulated scores (`lineup_simulation_results`): where the real score fell, and
+- our picked lineups against their own simulated scores (`contest.results`: the run's arrays, or the rows of an older run): where the real score fell, and
   the share of a lineup's simulated payout that came from its best 1% of worlds.
 
 `--out` also writes `players.csv`, `exposure.csv` and `lineups.csv`. About 30 s a slate at 1,000 worlds.

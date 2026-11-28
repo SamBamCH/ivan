@@ -42,7 +42,8 @@ POSITION_ORDER_CLASSIC = ["QB", "RB", "RB", "WR", "WR", "WR", "TE", "FLEX", "DST
 SLOT_CODE = {"CPT": 511, "FLEX": 512, "QB": 66, "RB": 67, "WR": 68, "TE": 69, "DST": 71}
 CODE_TO_SLOT = {v: k for k, v in SLOT_CODE.items()}
 BASE_COLS = ["Entry ID", "Contest Name", "Contest ID", "Entry Fee"]
-DEFAULT_WEIGHTS = {"cash_pct": 0.5, "avg_roi_win": 0.5, "diversity_lambda": 0.1, "method": DEFAULT_METHOD, "bankroll": 3.0, "bankroll_dollars": None}
+DEFAULT_WEIGHTS = {"cash_pct": 0.5, "avg_roi_win": 0.5, "diversity_lambda": 0.1, "method": DEFAULT_METHOD, "bankroll": 3.0, "bankroll_dollars": None,
+                   "roi_estimate": "shrunk", "swing": 0.25}     # the ROI rows the chooser ranks on (ivan.core.chooser.estimate_rows)
 # method: "slate" (the default: every contest at once as one book in dollars; bankroll_dollars = the real bankroll,
 # None = read from our results, ivan.core.bankroll), "greedy" (quality + diversity, lineup by lineup) or "portfolio"
 # (log utility of one contest's book over the simulated worlds; bankroll = its scale in multiples of the entries'

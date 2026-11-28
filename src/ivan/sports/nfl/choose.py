@@ -38,7 +38,7 @@ from scipy.spatial.distance import pdist, squareform
 from sqlalchemy.orm import Session
 
 from ivan.core.chooser import (SampledDistances, cash_feature, cash_worlds, cross_fit_book,  # noqa: F401  (shared numerics)
-                               fill_stats, fpts_worlds, pick_greedy, quality_features, roi_worlds, shrink_rows, viz_payload)
+                               estimate_rows, fill_stats, fpts_worlds, pick_greedy, quality_features, roi_worlds, shrink_rows, viz_payload)
 from ivan.core.portfolio import (DEFAULT_BANKROLL, MIN_BANKROLL, book_summary, dollar_book_summary,  # noqa: F401  (shared picker)
                                  pick_book, pick_portfolio)
 from ivan.core.slate_book import DEFAULT_BANKROLL_DOLLARS, ContestCandidates, bankroll_dollars_of, choose_book  # noqa: F401  (the slate as one book)
@@ -126,10 +126,12 @@ def choose_lineup_ids(
         _fill(stats, n_results, n_after_roi, n_valid, 0, [], [], [], weights, len(missing_players))
         return []
 
-    # every candidate's ROI per simulated world (one sim run: the same worlds), each row pulled toward the pool
-    # by its own standard error (empirical Bayes), so the quality and the book never rank on noise
+    # every candidate's ROI per simulated world (one sim run: the same worlds), as the run's ROI estimate reads it
+    # (chooser.estimate_rows, weights roi_estimate: shrunk toward the pool by its standard error, the sim's own, or with
+    # only weights["swing"] of each lineup's simulated swing believed)
     roi_raw = roi_worlds(sims)
-    roi_matrix, shrink = shrink_rows(roi_raw)
+    fpts_matrix = np.vstack([np.array(res.fpts, dtype=float) for res in sims])
+    roi_matrix, shrink = estimate_rows(roi_raw, fpts_matrix, weights)
 
     # quality features: cash % and (shrunk) average ROI, normalised to [0, 1]
     raw, q, w_feat, (mins, maxs) = _quality(sims, roi_matrix, weights)
@@ -137,7 +139,6 @@ def choose_lineup_ids(
     # diversity: distance between simulated fpts traces, normalised to [0, 1]. The greedy needs every pair;
     # the portfolio method only reports distances, so it measures them on the picks and a sample (the full
     # matrix of a 10k pool is a gigabyte).
-    fpts_matrix = np.vstack([np.array(res.fpts, dtype=float) for res in sims])
     lam = float(weights.get("diversity_lambda", 0.5))
     num_lineups = min(num_lineups, N)
     bankroll = bankroll_of(weights)
@@ -156,10 +157,10 @@ def choose_lineup_ids(
             "chosen": book_summary(roi_matrix[selected]), "top_quality": book_summary(roi_matrix[top_q]),
             "chosen_unshrunk": book_summary(roi_raw[selected]),
             "cross_fit": cross_fit_book(method, roi_raw, num_lineups, bankroll, lam, dist_mat if method != "portfolio" else None, w_feat,
-                                        cash_matrix=cash_matrix)}
+                                        cash_matrix=cash_matrix, fpts_matrix=fpts_matrix, weights=weights)}
     rooting = rooting_guide(session, contest_name, roi_matrix[selected])
     _fill(stats, n_results, n_after_roi, n_valid, N, raw[top_q], raw[selected], selected, weights, len(missing_players),
-          by_lineup={sims[i].lineup_id: {"cash_pct": float(raw[i, 0]), "avg_roi": float(raw[i, 1])} for i in selected}, book=book)
+          by_lineup={sims[i].lineup_id: {"cash_pct": float(raw[i, 0]), "avg_roi": float(raw[i, 1]), "avg_roi_raw": float(roi_raw[i].mean())} for i in selected}, book=book)
     if stats is not None:
         stats["viz"] = _viz(sims, raw, q, dist_mat, fpts_matrix, selected, top_q, trace, lam, weights, (mins, maxs), book)
         stats["viz"]["rooting"] = rooting
@@ -244,7 +245,7 @@ def choose_slate(session: Session, contests: Sequence[dict], weights: dict, log=
     for name, c, st in zip(names, cands, out["stats"]):
         if st.get("viz") is not None and picks[name]:
             sel = [c.lineup_ids.index(lid) for lid in picks[name]]
-            roi_m, _ = shrink_rows(c.roi_raw)
+            roi_m, _ = estimate_rows(c.roi_raw, c.fpts, weights)
             st["viz"]["rooting"] = rooting_guide(session, name, roi_m[sel])
     return {"picks": picks, "stats": stats, "book": out["book"]}
 

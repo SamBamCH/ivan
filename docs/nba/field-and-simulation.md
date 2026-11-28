@@ -70,9 +70,13 @@ For every contest in the entries file (fetching contest and payout rows it lacks
 `contests.ensure_contest`): the field is drawn at `field_cap` entries (the two-group field: a slice of the
 one field built up front for the run), the payout table scaled to it
 (`ivan.sports.common.payouts.scale_payouts_correctly`), then the run's `n_sims` correlated draws score every
-player on the field, lineups are ranked, ties share the pooled payout. Per unique lineup the result is
-fpts / payout / ROI / rank in every simulation as `lineup_simulation_results` rows (the contest's
-earlier rows are replaced). Each contest also leaves a sim artifact (`data/nba/output/sim/<stamp>/contest_<id>.npz`
+player on the field, lineups are ranked, ties share the pooled payout. **Every candidate's results are kept**
+(`contest.results`): its points in every world once per run (`output/sim/<stamp>/scores.npz`) and its payout in every
+world per contest (`results_<contest id>.npz`), about 110 MB for 23,000 candidates in four contests at 1,000 worlds;
+the contest's sim report says where they are, and a new run removes the arrays of the slate's earlier runs. Nothing is
+cut before the chooser. (A run from before these arrays kept the best 6,000 candidates by mean ROI as
+`lineup_simulation_results` rows; such a run is still read, from the table, by the same call. A call with no artifact
+directory, as in a test, still writes those rows.) Each contest also leaves a sim artifact (`data/nba/output/sim/<stamp>/contest_<id>.npz`
 + `.json`: what the field and the players looked like, for validation) and a report (`contest_sim_report`
 row + `data/nba/diagnostics/<contest name>_<id>/report.json`) with the field's shape, the payout scaling,
 the score distribution and the conservation checks (the field should collect the whole prize pool).
@@ -202,11 +206,24 @@ venv/bin/python scripts/nba/choose.py --method greedy
 venv/bin/python scripts/nba/choose.py --method portfolio --bankroll 3
 venv/bin/python scripts/nba/choose.py --method slate --bankroll-dollars 1000    # the slate book on a given bankroll
 venv/bin/python scripts/bankroll.py                                     # the bankroll a run would read
+venv/bin/python scripts/nba/choose.py --roi-estimate swing --swing 0.25   # rank on each lineup's ROI with a quarter of its own swing believed
 venv/bin/python scripts/nba/choose.py --weights-json '{"default": {"cash_pct": 0.3}, "123456": {"method": "portfolio"}}'
 ```
 
-Every candidate's per-world ROI row is first pulled toward the pool by its own standard error
-(`chooser.shrink_rows`, empirical Bayes), so no method ranks on noise. Then:
+The candidates are every lineup the sim scored. **The ROI the chooser ranks on** is the run's estimate of each
+candidate's per-world ROI row (`ivan.core.chooser.estimate_rows`, config `choose.roi_estimate`, flag `--roi-estimate`):
+
+| `roi_estimate` | The rows |
+|---|---|
+| `shrunk` (the config's) | each row pulled toward the pool's by its own standard error (`chooser.shrink_rows`, empirical Bayes). When the candidates' mean ROIs are spread less than their noise it makes every lineup the pool's row: that happened in every contest while only the best 6,000 by ROI were kept |
+| `raw` | the sim's own rows |
+| `swing` | only a share `choose.swing` (`--swing`, 0 to 1; 0.25) of each lineup's simulated swing around its median is believed (`chooser.swing_rows`): in each world the lineup is paid as if it had scored median + swing × (its score − median), against the same field, the world's pay for a score read off the candidates themselves. At 1 it is the sim's own row; at 0 a contest is ranked by median score, each lineup still carrying what that median is worth in dollars, world by world, in that contest's field and payouts. In between, a first place counts for less the more it hangs on the lineup's own best night |
+
+Every pick's claim carries both numbers: `avg_roi` (the rows the chooser ranked on) and `avg_roi_raw` (the sim's own),
+in the choose json, the lineups file and the choose log; the desk's picks table shows the sim's own in grey beside the
+estimate. `scripts/nba/roi_estimates.py` scores these readings on past slates' real results
+([validation-and-backtests.md](validation-and-backtests.md#which-roi-estimate-picks-the-lineups-that-really-did-well-ivansportsnbabacktestroi_estimates-scriptsnbaroi_estimatespy));
+first read: [notes/roi_estimate_2026-11-28.md](notes/roi_estimate_2026-11-28.md). Then:
 
 - **greedy** (per contest): quality = `cash_pct` × cash rate + `avg_roi_win` × average ROI, minus
   `diversity_lambda` × distance between the lineups' simulated point traces, picked one at a time.
@@ -228,7 +245,8 @@ Every candidate's per-world ROI row is first pulled toward the pool by its own s
   [../nfl/notes/slate_book_2026-11-05.md](../nfl/notes/slate_book_2026-11-05.md).
 
 Config `choose`: `cash_pct` 0.5, `avg_roi_win` 0.5, `diversity_lambda` 0.1, `method` slate, `bankroll` 3,
-`bankroll_dollars` null (read from our results; a figure pins it). `config/bankroll.json`: `start` 1000, `since` null,
+`bankroll_dollars` null (read from our results; a figure pins it), `roi_estimate` shrunk, `swing` 0.25 (read only by
+the swing estimate). `config/bankroll.json`: `start` 1000, `since` null,
 `sports` null.
 
 Outputs under `data/nba/output/`, stamped:
@@ -237,7 +255,7 @@ Outputs under `data/nba/output/`, stamped:
 |---|---|
 | `chosen_entries.classic.<stamp>.csv` | the DK upload file: your entry rows with PG..UTIL filled as "Name (id)" |
 | `chosen_entries.exposures.<stamp>.csv` | player exposure across the chosen entries |
-| `chosen_entries.lineups.<stamp>.csv` | one row per player per chosen entry with the lineup's sim cash % and ROI |
+| `chosen_entries.lineups.<stamp>.csv` | one row per player per chosen entry with the lineup's sim cash %, the ROI the chooser ranked on (`avg_roi`) and the sim's own (`avg_roi_raw`) |
 | `chosen_entries.choose.<stamp>.json` | what the chooser saw per contest: counts, the book, the greedy trace, cross-fit honest expectation; for the slate method the slate book under each contest it chose (`slate`: dollar distribution, exchange pass, per-contest split, placements) |
 | `chosen_entries.simroi.<stamp>.npz` | each pick's per-simulation ROI, for the luck and calibration tests |
 

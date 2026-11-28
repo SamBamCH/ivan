@@ -301,7 +301,8 @@ def _pipeline_ctx() -> dict:
     current = next((p.draft_group_id for p in (desk.slate.players if desk.slate else []) if p.draft_group_id), None)
     from ivan.sports.nba.field.generate import slate_lineups
     n_lineups = slate_lineups(desk.session).count()                    # the loaded slate's (other recent slates' are kept beside them)
-    n_sims = desk.session.query(LineupSimulationResult).filter(LineupSimulationResult.lineup_id.in_(slate_lineups(desk.session, Lineup.id))).count()
+    from ivan.sports.nba.contest import results as RS
+    n_sims = RS.count(desk.session)                                     # every candidate the sim scored (arrays beside the run; rows of an older run)
     projected = desk.session.query(NBAPlayer).filter(NBAPlayer.fpts_mean.isnot(None)).count() > 0
     ent = _entries_info()
     # each step opens when the one before it has run: generate needs a projected pool, sim needs lineups (and entries), choose needs sims

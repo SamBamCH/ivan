@@ -16,8 +16,13 @@ slate      the whole slate as one book in dollars (choose_slate,
            games in each contest. Needs every contest's sim report to say
            contest.draw == "slate" (one sim run over the whole entries file).
 
-Every candidate's per-world ROI row is first pulled toward the pool by its
-own standard error (chooser.shrink_rows), so no method ranks on noise.
+The candidates are every lineup the sim scored (contest.results: nothing is
+cut before the choice). The rows a method ranks on are the run's ROI estimate
+(chooser.estimate_rows, weights roi_estimate): "shrunk" pulls every row toward
+the pool by its standard error, "raw" is the sim's own, "swing" believes only
+weights["swing"] of each lineup's simulated swing around its median. Each
+pick's claim carries both the estimate (avg_roi) and the sim's own
+(avg_roi_raw).
 """
 from __future__ import annotations
 
@@ -27,17 +32,19 @@ import numpy as np
 from scipy.spatial.distance import pdist, squareform
 from sqlalchemy.orm import Session
 
-from ivan.core.chooser import (SampledDistances, cash_feature, cross_fit_book, fill_stats, fpts_worlds, pick_greedy, quality_features,
-                               roi_worlds, shrink_rows)
+from ivan.core.chooser import (DEFAULT_ROI_ESTIMATE, DEFAULT_SWING, SampledDistances, cross_fit_book, estimate_rows, fill_stats, pick_greedy,
+                               quality_features)
 from ivan.core.portfolio import DEFAULT_BANKROLL, MIN_BANKROLL, book_summary, pick_portfolio
 from ivan.core.slate_book import DEFAULT_BANKROLL_DOLLARS, ContestCandidates, bankroll_dollars_of, choose_book  # noqa: F401  (the slate as one book)
 from ivan.core.utils import coerce_player_ids
-from ivan.sports.nba.models import ContestSimReport, LineupSimulationResult, NBAPlayer
+from ivan.sports.nba.contest import results as RS
+from ivan.sports.nba.models import ContestSimReport, Lineup, NBAPlayer
 
 METHODS = ("greedy", "portfolio", "slate")
 DEFAULT_METHOD = "slate"
 DEFAULT_WEIGHTS = {"cash_pct": 0.5, "avg_roi_win": 0.5, "diversity_lambda": 0.1, "method": DEFAULT_METHOD, "bankroll": DEFAULT_BANKROLL,
-                   "bankroll_dollars": None}      # None: read from our results (ivan.core.bankroll)
+                   "bankroll_dollars": None,      # None: read from our results (ivan.core.bankroll)
+                   "roi_estimate": DEFAULT_ROI_ESTIMATE, "swing": DEFAULT_SWING}     # the rows the chooser ranks on (chooser.estimate_rows)
 
 
 def method_of(weights: dict) -> str:
@@ -53,30 +60,39 @@ def bankroll_of(weights: dict) -> float:
 
 def _candidates(session: Session, contest_id: int, roi_filter: bool):
     """
-    The contest's simulated lineups, filtered: optionally (greedy, big pool)
-    those with mean ROI >= 0, then those whose players are all still on the
-    slate, then one per composition. Returns (sims, n_results, n_after_roi,
-    n_valid, missing_player_ids).
+    The contest's simulated lineups (contest.results.load: every candidate the
+    sim scored), filtered: optionally (greedy, big pool) those with mean ROI
+    >= 0, then those still in the lineup table whose players are all still on
+    the slate, then one per composition. Returns (results or None, n_results,
+    n_after_roi, n_valid, missing_player_ids).
     """
-    sims = session.query(LineupSimulationResult).filter(LineupSimulationResult.contest_id == int(contest_id)).all()
-    n_results = len(sims)
-    if roi_filter and len(sims) > 5000:
-        sims = [r for r in sims if float(np.mean(np.asarray(r.roi, dtype=float))) >= 0.0]
-    n_after_roi = len(sims)
-    if not sims:
-        return [], n_results, n_after_roi, 0, []
-    pids_of = {r.lineup_id: coerce_player_ids(r.lineup.player_ids_list) for r in sims}
-    all_pids = {p for ids in pids_of.values() for p in ids}
-    existing = {pid for (pid,) in session.query(NBAPlayer.id).filter(NBAPlayer.id.in_(list(all_pids))).all()}
+    res = RS.load(session, contest_id)
+    if res is None or not len(res.lineup_ids):
+        return None, 0, 0, 0, []
+    n_results = len(res.lineup_ids)
+    if roi_filter and n_results > 5000:
+        res = res.take(np.flatnonzero(res.payout.mean(axis=1) >= res.fee))
+    n_after_roi = len(res.lineup_ids)
+    if not n_after_roi:
+        return None, n_results, 0, 0, []
+    pids_of: Dict[int, list] = {}
+    ids = [int(i) for i in res.lineup_ids]
+    for i in range(0, len(ids), 900):
+        for lid, raw in session.query(Lineup.id, Lineup.player_ids_list).filter(Lineup.id.in_(ids[i:i + 900])).all():
+            pids_of[int(lid)] = coerce_player_ids(raw)
+    all_pids = {p for v in pids_of.values() for p in v}
+    existing = {pid for (pid,) in session.query(NBAPlayer.id).filter(NBAPlayer.id.in_(list(all_pids))).all()} if all_pids else set()
     missing_players = sorted(all_pids - existing)
-    sims = [r for r in sims if not (set(pids_of[r.lineup_id]) - existing)]
-    n_valid = len(sims)
-    unique, seen = [], set()
-    for r in sims:
-        comp = tuple(sorted(pids_of[r.lineup_id]))
+    keep, seen, n_valid = [], set(), 0
+    for k, lid in enumerate(ids):
+        pl = pids_of.get(lid)
+        if pl is None or (set(pl) - existing):
+            continue
+        n_valid += 1
+        comp = tuple(sorted(pl))
         if comp not in seen:
-            seen.add(comp); unique.append(r)
-    return unique, n_results, n_after_roi, n_valid, missing_players
+            seen.add(comp); keep.append(k)
+    return (res.take(keep) if keep else None), n_results, n_after_roi, n_valid, missing_players
 
 
 def choose_lineup_ids(session: Session, weights: dict, num_lineups: int, contest_id: int, stats: Optional[dict] = None) -> List[int]:
@@ -89,21 +105,21 @@ def choose_lineup_ids(session: Session, weights: dict, num_lineups: int, contest
     method = method_of(weights)
     if method == "slate":
         raise ValueError("the slate method chooses every contest at once: use choose_slate (contest.export.choose_entries does)")
-    sims, n_results, n_after_roi, n_valid, missing_players = _candidates(session, contest_id, roi_filter=method == "greedy")
-    N = len(sims)
+    res, n_results, n_after_roi, n_valid, missing_players = _candidates(session, contest_id, roi_filter=method == "greedy")
+    N = 0 if res is None else len(res.lineup_ids)
     if N == 0:
         _fill(stats, n_results, n_after_roi, n_valid, 0, [], [], [], weights, len(missing_players))
         return []
 
-    roi_raw = roi_worlds(sims)
-    roi_matrix, shrink = shrink_rows(roi_raw)
-    raw, q, w_feat, (mins, maxs) = quality_features(np.array([cash_feature(r) for r in sims], dtype=float), roi_matrix, weights)
+    roi_raw = res.roi
+    fpts_matrix = np.asarray(res.fpts, dtype=float)
+    roi_matrix, shrink = estimate_rows(roi_raw, fpts_matrix, weights)
+    raw, q, w_feat, (mins, maxs) = quality_features((res.payout > 0).mean(axis=1), roi_matrix, weights)
 
-    fpts_matrix = np.vstack([np.asarray(r.fpts, dtype=float) for r in sims])
     lam = float(weights.get("diversity_lambda", 0.5))
     num_lineups = min(int(num_lineups), N)
     bankroll = bankroll_of(weights)
-    ids = [r.lineup_id for r in sims]
+    ids = [int(i) for i in res.lineup_ids]
     if method == "portfolio":
         selected, trace = pick_portfolio(roi_matrix, num_lineups, bankroll, q=q, lineup_ids=ids)
         top_q = [int(i) for i in np.argsort(-q)[:num_lineups]]
@@ -116,10 +132,11 @@ def choose_lineup_ids(session: Session, weights: dict, num_lineups: int, contest
     book = {"method": method, "bankroll": bankroll, "shrinkage": shrink,
             "chosen": book_summary(roi_matrix[selected]), "top_quality": book_summary(roi_matrix[top_q]),
             "chosen_unshrunk": book_summary(roi_raw[selected]),
-            "cross_fit": cross_fit_book(method, roi_raw, num_lineups, bankroll, lam, dist_mat if method != "portfolio" else None, w_feat)}
+            "cross_fit": cross_fit_book(method, roi_raw, num_lineups, bankroll, lam, dist_mat if method != "portfolio" else None, w_feat,
+                                        fpts_matrix=fpts_matrix, weights=weights)}
     _fill(stats, n_results, n_after_roi, n_valid, N, raw[top_q], raw[selected], selected, weights, len(missing_players),
-          by_lineup={sims[i].lineup_id: {"cash_pct": float(raw[i, 0]), "avg_roi": float(raw[i, 1])} for i in selected}, book=book, trace=trace)
-    return [sims[i].lineup_id for i in selected]
+          by_lineup={ids[i]: {"cash_pct": float(raw[i, 0]), "avg_roi": float(raw[i, 1]), "avg_roi_raw": float(roi_raw[i].mean())} for i in selected}, book=book, trace=trace)
+    return [ids[i] for i in selected]
 
 
 def _fill(stats, n_results, n_after_roi, n_valid, n_unique, top_raw, sel_raw, selected, weights, n_missing, by_lineup=None, book=None, trace=None):
@@ -157,13 +174,14 @@ def shared_worlds(session: Session, contest_ids: Sequence[int]) -> dict:
 
 def _slate_candidates(session: Session, contest: dict) -> ContestCandidates:
     """One contest's simulated lineups as the shared slate book reads them (every candidate: the book wants the steady cashers too)."""
-    sims, n_results, n_after_roi, n_valid, missing = _candidates(session, int(contest["contest_id"]), roi_filter=False)
+    res, n_results, n_after_roi, n_valid, missing = _candidates(session, int(contest["contest_id"]), roi_filter=False)
+    n = 0 if res is None else len(res.lineup_ids)
     return ContestCandidates(contest_id=int(contest["contest_id"]), contest_name=str(contest["contest_name"]), fee=float(contest["fee"]),
-                             slots=int(contest["entries"]), lineup_ids=[r.lineup_id for r in sims],
-                             roi_raw=roi_worlds(sims) if sims else np.zeros((0, 0), dtype=np.float32),
-                             fpts=fpts_worlds(sims) if sims else np.zeros((0, 0)),
-                             cash=np.array([cash_feature(r) for r in sims], dtype=float),
-                             counts=(n_results, n_after_roi, n_valid, len(sims), len(missing)))
+                             slots=int(contest["entries"]), lineup_ids=[int(i) for i in res.lineup_ids] if n else [],
+                             roi_raw=res.roi if n else np.zeros((0, 0), dtype=np.float32),
+                             fpts=res.fpts if n else np.zeros((0, 0)),
+                             cash=(res.payout > 0).mean(axis=1) if n else np.zeros(0),
+                             counts=(n_results, n_after_roi, n_valid, n, len(missing)))
 
 
 def choose_slate(session: Session, contests: Sequence[dict], weights: dict, log=None) -> dict:
@@ -188,13 +206,5 @@ def choose_slate(session: Session, contests: Sequence[dict], weights: dict, log=
 
 
 def sim_roi_traces(session: Session, contest_id: int, lineup_ids, column: str = "roi") -> Dict[int, np.ndarray]:
-    """lineup_id -> its per-simulation ROI (or another stored column) in this contest's results."""
-    out: Dict[int, np.ndarray] = {}
-    ids = [int(i) for i in lineup_ids]
-    for i in range(0, len(ids), 900):
-        rows = (session.query(LineupSimulationResult.lineup_id, getattr(LineupSimulationResult, column))
-                .filter(LineupSimulationResult.contest_id == int(contest_id), LineupSimulationResult.lineup_id.in_(ids[i:i + 900])).all())
-        for lid, trace in rows:
-            if trace:
-                out[int(lid)] = np.asarray(trace, dtype=np.float32)
-    return out
+    """lineup_id -> its per-simulation ROI (or payout / fpts) in this contest's results, as the sim scored it (contest.results.traces)."""
+    return RS.traces(session, contest_id, lineup_ids, column)

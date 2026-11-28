@@ -178,11 +178,11 @@ def _our_side(dg: int, players: pd.DataFrame, root: Optional[Path], log: Log) ->
         ids_of = {tuple(sorted(int(p) for p in r)): int(i) for i, r in zip(sd.lineup_ids, sd.pool)}
         for cid, ls in sd.chosen.items():
             want = sorted({ids_of[l] for l in ls if l in ids_of})
-            for a in range(0, len(want), 400):
-                chunk = want[a:a + 400]
-                q = text(f"select lineup_id, fpts, payout from lineup_simulation_results where contest_id = :c and lineup_id in ({','.join(str(i) for i in chunk)})")
-                for lid, fp, pay in ses.execute(q.bindparams(c=int(cid))).all():
-                    fp = np.asarray(json.loads(fp) if isinstance(fp, str) else fp, dtype=float); pay = np.asarray(json.loads(pay) if isinstance(pay, str) else pay, dtype=float)
+            from ivan.sports.nba.contest import results as RS
+            got = RS.load(ses, int(cid), want, output=S.paths(dg, root).output) if want else None      # the run's arrays, else the rows of a run before them
+            for a in range(0, len(got.lineup_ids) if got is not None else 0, 400):
+                for lid, fp, pay in zip(got.lineup_ids[a:a + 400], got.fpts[a:a + 400], got.payout[a:a + 400]):
+                    lid = int(lid); fp = np.asarray(fp, dtype=float); pay = np.asarray(pay, dtype=float)
                     if not len(fp):
                         continue
                     k = int(np.flatnonzero(sd.lineup_ids == lid)[0])

@@ -20,9 +20,15 @@ run refuse until `config/bankroll.json` says what is being played from. A replay
 (`replay_adapter.REPLAY_WEIGHTS`: greedy, and $1,000 for a menu that asks for the slate method), so a past slate's book
 does not depend on what came after it.
 
-## First, shrinkage
+## First, the ROI estimate
 
-Every candidate's per-world ROI row is pulled toward the pool by its own standard error
+The rows every method ranks on are `ivan.core.chooser.estimate_rows` of the sim's per-world ROI, by the weights'
+`roi_estimate` (`scripts/nfl/choose.py --roi-estimate`, or a `--weights-json` key): `shrunk` (the default, below), `raw`
+(the sim's own) or `swing` (only `swing`, 0.25, of each lineup's simulated swing around its median believed; built for
+NBA on 2026-11-28, [../nba/notes/roi_estimate_2026-11-28.md](../nba/notes/roi_estimate_2026-11-28.md), and not yet
+scored on NFL results). Each pick's claim carries `avg_roi` (the estimate) and `avg_roi_raw` (the sim's own).
+
+Shrunk: every candidate's per-world ROI row is pulled toward the pool by its own standard error
 (`chooser.shrink_rows`, DerSimonian-Laird empirical Bayes), because sim ROI is mostly first-place
 noise: the 2026-10-19 lab showed the chooser's claimed ROI was about three quarters selection on
 sampling noise. Known flaw (2026-10-26): the se comes from the row's own draws, so a lineup that hit

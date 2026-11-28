@@ -1,9 +1,11 @@
 # src/ivan/core/chooser.py
 """
 The lineup choosers' numerics, shared by the sports: the greedy quality +
-diversity pick, the empirical-Bayes shrinkage of every candidate's per-world
-ROI row, the cash features, the cross-fit (honest) book expectation and the
-sampled pairwise distances the portfolio method reports. The portfolio pick
+diversity pick, the ROI rows the choosers rank on (estimate_rows: the sim's
+own, the rows shrunk toward the pool, or the rows with only a share of each
+lineup's simulated swing believed), the cash features, the cross-fit (honest)
+book expectation and the sampled pairwise distances the portfolio method
+reports. The portfolio pick
 itself is ivan.core.portfolio. Each sport's choose module reads its own
 simulation rows and calls these.
 """
@@ -99,6 +101,78 @@ def shrink_rows(R: np.ndarray) -> tuple[np.ndarray, dict]:
                                     "top_mean_before": float(np.sort(mu)[-20:].mean()), "top_mean_after": float(np.sort(out.mean(axis=1))[-20:].mean())}
 
 
+ROI_ESTIMATES = ("shrunk", "raw", "swing")
+DEFAULT_ROI_ESTIMATE = "shrunk"
+DEFAULT_SWING = 0.25
+
+
+def swing_rows(R: np.ndarray, F: np.ndarray, k: float) -> np.ndarray:
+    """
+    Every candidate's per-world ROI with only a share k of its own simulated
+    swing believed. In world w the lineup scored F[i, w]; it is paid as if it
+    had scored median_i + k x (F[i, w] - median_i), against the same field:
+    the world's pay for a score is read off the candidates themselves (the
+    best ROI among those at or under that score), so no field is needed and
+    the rows of an old run can be re-read. k = 1 is the sim's own row; k = 0
+    pays every lineup its median in every world, which ranks a contest by
+    median score and still says what that median is worth in dollars, world by
+    world, against that contest's field and payouts. In between, a lineup's
+    first places count for less the more of them hang on its own best nights.
+    """
+    R = np.asarray(R, dtype=np.float32); F = np.asarray(F, dtype=np.float32)
+    k = float(k)
+    if k >= 1.0 or R.size == 0:
+        return R.copy()
+    S = min(R.shape[1], F.shape[1])
+    R, F = R[:, :S], F[:, :S]
+    med = np.median(F, axis=1).astype(np.float32)
+    out = np.empty_like(R)
+    for w in range(S):
+        f = F[:, w]
+        o = np.argsort(f, kind="stable")
+        pay = np.maximum.accumulate(R[o, w])
+        i = np.searchsorted(f[o], med + np.float32(k) * (f - med), side="right") - 1
+        out[:, w] = pay[np.maximum(i, 0)]
+    return out
+
+
+def roi_estimate_of(weights: Optional[dict]) -> tuple[str, float]:
+    """(estimate, swing) a run's weights name: roi_estimate one of ROI_ESTIMATES, swing in [0, 1]."""
+    w = weights or {}
+    est = str(w.get("roi_estimate") or DEFAULT_ROI_ESTIMATE).strip().lower()
+    if est not in ROI_ESTIMATES:
+        raise ValueError(f"unknown roi_estimate {est!r}; expected one of {ROI_ESTIMATES}")
+    k = w.get("swing")
+    return est, min(1.0, max(0.0, float(DEFAULT_SWING if k is None else k)))
+
+
+def estimate_rows(R: np.ndarray, F: Optional[np.ndarray], weights: Optional[dict] = None) -> tuple[np.ndarray, dict]:
+    """
+    The ROI rows a chooser ranks and books on, from the sim's own (R:
+    candidates x worlds; F: their simulated points), and a summary. By
+    weights["roi_estimate"]:
+      shrunk   each row pulled toward the pool by its standard error (shrink_rows)
+      raw      the sim's rows as they are
+      swing    weights["swing"] of each lineup's own swing believed (swing_rows)
+    The summary carries what shrink_rows' does (tau, lambda_median, ... where
+    they apply) plus estimate, swing, pool_mean and the top 20 candidates'
+    mean before and after, so a run says how far it moved the sim's numbers.
+    """
+    est, k = roi_estimate_of(weights)
+    R = np.asarray(R)
+    if est == "shrunk":
+        out, info = shrink_rows(R)
+        return out, {**info, "estimate": est}
+    if est == "swing" and (F is None or np.asarray(F).shape[:1] != R.shape[:1] or np.asarray(F).size == 0):
+        raise ValueError("the swing estimate needs every candidate's simulated points beside its ROI")
+    out = swing_rows(R, F, k) if est == "swing" else R.astype(np.float32, copy=False)
+    mu, mo = (R.mean(axis=1), out.mean(axis=1)) if R.size else (np.zeros(0), np.zeros(0))
+    info = {"estimate": est, "swing": k if est == "swing" else None, "tau": None, "lambda_median": None, "se_median": None,
+            "pool_mean": float(mu.mean()) if mu.size else None,
+            "top_mean_before": float(np.sort(mu)[-20:].mean()) if mu.size else None, "top_mean_after": float(np.sort(mo)[-20:].mean()) if mo.size else None}
+    return out, info
+
+
 def cash_feature(res) -> float:
     """A candidate's cash probability: the mean of its per-world P(cash) when the sim stored it, else the share of worlds paid."""
     cash = getattr(res, "cash", None)
@@ -118,7 +192,8 @@ def cash_worlds(sims) -> Optional[np.ndarray]:
 
 
 def cross_fit_book(method: str, roi_matrix: np.ndarray, num_lineups: int, bankroll: float, lam: float,
-                   dist_mat: Optional[np.ndarray], w_feat: np.ndarray, cash_matrix: Optional[np.ndarray] = None) -> Optional[dict]:
+                   dist_mat: Optional[np.ndarray], w_feat: np.ndarray, cash_matrix: Optional[np.ndarray] = None,
+                   fpts_matrix: Optional[np.ndarray] = None, weights: Optional[dict] = None) -> Optional[dict]:
     """
     The book's honest expectation: select on the even worlds, score on the odd
     ones. A chooser that ranks candidates by their sampled ROI picks the ones
@@ -133,7 +208,7 @@ def cross_fit_book(method: str, roi_matrix: np.ndarray, num_lineups: int, bankro
         return None
     fit = np.arange(S) % 2 == 0
     RA, RB = roi_matrix[:, fit], roi_matrix[:, ~fit]
-    RA, _ = shrink_rows(RA)                             # the selection sees shrunk rows, as the real chooser does
+    RA, _ = estimate_rows(RA, None if fpts_matrix is None else np.asarray(fpts_matrix)[:, :S][:, fit], weights)   # the selection sees the rows the real chooser does
     k = min(num_lineups, N)
     if method == "portfolio":
         sel, _ = pick_portfolio(RA, k, bankroll)
@@ -244,7 +319,7 @@ def fill_stats(stats, n_results, n_after_roi, n_valid, n_unique, top_raw, sel_ra
     stats.update({
         "results": int(n_results), "after_roi_filter": int(n_after_roi), "valid": int(n_valid), "unique": int(n_unique),
         "missing_players": int(n_missing), "chosen": int(len(selected)), "weights": dict(weights),
-        "by_lineup": by_lineup or {},                      # lineup_id -> {cash_pct, avg_roi} of the picks
+        "by_lineup": by_lineup or {},                      # lineup_id -> {cash_pct, avg_roi, avg_roi_raw} of the picks (avg_roi: the rows the chooser ranked on; avg_roi_raw: the sim's own)
         "book": book,                                      # method, bankroll, chosen / top_quality return distributions
         "trace": trace or [],
         "top_quality_roi": float(top_raw[:, 1].mean()) if len(top_raw) else None,
@@ -252,3 +327,5 @@ def fill_stats(stats, n_results, n_after_roi, n_valid, n_unique, top_raw, sel_ra
         "chosen_roi": float(sel_raw[:, 1].mean()) if len(sel_raw) else None,
         "chosen_cash": float(sel_raw[:, 0].mean()) if len(sel_raw) else None,
     })
+    sim_own = [v.get("avg_roi_raw") for v in (by_lineup or {}).values() if v.get("avg_roi_raw") is not None]
+    stats["chosen_roi_raw"] = float(np.mean(sim_own)) if sim_own else None      # the picks' mean ROI as the sim scored them, before any estimate

@@ -35,7 +35,7 @@ The design note is [notes/plan_slates_2026-11-03.md](notes/plan_slates_2026-11-0
 | `nba_news` | history | Rotowire headlines with `first_seen` | `newsfeed.check` (every pool refresh, the news auto box, `newsfeed.py check`) | live |
 | `nba_slate_news` | history | which headlines each slate's refreshes saw (slate, headline id, seen_at): a slate's pre-lock news is `nba_news` joined through it | `ingest.check_news` at every refresh | live |
 | `lineup`, `lineup_pool` | slate | the generated candidate pool and the pool snapshot taken at generate | `generate_lineups.py` | no |
-| `lineup_simulation_results` | slate | per unique lineup per contest: fpts / payout / ROI / rank per simulation | `sim.py` (replaces per contest) | no |
+| `lineup_simulation_results` | slate | a sim run from before the result arrays (2026-11-28): the best 6,000 candidates per contest, fpts / payout / ROI / rank per simulation. `sim.py` now writes every candidate's results as arrays under `output/sim/<stamp>/` and leaves this table empty; `contest.results.load` reads either | `sim.py` (cleared per run) | no |
 | `contest_sim_report` | slate | one report per simulated contest (field, payouts, scores, checks) | `sim.py` | no |
 | `raw_artifact` | history | the index of raw payloads (mirror of `raw/index.jsonl`) | `ivan.core.raw.store` | no |
 
@@ -75,6 +75,8 @@ data/nba/
 │   ├── output/
 │   │   ├── projections/projections.<stamp>.csv       the projection artifact of each refresh and snapshot
 │   │   ├── sim/<stamp>/contest_<id>.npz + .json      what the sim assumed per contest
+│   │   ├── sim/<stamp>/scores.npz, results_<id>.npz  every candidate's points per world (once per run) and payout per world per contest: what the chooser reads (contest.results); the newest run's only
+│   │   ├── sim/<stamp>/draw.npz                      the run's draw: every player's points in every world
 │   │   ├── chosen_entries.{classic,exposures,lineups}.<stamp>.csv, .choose.<stamp>.json, .simroi.<stamp>.npz
 │   │   └── lateswap.<stamp>.csv + .json
 │   ├── tips/<YYYYMMDD-HHMM>/       the record at each game's tip (ivan.sports.nba.backtest.tips, written once by archive_at_lock.py): meta.json,

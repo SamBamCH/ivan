@@ -60,7 +60,7 @@ def _latest_outputs() -> Optional[dict]:
             continue
         out = dict(stamp=stamp, classic=classic.name, when=datetime.strptime(stamp, "%Y%m%d-%H%M%S"), slate_only=len(hit) < len(d))
         try:
-            out["contests"] = [dict(name=v.get("contest_name"), entries=v.get("entries"), chosen=v.get("chosen"), roi=v.get("chosen_roi"), cash=v.get("chosen_cash"),
+            out["contests"] = [dict(name=v.get("contest_name"), entries=v.get("entries"), chosen=v.get("chosen"), roi=v.get("chosen_roi"), roi_raw=v.get("chosen_roi_raw"), estimate=(((v.get("book") or {}).get("shrinkage") or {}).get("estimate") or "shrunk"), cash=v.get("chosen_cash"),
                                     top_roi=v.get("top_quality_roi"), book=(v.get("book") or {}).get("chosen") or {}) for v in hit.values()]
             up = pd.read_csv(classic); up = up[up["Contest ID"].astype(int).isin(mine)]
             out["rows"] = int(len(up))

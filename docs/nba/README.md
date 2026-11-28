@@ -52,7 +52,7 @@ Read in this order:
                        every edit / Refresh writes the pool ─┼─◄── ssh: publish + rrsync (feed.pull_ssh) ◄── brother's desk: Refresh from laptop
                                                               │
                        generate_lineups.py  ─► lineup pool    │
-                       sim.py               ─► lineup_simulation_results + contest_sim_report
+                       sim.py               ─► output/sim/<stamp>/ (every candidate's results) + contest_sim_report
                        choose.py            ─► chosen_entries.*.csv (DK upload)
                                                               │
  lock ───► archive_at_lock.py (timer) records the pool at each tip
