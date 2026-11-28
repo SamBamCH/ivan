@@ -184,6 +184,18 @@ def props_hover(request: Request, team: str, player: str, stat: str):
         return _render(request, "_nba_props.html", s=desk.stat_hover(team, normalize_name(player), stat))
 
 
+@slate.post("/team/{team}/history-games", response_class=HTMLResponse)
+def history_games(request: Request, team: str, n: int = Form(...)):
+    """How much of a player's history the hovers show (the team page's "history" select): his last n games in every chart and in the
+    table under it, 0 = this season. A view setting, one for the process (desk.rows.HIST); no number the pipeline reads changes."""
+    from ivan.sports.nba.desk import rows as ROWS
+    if n not in ROWS.HIST_CHOICES:
+        raise HTTPException(status_code=400, detail=f"history games: one of {ROWS.HIST_CHOICES}")
+    with LOCK:
+        ROWS.HIST["n"] = int(n)
+        return _render(request, "_nba_side.html", c=desk.team_card(team, datetime.now()))
+
+
 @slate.post("/team/{team}/map", response_class=HTMLResponse)
 def map_team(request: Request, team: str):
     """Map the team (Desk.map_team; scripts/nba/mapping.py --map TEAM): every player with minutes pinned at the minutes he shows and the

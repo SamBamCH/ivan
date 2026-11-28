@@ -81,6 +81,7 @@ class PlayerIn:
     fpts_mean: float
     fpts_std: float
     p_cut: float = 0.0                  # the soft pool (projection.cuts): P(the rotation does not hold for him tonight)
+    p_sit: Optional[float] = None       # his own chance of sitting the whole night while available (the pool's p_sit); None = rotation_pool_scale x p_cut x the DNP share
     p_play: Optional[float] = None      # a hand play chance (the pool's p_play): he gets on the floor in this share of the worlds; None = the draw's own
     fringe_p: float = 0.0               # a player the plan left at zero: P(he plays anyway) ...
     fringe_minutes: float = 0.0         # ... and the minutes he takes when he does
@@ -302,6 +303,7 @@ def slate_inputs(session: Session, teams: Optional[dict] = None) -> List[GameIn]
             boundary_sd=float(p.boundary_sd) if p.boundary_sd else None, p_out=float(p.p_out or 0.0), fpts_mean=float(p.fpts_mean or 0.0), fpts_std=float(p.fpts_std or 0.0),
             p_cut=float(p.p_cut or 0.0), fringe_p=float(p.fringe_p or 0.0), fringe_minutes=float(p.fringe_minutes or 0.0),
             minutes_sd=float(p.minutes_sd) if p.minutes_sd else None, p_play=None if getattr(p, "p_play", None) is None else float(p.p_play),
+            p_sit=None if getattr(p, "p_sit", None) is None else float(p.p_sit),
             targets=prop_targets.get(normalize_name(p.name))))
     return list(games.values())
 

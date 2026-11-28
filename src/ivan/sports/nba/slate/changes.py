@@ -21,6 +21,12 @@ upgrade (questionable to active, into the five) is not a reason to drop his line
                                                 downgraded since `before`, None where upgraded, the earlier stamp carried else
     touch_status(session, name, now, clear)     a hand call on the desk benches one player now (clear: makes him a starter again)
     status_cutoffs(session)                     player -> status_changed_at, what market.fresh_rows drops rows before
+
+Whose minutes are open tonight (the team page's flags; scripts/nba/status_moves.py):
+
+    status_moves(session, box, players, team, refresh, refreshed_at)   the players whose availability is not what it was at the team's
+                                                last game (out now after playing it, back after being out for it, newly questionable)
+                                                or at the last refresh of this pool
 """
 from __future__ import annotations
 
@@ -163,3 +169,56 @@ def diff(before: dict, after: dict, news: Optional[Iterable] = None) -> Dict[str
         if n in ap:
             add(ap[n]["team"], "news", n, f"{getattr(x, 'player_raw', n)}: {getattr(x, 'headline', '')}")
     return out
+
+
+MOVE_Q = ("Q", "GTD", "P", "D")       # statuses that leave his minutes open without taking him out
+
+
+def status_moves(session: Session, box, players: Iterable, team: str, refresh: Optional[Iterable[dict]] = None, refreshed_at: Optional[datetime] = None) -> dict:
+    """
+    Whose availability is not what it was: against the team's last game (`box` = history.load_box_scores, and nba_sat for who was out
+    that night) and against the last refresh of this slate's pool (`refresh` = the team's rows of diff(), `refreshed_at` its time).
+    These are the nights minutes are up for grabs.
+      newout   played the last game, out tonight: his minutes go to others (`minutes` = what he played)
+      back     listed out for the last game (hurt, resting, away; not a G League assignment or a coach's inactive), not out tonight: he takes minutes back
+      newq     played the last game, questionable tonight
+      moved    his status changed at the last refresh and none of the above says it
+    Returns {by: {player: {kind, label, tip, minutes, name, key, fresh}}, list: the same in the order newout, back, newq, moved,
+    freed: the minutes the newly out men played, game_date: the last game's day, refreshed_at}.
+    """
+    from ivan.sports.nba.data_fetch import sat as SAT
+    from ivan.sports.nba.projection.live import OUT_STATUSES
+    tb = box[box.team == team]
+    played, sat, day = {}, {}, None
+    if len(tb):
+        last_gid = str(tb.sort_values(["game_date", "game_id"]).game_id.iloc[-1])
+        g = tb[tb.game_id.astype(str) == last_gid]
+        day = str(g.game_date.iloc[0])
+        played = {str(n): float(m) for n, m in zip(g.player_name, g.minutes.fillna(0.0)) if m and m > 0}
+        sat = {s["player_name"]: s for s in SAT.game_sat(session, last_gid, team)}
+    fresh = {x["player"]: x["text"] for x in (refresh or []) if x.get("kind") == "status" and x.get("player")}
+    when = f" at {refreshed_at:%H:%M}" if refreshed_at else ""
+    by = {}
+    for p in players:
+        n = normalize_name(p.name); st = _status(p.status)
+        out_now = _out(st); q_now = st in MOVE_Q and not out_now
+        m = played.get(n); was = sat.get(n)
+        was_out = bool(was and was["kind"] == "out" and not str(was.get("reason") or "").startswith("INACTIVE_GLEAGUE") and not str(was.get("reason") or "").endswith("_COACH"))
+        mv = None
+        if out_now and m:
+            mv = dict(kind="newout", label="NEW OUT", minutes=m, tip=f"played {m:.0f} minutes in the last game ({day[5:]}), {st} tonight: those minutes go to others")
+        elif not out_now and was_out:
+            mv = dict(kind="back", label="BACK" + (f" · {st}" if q_now else ""), minutes=None,
+                      tip=f"out for the last game ({day[5:]}{': ' + was['why'] if was.get('why') else ''}), {'listed ' + st if q_now else 'available'} tonight: he takes minutes back")
+        elif q_now and m:
+            mv = dict(kind="newq", label=f"NEW {st}", minutes=m, tip=f"played {m:.0f} minutes in the last game ({day[5:]}), {st} tonight: his minutes are open")
+        if n in fresh:
+            if mv is None:
+                mv = dict(kind="moved", label="MOVED", minutes=None, tip=f"status changed at the last refresh{when}: {fresh[n]}")
+            else:
+                mv["tip"] += f" · changed at the last refresh{when}: {fresh[n]}"
+        if mv is not None:
+            by[n] = dict(mv, name=p.name, key=n, fresh=n in fresh)
+    order = {"newout": 0, "back": 1, "newq": 2, "moved": 3}
+    lst = sorted(by.values(), key=lambda x: (order[x["kind"]], -(x["minutes"] or 0.0)))
+    return dict(by=by, list=lst, freed=sum(x["minutes"] or 0.0 for x in lst if x["kind"] == "newout"), game_date=day, refreshed_at=refreshed_at)

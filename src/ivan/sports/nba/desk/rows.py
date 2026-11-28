@@ -21,6 +21,8 @@ STAT_GAP = 0.15                                                                 
 
 
 CHART_BINS = 16            # the stat chart's bars: a stat whose range is wider is binned (points in twos or threes)
+HIST_CHOICES = (5, 10, 20, 0)  # the team page's "history" choice: his last this many games in every hover's chart and table (0 = this season)
+HIST = {"n": 10}             # the choice in force, one for the process (the page's select: ivan.web.nba.team.history_games)
 CHART_MIN_GAMES = 5        # fewer games than this in the season and last season's are added to the history
 CHART_YMAX = 0.5           # the y axis of every stat chart, whatever the stat or the player: 0 to this share, so heights compare from one
                            # hover to the next. A taller bar (blocks at 0 for a guard) is drawn to the top with its share written on it
@@ -138,7 +140,9 @@ class RowsMixin:
         """The player's recent games (Desk.recent) with each game's context from his team's side that night (game_context): margin,
         shade ("g-blow" a blowout, "g-inj" a regular absent or a rotation player gone early, his own absence not counted) and why."""
         out = []
-        for g in self.recent.get(name, []):
+        n = HIST["n"]; today = datetime.now().date(); start = datetime(today.year if today.month >= 10 else today.year - 1, 10, 1).date().isoformat()
+        mine = self.recent.get(name, [])
+        for g in (mine[:n] if n else [g for g in mine if g["date"] >= start]):
             c = self.game_context(g["team"]).get(g.get("game_id")) or {}
             others = [n for n in (c.get("absent") or []) if normalize_name(n) != normalize_name(name)]
             inj = bool(others or [n for n in (c.get("left_early") or []) if normalize_name(n) != normalize_name(name)])
@@ -252,7 +256,7 @@ class RowsMixin:
                                   priced=st in mk, basis=m.get("basis"),
                                   pinned=st in (list(r.get("stat_pinned") or []) if r is not None else []),
                                   gap=bool(r is not None and st in mk and mean and pv is not None and abs(pv - float(mean)) >= max(STAT_GAP * float(mean), 1.0))))
-            bm = book_minutes({st: v.get("mean") for st, v in self.market_rows.get(name, {}).items()}, s, self.slate.hist.league_rates) if not out else None
+            bm = self.book_minutes_of(name) if not out else None
             rows.append(dict(id=p.id, name=p.name, key=name, salary=p.salary, pos=p.position, status=status if status != "NONE" else "", nomin=nomin,
                              book_min=None if bm is None else round(bm["minutes"], 1), book_src=None if bm is None else bm["source"],
                              book_by=None if bm is None else bm["by_stat"],
@@ -265,7 +269,7 @@ class RowsMixin:
                              fppm_pin=ov.get("fppm"), low_pin=ov.get("min_low"), high_pin=ov.get("min_high"), stats=stats,
                              fpts_pin=ov.get("fpts"), pub_pin=ov.get("pub"), fpts_model=fpts_model, fpts_plan=plan,
                              p10=None if q is None else q[10], p50=None if q is None else q[50], p90=None if q is None else q[90], min_sim=min_sim,
-                             opt=opt.get("share"), opt_mean=bool(opt.get("in_mean")), p_cut=p_cut, play=play, play_pin=ov.get("play"), p_zero=p_zero, fringe=fringe, fringe_p=fr_p, fringe_minutes=fr_min,
+                             opt=opt.get("share"), opt_mean=bool(opt.get("in_mean")), p_cut=p_cut, **self.sit_of(r), play=play, play_pin=ov.get("play"), p_zero=p_zero, fringe=fringe, fringe_p=fr_p, fringe_minutes=fr_min,
                              minutes_sd=None if r is None or r.get("minutes_sd") is None or pd.isna(r.get("minutes_sd")) else float(r["minutes_sd"]),
                              layer=self._layer_of(name), local=dict(self.local_overrides.get(name, {})), published_pins=self._published_of(name),
                              fpts=fpts, sd=sd,
@@ -312,10 +316,26 @@ class RowsMixin:
                     rows=main, alts=alts, stale=n_stale,
                     status_at=None if p is None or p.status_changed_at is None else p.status_changed_at.strftime("%H:%M"))
 
+    @staticmethod
+    def sit_of(row) -> dict:
+        """The row's own sit numbers for the page: p_sit (tonight's chance he sits while available, projection.cuts.sit_probability),
+        sit_ewm (his own recent rate of it) and sit_games (the available games behind it); None where the record has none."""
+        num = lambda k: None if row is None or row.get(k) is None or pd.isna(row.get(k)) else float(row.get(k))   # noqa: E731
+        return dict(p_sit=num("p_sit"), sit_ewm=num("sit_ewm"), sit_games=None if num("sit_games") is None else int(num("sit_games")))
+
+    def book_minutes_of(self, name: str) -> Optional[dict]:
+        """The minutes the books price him for tonight (projection.book_minutes: a minutes market, else his props over his own rates)."""
+        st = self.slate.state
+        return book_minutes({k: v.get("mean") for k, v in self.market_rows.get(name, {}).items()}, st.loc[name] if name in st.index else None, self.slate.hist.league_rates)
+
     def season_games(self, name: str) -> tuple:
-        """(the player's games played this season, "this season"); last season's are added when there are under CHART_MIN_GAMES
-        ("this season and last"). The history the hovers' charts draw."""
+        """The history the hovers' charts draw: the games he played among his last HIST["n"] box score rows ("last 10": the same games
+        as the table under the chart, his DNPs left out of the bars), or with the choice at 0 the games he played this season
+        ("this season"; last season's are added when there are under CHART_MIN_GAMES: "this season and last")."""
         box = self.slate.box
+        if HIST["n"]:
+            last = box[box.player_name == name].tail(HIST["n"])
+            return last[last.played], f"of his last {HIST['n']}"
         mine = box[(box.player_name == name) & box.played]
         today = datetime.now().date(); start = datetime(today.year if today.month >= 10 else today.year - 1, 10, 1).date()
         season = mine[mine.game_date >= start]
@@ -344,7 +364,9 @@ class RowsMixin:
             shares = d if isinstance(d, list) and d else None
             pz = num("p_zero")
             drawn = dict(set=num("minutes"), med=num("minutes_med"), mean=num("minutes_sim"), p10=num("minutes_p10"), p90=num("minutes_p90"),
-                         plays=None if pz is None else 1.0 - pz, under=None if shares is None else float(sum(shares[:8])))
+                         plays=None if pz is None else 1.0 - pz, under=None if shares is None else float(sum(shares[:8])), **self.sit_of(row))
+            bm = self.book_minutes_of(name)
+            drawn.update(book=None if bm is None else round(bm["minutes"], 1), book_src=None if bm is None else bm["source"], book_by=None if bm is None else bm["by_stat"])
             chart = stat_chart(list(season["minutes"]), shares, line=num("minutes"), ymax=None)      # the set minutes: the dashed line on the chart
             chart["line_label"] = None if num("minutes") is None else f"set {num('minutes'):g}"
             proj = None
@@ -420,4 +442,4 @@ class RowsMixin:
                     team_fpts=team_fpts, plan_fpts=plan_fpts, trailing=self.slate.team_fpts.get(team), rows=rows, info={r["key"]: r for r in rows},
                     world=self.world.get(team) or {}, optimal=self.optimal_status(),
                     stat_totals={st: sum((s["proj"] or 0.0) for x in rows if not x["out"] for s in x["stats"] if s["stat"] == st) for st in STAT_ORDER},
-                    n_book=sum(1 for r in rows if r.get("book_min") is not None))
+                    n_book=sum(1 for r in rows if r.get("book_min") is not None), hist_n=HIST["n"], hist_choices=HIST_CHOICES)

@@ -176,6 +176,18 @@ def test_a_hand_play_chance_is_the_share_of_the_worlds_the_man_gets_on_the_floor
     assert off[9] > 0.985 and abs(off[10] - 0.4) < 0.05                                                # the rotation not drawn per world: a hand chance still holds
 
 
+def test_his_own_sit_chance_is_the_share_of_the_worlds_he_never_gets_on():
+    """The pool's p_sit (projection.cuts.sit_probability): the whole of his chance of sitting while available, the worlds the stint draw
+    leaves him off by itself counted in it; the table's rate and the scale are not applied to him, and a man without one keeps them."""
+    mins = [34, 32, 30, 28, 26, 22, 20, 18, 16, 14]; n = 2000
+    share = {f"p{i}": 0.5 for i in range(10)}
+    ctx = T.Context(_params(), {}, {})
+    men = [_man(i, m, p_cut=0.0 if i < 5 else 0.6, p_sit={6: 0.4, 7: 0.0, 8: 0.15}.get(i)) for i, m in enumerate(mins)]
+    got = _played(ctx.side("AAA", men, n, np.random.default_rng(0), 0.0, 13.0, {}, dnp_share=share, pool=True, pool_scale=0.7), n)
+    assert abs(got[6] - 0.6) < 0.05 and abs(got[8] - 0.85) < 0.05 and got[7] > 0.97                    # 40% and 15% of the worlds off; a man who never sits plays
+    assert abs(got[9] - (1 - 0.7 * 0.6 * 0.5)) < 0.06 and got[:5].min() == 1.0                         # no p_sit: scale x p_cut x the DNP share, as before
+
+
 def test_minutes_by_state_steer_the_man_to_his_centre_and_sit_him_with_the_state_chance():
     """gamesim.minutes_states: the stint draw steers to the state's centre instead of the pin, and a man off the bench does not play with the state's chance."""
     mins = [34, 32, 30, 28, 26, 24, 20, 18, 14, 8]; n = 1500

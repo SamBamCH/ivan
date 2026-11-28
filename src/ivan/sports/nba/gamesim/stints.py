@@ -1061,7 +1061,7 @@ class Context:
         """players: the World's PlayerIn rows for the team, in the order of its TeamSetup. cuts: also draw the soft pool's cut nights (off: the
         stint draw already spreads a bench man's minutes, and the cut nights on top put the bench 1.2 and the deep bench 3.3 minutes low on the
         rerun of 25 slates, 2026-11-16). pool: the team's rotation is drawn per world (`sit_draw`): each man sits the whole night with his own
-        chance (p_cut x the DNP share of his cut nights; a fringe man 1 - fringe_p), the number sitting held near its expectation so the
+        chance (his own rate of sitting a game he was available for, q.p_sit; without one p_cut x the DNP share of his cut nights; a fringe man 1 - fringe_p), the number sitting held near its expectation so the
         men at the end of the bench trade places from world to world; a man who plays is steered to his minutes as before (the minutes are
         his minutes when he plays), a fringe man who plays to his fringe minutes. No token-minute nights are added: the stint draw's own
         spread makes them.
@@ -1112,6 +1112,11 @@ class Context:
             if dnp_state is not None:                                          # the state's DNP chance is the whole of it: what the stint draw leaves off by itself counts
                 by_state = np.where(gets > 0, np.clip(1.0 - (1.0 - dnp_state) / np.maximum(gets, 1e-9), 0.0, SIT_MAX), dnp_state)
                 sit_p = np.where(fringe, sit_p, by_state)
+            # a man rated by his own history (q.p_sit): that is the whole of his chance of sitting while available, so the worlds the stint
+            # draw leaves him off by itself count toward it, and neither the table's rate nor the scale is applied
+            own = np.array([getattr(q, "p_sit", None) is not None for q in players]) & ~fringe
+            own_p = np.array([float(q.p_sit) if o else 0.0 for q, o in zip(players, own)])
+            sit_p = np.where(own, np.where(gets > 0, np.clip(1.0 - (1.0 - own_p) / np.maximum(gets, 1e-9), 0.0, SIT_MAX), np.minimum(own_p, SIT_MAX)), sit_p)
             sit_p = np.where(starter, 0.0, sit_p)                              # the five at the tip play
             sit_p = np.where(said, sit_said, sit_p)                            # a hand play chance is the man's own, the five included
             avail &= ~sit_draw(sit_p, n, rng)

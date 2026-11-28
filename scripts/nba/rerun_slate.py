@@ -15,6 +15,10 @@ data/nba/slates/<dg>/rerun/<stamp>-<commit>/ for the backtest screen's "current 
     scripts/nba/rerun_slate.py --compare stints,states --since 2026-11-09 --states-model /tmp/states.json
                                                                                       states = the stint draw steered by the state of each man's night
                                                                                       (projection.minutes_states); --states-model a table fitted on earlier slates
+    scripts/nba/rerun_slate.py --compare sit-table,sit-own --since 2026-11-01 -n 300
+                                                                                      who sits the whole night: the table's rate (rotation_pool_scale x p_cut x
+                                                                                      the DNP share) against each man's own rate of sitting a game he was
+                                                                                      available for (projection.cuts.sit_probability); everything else as configured
 """
 from __future__ import annotations
 
@@ -89,6 +93,7 @@ def compare(rotations, n, seed, since, params) -> int:
                 # props: the stint draw with every priced player's stats solved to his props and the team's points to the line (gamesim.prop_targets)
                 over = ({"rotation": "stints", "stint_cuts": True} if rot == "stints-cuts" else {"rotation": "stints", "minutes_states": True} if rot == "states"
                         else {"rotation": "stints", "minutes_states": False, "prop_targets": True} if rot == "props"
+                        else {"rotation": "stints", "sit": "own"} if rot == "sit-own" else {"rotation": "stints", "sit": "table"} if rot == "sit-table"
                         else {"rotation": rot, "minutes_states": False, "prop_targets": False})
                 r = R.rerun(sess, dg, n=n, seed=seed, log=lambda *_: None, params={**params, **over}, write=False)
             except Exception as e:   # noqa: BLE001 - a slate that cannot be rerun is said and skipped

@@ -197,8 +197,7 @@ priced players, the flags.
 
 The grid's columns, right of the 48 minute cells, are the two layers side by side. Layer 1, what you tell the
 simulation: **min** (his minutes, a pin box; hover for the minutes the World drew over his own games, the same chart
-as a stat's, with the set minutes as a dashed line on it, the drawn median and mean, the 10-90 band, the share of worlds he plays and the share
-under 8 minutes, then this season's games with a DNP row in red, his cut chance, and his own minutes sd), **play%** (the share of the worlds he gets on the floor tonight: grey = what the last draw gave him, his cut history and the stint draw together; type a number to say otherwise, 100 = he plays tonight, and on a zero-minute row the chance he gets his few minutes, 0 to take him out of the draw; `Desk.team_rows`' `play`), then one column per stat, **pts reb ast 3pm stl blk tov** (the plan for the game: the
+as a stat's, with the set minutes as a dashed line on it; its head line reads the set minutes and the books', and under the chart one line has the drawn median, the 10-90 band and the share of worlds he plays, a second how often he sits a night he is available; then his recent games with a DNP row in red), **book** (the minutes the books price him for tonight, `projection.book_minutes`: a minutes market where one is posted, else his points, rebounds and assists lines over his own per-minute rates; the best single read of his minutes, mean miss 4.1 against 4.9 for the model. Amber when it sits 3 or more from the min column; the hover says what each stat implies; a click puts it in his min box, to be applied by Refigure like a typed number; blank when fewer than two of the three are priced; `Desk.book_minutes_of`), **play%** (the share of the worlds he gets on the floor tonight: grey = what the last draw gave him, his cut history, his status and the stint draw together; the hover adds his own rate of sitting a game he was available for, [projections.md](../nba/projections.md); type a number to say otherwise, 100 = he plays tonight, and on a zero-minute row the chance he gets his few minutes, 0 to take him out of the draw; `Desk.team_rows`' `play`), then one column per stat, **pts reb ast 3pm stl blk tov** (the plan for the game: the
 row's minutes × his per-minute rate; green when the rate is the books', amber when the plan sits 15%+ from the books'
 mean). Layer 2, what came out: **fpts** (the World's mean ± sd over the worlds the game was drawn in; hover for each
 stat as planned and as drawn, the books' line and mean, the 10-50-90 of his night, the plan's total), **sim** (the
@@ -268,6 +267,23 @@ Inputs on the row:
   `projection.n_worlds` again. Numbers typed and not yet refigured are not applied by it.
 - The **opt** column fills from the pipeline's Solve (`scripts/nba/optimal.py`).
 - **Clear** (`/clear`): drop the team's pins and grid.
+
+**Minutes open** (the amber line over tonight's grid, and a badge on the row with a stripe at its left edge): the players whose
+availability is not what it was at the team's last game or at the last refresh of this pool, which is where tonight's
+uncertain minutes are (`Desk.status_moves` = `ivan.sports.nba.slate.changes.status_moves`; terminal
+`scripts/nba/status_moves.py [--team XXX]`, which has no memory of the last refresh). **NEW OUT**: he played the last
+game and is out tonight, with the minutes he played; the line adds these up as "min freed", and his row stays in sight
+instead of folding away with the other out players. **BACK**: the league's feed listed him out for the last game
+(hurt, resting, away: `nba_sat`; a G League assignment or a coach's inactive is not counted) and he is not out tonight.
+**NEW Q**: he played the last game and is Q, GTD, D or P tonight. **MOVED**: his status changed at the last Refresh
+(the same diff as "since the last refresh" below) and none of the others says it; a player with one of the others whose
+status also moved at the refresh carries both. Each hover says from what to what.
+
+**History** (the select in tonight's bar: last 5, 10, 20, or this season; 10 at start): how much of a player's history
+every hover on the page shows, the bars of each chart and the rows of the table under it being the same games
+(`POST /team/<TEAM>/history-games`, `desk.rows.HIST`). A view setting of the running desk, one for every slate and
+team; it changes no number the pipeline reads, so it has no script. The card it was changed on redraws at once, another
+card on the page at its next redraw.
 
 **Since the last refresh** (top of the card): what the last Refresh moved for the team (`ivan.sports.nba.slate.changes`,
 returned by `ingest.run_ingest` and printed by `ingest.py`; a consumer's Refresh diffs its pull): statuses, players

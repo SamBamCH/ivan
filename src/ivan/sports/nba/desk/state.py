@@ -72,6 +72,9 @@ engine = init_db("nba")                                    # the history databas
 ensure_schema(engine)
 
 
+RECENT_MAX = 82            # box score rows kept per player for the recent-games tables (a season's worth)
+
+
 class Messages(list):
     """
     The desk's messages (what a refresh found, a heads up before a run, a refusal). The list holds the ones not shown yet: a
@@ -289,7 +292,7 @@ class DeskBase:
                 self.fouls = PBP.fouls_per_game(self.session)
             except Exception:   # noqa: BLE001 - no foul table yet
                 self.fouls = {}
-            self.recent = self.recent_games(self.slate.box, fouls=self.fouls)
+            self.recent = self.recent_games(self.slate.box, n=RECENT_MAX, fouls=self.fouls)    # the hovers show the last rows.HIST["n"] of them
             self._season_key = hist_key
         self.load_market_rows()
         self.load_frames()

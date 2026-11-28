@@ -121,7 +121,7 @@ timer to `data/nba/slates/<dg>/tips/<YYYYMMDD-HHMM>/` (the pool with its project
 as stored; the game lines; the slate's news seen by then; a copy of the day's edits). A model re-run for a game may read
 that tip's record, the box scores and stints dated before the slate's day, and the slate's contests, payouts and
 entries: nothing dated after the tip. From 2026-11-19 the record also carries each player's soft-pool fields (`p_cut`,
-`fringe_p`, `fringe_minutes`, `minutes_sd`), his `p_out`, `boundary_sd` and stored per-minute `rates`; a record written
+`fringe_p`, `fringe_minutes`, `minutes_sd`; `p_sit` and the hand `p_play` from 2026-11-27), his `p_out`, `boundary_sd` and stored per-minute `rates`; a record written
 before that has them empty and the rerun fills the soft pool from the history as of the day (`rerun.soft_pool`). Tips backfilled from the archive captures carry players, props and lines only (no
 edits or news were kept then) and say so in `meta.json`. The layout and what is deliberately not stored are in the
 module's docstring and [data.md](data.md).
@@ -295,6 +295,7 @@ venv/bin/python scripts/nba/rerun_slate.py --compare plan,stints [--since 2026-1
 venv/bin/python scripts/nba/rerun_slate.py --compare stints,states --since 2026-11-09 --states-model FILE   # states = the stint draw steered by the state of each man's night
 venv/bin/python scripts/nba/fit_minutes_states.py [--until 2026-11-08 --out FILE] [--write]     # the minutes-by-state table (projection.minutes_states) and its leave-one-slate-out card
 venv/bin/python scripts/nba/rerun_slate.py --compare stints,props [--since ...]                 # props = every priced player solved to his prop's target (gamesim.prop_targets)
+venv/bin/python scripts/nba/rerun_slate.py --compare sit-table,sit-own [--since ...]            # who sits the night: the table's rate against each man's own (projection.cuts.sit_probability)
 venv/bin/python scripts/nba/prop_targets.py [--since ...] [--csv FILE] [--write]                # the props against what happened, and the line that takes a market mean to the real mean
 ```
 
@@ -324,7 +325,9 @@ what was published at the tip (the projection, the line) beside it; since 2026-1
 World's mean (the desk draws each game when it projects), so the two fantasy-point columns differ by the inputs' drift
 between the tip record's mapping and the rerun's history cut, not by model. The record (`slates/<dg>/rerun/<stamp>-<commit>/`)
 adds a **minutes by role** block (planned ≤12 / 12-22 / 22-30 / 30+: bias, MAE, in-band, the actuals below the drawn p10
-and above the p90, the share under 8 minutes, the drawn sd against the error's; DNPs counted) and a **pool minutes a
+and above the p90, the share under 8 minutes, the drawn sd against the error's; DNPs counted), a **who sits** row per
+role (the share of the worlds each man never gets on the floor against whether he played: the Brier score in the mae
+column, drawn share less real share in the bias column) and a **pool minutes a
 team** row (the World's drawn minutes against what the pool's players really played, and the minutes that went to players
 outside the World), the gate for anything that touches who plays; it
 keeps every stat of every player in every world, so the backtest view draws each player's distribution with his actual

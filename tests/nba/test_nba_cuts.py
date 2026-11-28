@@ -69,3 +69,43 @@ def test_spread_scales_to_the_players_own_sd():
     wide = RO.spread_for(1.5, 36, 7.4, cells); tight = RO.spread_for(1.5, 36, 3.0, cells)
     assert base == 1.5 and wide > base > tight and 0.8 <= tight and wide <= 6.0
     assert RO.spread_for(None, 20, None, None) == RO.default_spread(20)
+
+
+# ----------------------------------------------------------------------------- his own rate of sitting a game he was available for
+def _avail_box():
+    rows = []
+    for g in range(12):
+        d = date(2026, 11, 1 + g)
+        rows.append(dict(player_name="reg", team="AAA", game_date=d, game_id=f"g{g:02d}", minutes=30.0))
+        rows.append(dict(player_name="hurt", team="AAA", game_date=d, game_id=f"g{g:02d}", minutes=0.0 if g < 6 else 20.0))         # out hurt for six, then plays
+        rows.append(dict(player_name="fringe", team="AAA", game_date=d, game_id=f"g{g:02d}", minutes=0.0 if g % 2 else 14.0))        # used every other night
+        rows.append(dict(player_name="moved", team="BBB" if g < 9 else "AAA", game_date=d, game_id=f"g{g:02d}", minutes=0.0 if g < 9 else 15.0))
+    return pd.DataFrame(rows)
+
+
+def _sat():
+    rows = [dict(game_id=f"g{g:02d}", game_date=date(2026, 11, 1 + g), player_name="hurt", team="AAA", kind="out", reason="INACTIVE_INJURY") for g in range(6)]
+    rows.append(dict(game_id="g11", game_date=date(2026, 11, 12), player_name="nobox", team="AAA", kind="dnp", reason=None))    # sat, and the box has no row for him
+    return pd.DataFrame(rows)
+
+
+def test_a_night_out_hurt_is_not_a_night_the_coach_sat_him():
+    a = C.available_games(_avail_box(), _sat())
+    assert len(a[a.player_name == "hurt"]) == 6 and (a[a.player_name == "hurt"].minutes > 0).all()
+    assert len(a[a.player_name == "nobox"]) == 1 and len(C.available_games(_avail_box(), None)[lambda d: d.player_name == "hurt"]) == 12
+    st = C.sit_state(_avail_box(), _sat())
+    assert st.loc["hurt", "sit_ewm"] == 0.0 and st.loc["hurt", "sit_games"] == 6 and st.loc["reg", "sit_ewm"] == 0.0
+    assert 0.45 < st.loc["fringe", "sit_ewm"] < 0.6 and st.loc["nobox", "sit_ewm"] == 1.0
+    assert st.loc["moved", "sit_games"] == 3 and st.loc["moved", "sit_ewm"] == 0.0                       # his nights with the last team do not count
+    assert C.sit_state(_avail_box(), _sat(), before=date(2026, 11, 7)).loc["fringe", "sit_games"] == 6 and "hurt" not in C.sit_state(_avail_box(), _sat(), before=date(2026, 11, 7)).index
+
+
+def test_the_sit_chance_is_his_own_rate_held_to_his_roles():
+    t = C.DEFAULT_TABLE
+    prior = t["p_cut"]["bench"]["1-2"] * C.dnp_share(t, 18, None)
+    assert C.sit_probability(t, 18, 0.2, None, None, mode="own") == prior                               # no games on file: his role's
+    p = C.sit_probability(t, 18, 0.2, 0.5, 6.0, mode="own")
+    assert abs(p - (6.0 * 0.5 + C.SIT_PRIOR_GAMES * prior) / (6.0 + C.SIT_PRIOR_GAMES)) < 1e-9 and prior < p < 0.5
+    assert C.sit_probability(t, 18, 0.2, 0.0, 7.0, mode="own") > 0                                       # never sat is not never sits
+    assert C.sit_probability(t, 18, 0.2, 0.5, 6.0, starter=True, mode="own") == 0.0 and C.sit_probability(t, 0, 0.2, 0.5, 6.0, mode="own") == 0.0
+    assert C.sit_probability(t, 18, 0.2, 0.5, 6.0, mode="table") is None                                 # the draw falls back to the table's rate

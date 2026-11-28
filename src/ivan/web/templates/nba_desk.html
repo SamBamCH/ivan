@@ -156,7 +156,16 @@
   table.rot-grid tr.benchrow td.rn { color:#777 } table.rot-grid tr.benchrow td.cell { background:#f7f7f7 } table.rot-grid td.simcell input.min.sm, table.rot-grid td.pubc input.min.sm { width:44px } table.rot-grid td.pubc input.pubin { color:#7c5cff }
   table.rot-grid td.hover .pop { font-size:11px; min-width:260px }
   table.rot-grid td.statcell input.min.sm { width:34px } table.rot-grid td.statcell.warn input.min.sm { border-color:#eab308 } table.rot-grid td.statcell .pop { min-width:320px } table.mini tr.alt td { color:var(--muted) } table.mini tr.stale td { color:var(--muted); text-decoration:line-through }
-  table.rot-grid:not(.hist):not(.show-out) tbody.rows > tr.outrow { display:none }     /* out players folded by default; the bar's link shows them */
+  table.rot-grid:not(.hist):not(.show-out) tbody.rows > tr.outrow:not(.mv-newout) { display:none }     /* out players folded by default; the bar's link shows them */
+  /* availability that moved since the last game or the last refresh: the badge on the row, the stripe at its left edge, the line over the grid */
+  .status.mv { display:inline-block; padding:0 4px; border-radius:3px; color:#fff !important; font-size:9px; font-weight:700; letter-spacing:.02em; text-decoration:none !important; vertical-align:1px }
+  .status.mv-newout { background:var(--bad) } .status.mv-back { background:#2563eb } .status.mv-newq { background:#d97706 } .status.mv-moved { background:#6b7280 }
+  table.rot-grid tr.mv-newout td.rl { background:var(--bad) } table.rot-grid tr.mv-back td.rl { background:#2563eb } table.rot-grid tr.mv-newq td.rl { background:#d97706 } table.rot-grid tr.mv-moved td.rl { background:#6b7280 }
+  table.rot-grid tr.moverow td.rn { background:#fff7ed; font-weight:600 }
+  .moves { margin:0 0 6px; padding:5px 10px; border:1px solid #fed7aa; border-left:3px solid #d97706; border-radius:6px; background:#fff7ed; font-size:12px; display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center } .moves .mv-freed { margin-left:auto; color:#9a3412 }
+  .rot-bar label.hist-n select { font:inherit; font-size:12px; padding:1px 4px }
+  /* the books' minutes: the number to trust first */
+  table.rot-grid th.bookh { color:var(--ok) } table.rot-grid td.px.bookmin button.bm { font-size:11px; font-weight:700; height:17px; line-height:15px; padding:0 4px } table.rot-grid td.px.bookmin.warn button.bm { border:1px solid #eab308; background:#fef9c3; color:#854d0e }
   .rot-bar a.out-toggle { font-size:11px; color:var(--muted); text-decoration:underline dotted }
   table.rot-grid input[data-pin].dirty { border-color:var(--warn); background:#fffbeb } .rot-bar button.rot-refigure { margin-right:4px; border-color:var(--warn); color:#92400e }
   table.rot-grid td.mintot { text-align:right } table.rot-grid td.mintot.bad { color:var(--bad) }

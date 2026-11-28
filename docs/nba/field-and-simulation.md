@@ -140,7 +140,8 @@ DNP or a night he is barely used, and is off on this path unless the World's par
 the stint draw it puts the bench low). **Who the coach uses tonight is drawn per team, per world** when
 `gamesim.rotation_pool` is on (`gamesim.stints.sit_draw`; on since 2026-11-19): each man who is not one of the five at the tip sits the whole
 night with his own chance (`gamesim.rotation_pool_scale` x `p_cut` x the DNP share of his cut nights; a fringe man `1 -
-fringe_p`), the number sitting held within one of its expectation so the end of the bench trades places from world to
+fringe_p`; a row that carries `p_sit`, which the mapping writes only under `gamesim.sit = own`, off, [projections.md](projections.md), sits with that
+instead, the worlds the stint draw leaves him off by itself counting toward it), the number sitting held within one of its expectation so the end of the bench trades places from world to
 world; a man who plays is steered to his minutes, which are therefore his minutes when he plays, and a sitter's minutes
 go to the others. **The minutes by the state of a man's night** (`config/nba.json → gamesim.minutes_states`, **off**;
 `projection/minutes_states.py`, table `data/nba/models/minutes_states.json` from `scripts/nba/fit_minutes_states.py`)

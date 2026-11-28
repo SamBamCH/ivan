@@ -21,6 +21,20 @@ games are cut again 10% of the time, 1-2 → 19%, 3-4 → 39%, 5+ → 53%; the d
                                      locked row says how long he plays when he plays, not whether the coach uses him), "unpinned" (a
                                      typed minutes pin is certain too), "off" (the pool is hard)
 
+A man's own chance of sitting the whole night (config gamesim.sit = own; the config has table: on the rerun gate of 2026-11-27 the
+draw was no better for it, docs/nba/notes/sit_rate_2026-11-27.md; the page shows his rate either way): how often he played no minutes in the games
+he was available for, the men the league's feed lists as out that night (nba_sat: inactive, hurt, not with the team) left out of
+the count. Recency weighted (half-life SIT_HALFLIFE of his available games with his present team) and held to his role's rate by
+SIT_PRIOR_GAMES games of it. On 9,819 bench player-games (usual 8+ minutes) it calls the next game better than the role table's
+rate (Brier 0.107 against 0.117, log loss 0.355 against 0.376); the raw rate alone is too sure at both ends (men at 0 sit 3% of
+the time, men over 50% sit 48%), which is what the role's games are for.
+
+    available_games(box, sat)        one row per player-game he was available for (played, or sat without being listed out)
+    sit_state(box, sat, before)      player -> sit_ewm (his recency-weighted share of those games with no minutes), sit_w (the weight
+                                     behind it), sit_games; joined onto the history state (join_sit)
+    sit_probability(table, planned, own_cut_share, sit_ewm, sit_w, starter=)   tonight's chance he sits, None when sit_mode() is "table"
+    sit_mode()                       config gamesim.sit: "table" (default: rotation_pool_scale x p_cut x the DNP share) | "own"
+
 The mapping (projection.engine) writes p_cut / fringe_p / fringe_minutes per player; the World (gamesim.rotation.draw)
 draws them: a cut world hands the row to the heirs (the DNP share) or keeps a token stint (the rest); a fringe player's
 play-world gives him a short stint at the end of a half, the five on the floor giving it up.
@@ -41,6 +55,9 @@ CUT_MIN = 8.0                       # under this many minutes the night counts a
 WINDOW = 10                         # roster games the own share is read over
 ROLES = (("deep", 0.0, 12.0), ("bench", 12.0, 22.0), ("starter", 22.0, 30.0), ("star", 30.0, 99.0))
 BINS = (("0", 0.0, 0.0), ("1-2", 0.1, 0.2), ("3-4", 0.3, 0.4), ("5+", 0.5, 1.0))      # own cut share over the window
+SIT_HALFLIFE = 5.0                  # a man's own sit rate: the weight of an available game halves every this many of his games
+SIT_PRIOR_GAMES = 2.0               # ... and his role's rate (p_cut x the DNP share of the table) counts as this many games beside them
+SIT_OUT_KINDS = ("out",)            # nba_sat kinds that are not his coach's choice: he was not available
 MIN_ROWS = 40                       # a cell with fewer rows takes its role's pooled value
 # the fallback table when the file is missing: the 2025-26 fit of 2026-11-10, rounded
 DEFAULT_TABLE = {
@@ -75,6 +92,90 @@ def cuts_mode() -> str:
         return str(cfg(load_config("nba"), "gamesim.cuts", "all"))
     except Exception:   # noqa: BLE001
         return "all"
+
+
+def sit_mode() -> str:
+    try:
+        from ivan.core.config import cfg, load_config
+        return str(cfg(load_config("nba"), "gamesim.sit", "table"))
+    except Exception:   # noqa: BLE001
+        return "table"
+
+
+def load_sat(session) -> pd.DataFrame:
+    """nba_sat's rows of real games (game_id, game_date, player_name, team, kind, reason); empty when the table is not there yet."""
+    from sqlalchemy import text
+    try:
+        df = pd.read_sql(text("select game_id, game_date, player_name, team, kind, reason from nba_sat where substr(game_id, 1, 3) in ('002', '004')"),
+                         session.get_bind())
+    except Exception:   # noqa: BLE001 - a consumer before its first pull
+        session.rollback()
+        return pd.DataFrame(columns=["game_id", "game_date", "player_name", "team", "kind", "reason"])
+    df["game_date"] = pd.to_datetime(df["game_date"]).dt.date
+    return df
+
+
+def available_games(box: pd.DataFrame, sat: Optional[pd.DataFrame]) -> pd.DataFrame:
+    """
+    One row per player-game he was available for (player_name, team, game_date, game_id, minutes), oldest first: the box score rows
+    (history.load_box_scores) less the men nba_sat lists as out for that game, plus the men it lists as available and not used who
+    have no box score row. A suspension is not the coach's choice either and is left out. Without nba_sat every box row counts.
+    """
+    cols = ["player_name", "team", "game_date", "game_id", "minutes"]
+    b = box[cols].copy(); b["minutes"] = b["minutes"].fillna(0.0); b["game_id"] = b["game_id"].astype(str)
+    if sat is not None and len(sat):
+        t = sat.assign(game_id=sat["game_id"].astype(str))
+        away = t[t.kind.isin(SIT_OUT_KINDS) | t.reason.fillna("").str.contains("SUSPENSION")]
+        key = pd.MultiIndex.from_frame(b[["game_id", "player_name"]])
+        b = b[~key.isin(pd.MultiIndex.from_frame(away[["game_id", "player_name"]]))]
+        d = t[(t.kind == "dnp") & ~t.reason.fillna("").str.contains("SUSPENSION")]
+        d = d[~pd.MultiIndex.from_frame(d[["game_id", "player_name"]]).isin(pd.MultiIndex.from_frame(b[["game_id", "player_name"]]))]
+        if len(d):
+            b = pd.concat([b, d.assign(minutes=0.0)[cols]], ignore_index=True)
+    return b.sort_values(["game_date", "game_id"]).reset_index(drop=True)
+
+
+def sit_state(box: pd.DataFrame, sat: Optional[pd.DataFrame], before=None) -> pd.DataFrame:
+    """
+    player -> sit_ewm (the share of his available games he played no minutes in, the weight of a game halving every SIT_HALFLIFE of
+    them), sit_w (the weights' sum: how many games stand behind it), sit_games; from the games with the team he was last with,
+    strictly before `before` when given. A man with no available game on file has no row.
+    """
+    a = available_games(box, sat)
+    if before is not None:
+        a = a[a.game_date < before]
+    rows = {}
+    decay = 0.5 ** (1.0 / SIT_HALFLIFE)
+    for name, g in a.groupby("player_name", sort=False):
+        g = g[g.team == g.team.iloc[-1]]
+        sat_out = (g.minutes.to_numpy(dtype=float) <= 0).astype(float)
+        w = decay ** np.arange(len(sat_out))[::-1]
+        rows[name] = (float((w * sat_out).sum() / w.sum()), float(w.sum()), int(len(sat_out)))
+    return pd.DataFrame.from_dict(rows, orient="index", columns=["sit_ewm", "sit_w", "sit_games"])
+
+
+def join_sit(state: pd.DataFrame, box: pd.DataFrame, session, before=None) -> pd.DataFrame:
+    """The history state (HistoryState.before) with every player's sit_ewm / sit_w / sit_games beside it."""
+    st = sit_state(box, load_sat(session), before)
+    return state.drop(columns=[c for c in st.columns if c in state.columns]).join(st, how="left")
+
+
+def sit_probability(table: dict, planned: float, own_share: Optional[float], sit_ewm: Optional[float], sit_w: Optional[float], *, starter: bool = False,
+                    mode: Optional[str] = None) -> Optional[float]:
+    """
+    Tonight's chance an available man sits the whole night: his own rate (sit_state) and his role's (the table's p_cut x the DNP
+    share for his planned minutes and cut history), the role's counting as SIT_PRIOR_GAMES games. A man with no games on file gets
+    his role's. A named starter plays; a man the plan leaves at zero is the fringe's business (fringe_profile). None under
+    gamesim.sit = table, or with the soft pool off: the draw then uses rotation_pool_scale x p_cut x the DNP share.
+    """
+    if (mode or sit_mode()) != "own" or cuts_mode() == "off":
+        return None
+    if planned <= 0 or starter:
+        return 0.0
+    prior = float(table["p_cut"][role_of(planned)][bin_of(own_share)]) * dnp_share(table, planned, None)
+    if sit_ewm is None or sit_w is None or not np.isfinite(sit_ewm) or not np.isfinite(sit_w) or sit_w <= 0:
+        return prior
+    return float((sit_w * sit_ewm + SIT_PRIOR_GAMES * prior) / (sit_w + SIT_PRIOR_GAMES))
 
 
 def load_table(path: Path = TABLE_JSON) -> dict:

@@ -67,12 +67,24 @@ class RotationMixin:
         if overlay and rot.get("kind") == "last":
             self.overlay_ours(team, rot)
         notes = self.notes() if rot.get("kind") != "last" else {}
+        if rot.get("kind") != "last":
+            mv = self.status_moves(team)
+            rot["moves"] = mv
+            for r in rot.get("rows") or []:
+                r["move"] = mv["by"].get(r["key"])
         for r in rot.get("rows") or []:
             r["note"] = notes[r["key"]].text if r["key"] in notes else None
             rk = self.rookie_of(r["key"])
             r["rookie"] = rk is not None
             r["rookie_games"] = rk["games"] if rk else None
         return rot
+
+    def status_moves(self, team: str) -> dict:
+        """Whose availability is not what it was at the team's last game, or at the last refresh of this pool (slate.changes.status_moves;
+        terminal: scripts/nba/status_moves.py): the rows the team page flags, and the line over the grid."""
+        from ivan.sports.nba.slate import changes as CH
+        ch = getattr(self, "changes", None) or {}
+        return CH.status_moves(self.session, self.slate.box, self.players(team), team, refresh=(ch.get("teams") or {}).get(team, []), refreshed_at=ch.get("at"))
 
     def _rotation(self, team: str, source: str = "auto", game_id: Optional[str] = None) -> dict:
         """

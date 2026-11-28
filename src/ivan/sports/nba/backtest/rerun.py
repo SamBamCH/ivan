@@ -74,9 +74,10 @@ def lines_from_record(rows: list, players: list) -> Dict[str, dict]:
 def history_as_of(session: Session, day: date):
     """(HistoryState, its state before the day) from the box scores strictly before the day."""
     from ivan.sports.nba.projection.history import build_history, load_box_scores
+    from ivan.sports.nba.projection import cuts as CUTS
     box = load_box_scores(session)
     hist = build_history(box[box.game_date < day])
-    return hist, hist.before(day)
+    return hist, CUTS.join_sit(hist.before(day), box, session, before=day)
 
 
 def rates_as_of(session: Session, day: date, players: list, odds: pd.DataFrame, history=None) -> Dict[str, Dict[str, float]]:
@@ -155,13 +156,33 @@ def soft_pool(players: list, state: pd.DataFrame) -> int:
     return n
 
 
-def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Path] = None) -> Tuple[List[W.GameIn], date, dict]:
+def own_sit(players: list, state: pd.DataFrame, mode: str) -> int:
+    """The record's p_sit set for a comparison: mode "own" rates every row with minutes from the history as of the day the way the
+    mapping does (projection.cuts.sit_probability), "table" blanks it (the draw then uses the table's rate). Returns how many were rated."""
+    from ivan.sports.nba.projection import cuts as CUTS
+    table = CUTS.load_table(); n = 0
+    for p in players:
+        p["p_sit"] = None
+        mins = float(p.get("minutes_proj") or 0.0)
+        if mode != "own" or mins <= 0:
+            continue
+        nm = normalize_name(str(p.get("name") or "")); row = state.loc[nm] if nm in state.index else None
+        num = lambda k: None if row is None or k not in row.index or pd.isna(row[k]) else float(row[k])   # noqa: E731
+        p["p_sit"] = CUTS.sit_probability(table, mins, num("cut10"), num("sit_ewm"), num("sit_w"), starter=str(p.get("starter") or "") in ("confirmed", "expected"), mode="own")
+        n += 1
+    return n
+
+
+def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Path] = None, sit: Optional[str] = None) -> Tuple[List[W.GameIn], date, dict]:
+    """sit: "own" | "table" sets every player's p_sit for a comparison (own_sit); None reads the record's."""
     rec = T.read_tip(dg, tip, root)
     if rec is None:
         raise FileNotFoundError(f"slate {dg} has no tip record at {tip:%Y-%m-%d %H:%M}")
     day = tip.date()
     hist, state = history_as_of(session, day)
     soft_pool(rec["players"], state)                            # a record from before the soft pool: its cut and fringe fields from the history as of the day
+    if sit:
+        own_sit(rec["players"], state, sit)
     players = [p for p in rec["players"] if p.get("team") and p.get("opponent") and (p.get("fpts_mean") is not None or (p.get("fringe_p") or 0) > 0)]
     by_team = lines_from_record(rec["game_lines"], players)
     rates = rates_as_of(session, day, players, rec["odds"], history=(hist, state))
@@ -188,6 +209,7 @@ def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Pat
             fpts_mean=float(p.get("fpts_mean") or 0.0), fpts_std=float(p.get("fpts_std") or 0.0),
             p_cut=float(p.get("p_cut") or 0.0), fringe_p=float(p.get("fringe_p") or 0.0), fringe_minutes=float(p.get("fringe_minutes") or 0.0),
             minutes_sd=float(p["minutes_sd"]) if p.get("minutes_sd") else None, p_play=None if p.get("p_play") is None else float(p["p_play"]),
+            p_sit=None if p.get("p_sit") is None else float(p["p_sit"]),
             targets=prop_targets.get(normalize_name(str(p["name"])))))
     meta = dict(tip=tip.isoformat(timespec="minutes"), players=len(players), lined=sum(1 for g in games.values() if g.total is not None), games=len(games),
                 record=rec["meta"])
@@ -276,7 +298,7 @@ def scorecard(world: W.World, act: pd.DataFrame, games_act: Dict[tuple, Optional
     a_all = act.set_index("player"); a_all = a_all[~a_all.index.duplicated()]
     plan = {world.pids[j]: (published.get(world.pids[j]) or {}).get("minutes") for j in range(len(world.names))}
     for label, lo, hi in (("deep (<=12)", 0.0, 12.0), ("bench (12-22)", 12.0, 22.0), ("starter (22-30)", 22.0, 30.0), ("star (30+)", 30.0, 99.0)):
-        errs, inb, below, above, under8, pubs, sds = [], [], [], [], [], [], []
+        errs, inb, below, above, under8, pubs, sds, zero_p, zero_y = [], [], [], [], [], [], [], [], []
         for nm, j in idx.items():
             pl = plan.get(world.pids[j])
             if pl is None or pl <= 0 or not (lo <= pl < hi) or nm not in a_all.index:
@@ -284,12 +306,16 @@ def scorecard(world: W.World, act: pd.DataFrame, games_act: Dict[tuple, Optional
             truth = float(a_all.loc[nm, "minutes"] or 0.0); draw = world.stats["minutes"][:, j]
             errs.append(float(draw.mean()) - truth); inb.append(_band(draw, truth)); sds.append(float(draw.std()))
             below.append(truth < np.percentile(draw, 10)); above.append(truth > np.percentile(draw, 90)); under8.append(truth < 8.0)
-            pubs.append(abs(float(pl) - truth))
+            pubs.append(abs(float(pl) - truth)); zero_p.append(float((draw <= 0).mean())); zero_y.append(truth <= 0)
         if errs:
             e = np.asarray(errs)
             rows.append(dict(layer="minutes by role", metric=label, n=len(errs), mae=float(np.abs(e).mean()), bias=float(e.mean()), in_band=float(np.mean(inb)), pit=None,
                              mae_published=float(np.mean(pubs)),
                              note=f"below p10 {np.mean(below):.0%} · above p90 {np.mean(above):.0%} · under 8 min {np.mean(under8):.0%} · drawn sd {np.mean(sds):.1f} vs error sd {e.std():.1f}"))
+            # who sits: the share of the worlds he never gets on the floor against whether he did (a man out hurt that night is in neither: no box row)
+            z = np.asarray(zero_p); y = np.asarray(zero_y, dtype=float)
+            rows.append(dict(layer="who sits", metric=label, n=len(z), mae=float(((z - y) ** 2).mean()), bias=float(z.mean() - y.mean()), in_band=None, pit=None, mae_published=None,
+                             note=f"Brier of 'no minutes tonight' in mae; drawn {z.mean():.1%} of the worlds vs {y.mean():.1%} of the nights"))
     teams = sorted(set(world.team_of)); pool = set(world.names)
     if teams:
         drawn_pool = float(world.stats["minutes"].mean(axis=0).sum()) / len(teams)
@@ -310,7 +336,8 @@ def rerun(session: Session, dg: int, n: int = 1000, seed: Optional[int] = 0, tip
     if not tips:
         raise FileNotFoundError(f"slate {dg} has no tip records (data/nba/slates/{dg}/tips/)")
     tip = tip or tips[0]
-    games, day, meta = inputs_from_tip(session, dg, tip, root)
+    sit = (params or {}).get("sit")
+    games, day, meta = inputs_from_tip(session, dg, tip, root, sit=sit)
     log(f"slate {dg}: tip {tip:%m-%d %H:%M}, {meta['players']} players, {meta['games']} games ({meta['lined']} lined); drawing {n} worlds as of {day}")
     if params:
         from ivan.sports.nba.gamesim import script as SC

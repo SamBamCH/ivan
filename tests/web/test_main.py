@@ -501,12 +501,26 @@ def test_nba_grid_stat_columns_pin_a_total(open_site):
         assert f'name="{st}"' in r.text and f'data-pin="{st}"' in r.text
     assert r.text.count('class="px n hover statcell') >= 7 * 5                               # a cell per stat per row
     assert 'hx-trigger="mouseenter once"' in r.text and "loading the books' lines" in r.text  # the hover is fetched when hovered
+    assert 'class="px n bookh"' in r.text and r.text.count('class="px n bookmin') >= 5         # the books' minutes beside the min column
+    assert 'name="n" hx-post=' in r.text and "/history-games" in r.text                        # the history choice
     key = d.proj[team].index[0]
+    bm = d.book_minutes_of
+    try:                                                                                        # a priced man: the number is a button that fills his min box, amber when far from it
+        d.book_minutes_of = lambda name: dict(minutes=float(d.proj[team].loc[key, "minutes"]) + 5.0, source="implied", by_stat={"points": 30.0, "rebounds": 28.0}) if name == key else None
+        r2 = open_site.get(f"/nba/{day}/{dg}/team/{team}")
+        assert r2.text.count('class="bm"') == 1 and 'class="px n bookmin warn"' in r2.text and "input[data-pin=minutes]" in r2.text and "from points 30 · rebounds 28" in r2.text
+    finally:
+        d.book_minutes_of = bm
+    assert open_site.post(f"/nba/{day}/{dg}/team/{team}/history-games", data={"n": 7}).status_code == 400
+    r5 = open_site.post(f"/nba/{day}/{dg}/team/{team}/history-games", data={"n": 5})
+    assert r5.status_code == 200 and '<option value="5" selected>' in r5.text
+    assert open_site.post(f"/nba/{day}/{dg}/team/{team}/history-games", data={"n": 10}).status_code == 200
     h = open_site.get(f"/nba/{day}/{dg}/team/{team}/props/{key}/points")
     assert h.status_code == 200 and 'class="statchart"' in h.text and "<svg" in h.text and "his games" in h.text and "the worlds drawn tonight" in h.text   # the chart
     for extra in ("minutes", "fpts"):                                                                                              # the min and fpts cells: the same chart from the same draw, no books
         x = open_site.get(f"/nba/{day}/{dg}/team/{team}/props/{key}/{extra}")
-        assert x.status_code == 200 and 'class="statchart"' in x.text and "<svg" in x.text and "books:" not in x.text
+        assert x.status_code == 200 and 'class="statchart"' in x.text and "<svg" in x.text and "books:" not in x.text                                   # no book lines under it
+        assert ("set <b>" in x.text and "by the books" in x.text and "under 8 min" not in x.text) if extra == "minutes" else True                 # the minutes head: set and the books' minutes; one drawn line
     assert f"/team/{team}/props/{key}/minutes" in r.text and f"/team/{team}/props/{key}/fpts" in r.text and f"/team/{team}/map" in r.text
     assert "rot-hold" not in r.text and "rot-apply" not in r.text and 'class="lock"' not in r.text                                  # nothing to paint or lock
     assert f"/team/{team}/simulate" in r.text and f"/team/{team}/solve" not in r.text and f"/team/{team}/news" not in r.text          # Simulate team is on the card; Solve and the late-news form are not

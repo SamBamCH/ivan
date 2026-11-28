@@ -129,8 +129,22 @@ off his role and how often he was cut in his last 10 roster games (bench players
 time, 1-2 → 19%, 3-4 → 39%, 5+ → 53%; starters 4%); every available player the plan left at zero or you dropped carries `fringe_p`
 and `fringe_minutes`, the chance he plays anyway and the minutes he takes when he does (39% and 8.4 on the zero-minute
 players of every tip record). A named starter is certain; a typed minutes pin (Map pins every row) says how long he plays when he plays, not whether the coach uses him (config `gamesim.cuts`: `unpinned` makes a typed pin certain too, `off` restores the hard pool). The card's min
-hover shows the cut chance, the blank rows under the grid say `plays 39% · 8 min`
+hover and the play% box say how often he sits, the blank rows under the grid say `plays 39% · 8 min`
 ([notes/minutes_distribution_2026-11-10.md](notes/minutes_distribution_2026-11-10.md)).
+
+**A man's own rate of sitting the whole night** (`cuts.sit_state`; shown on the team page, and the draw's chance under config `gamesim.sit = own`, which is **off**: the config has `table`). Of the
+games he was available for with his present team, the share he played no minutes in: a night the league's feed lists him
+out (`nba_sat`: inactive, hurt, resting, not with the team, suspended) is not a night the coach sat him and is left out
+of the count, and a night it lists him available and unused counts even when the box score has no row for him
+(`cuts.available_games`). The recent games count most (the weight halves every 5 of his available games) and the rate is
+held to his role's by two games of it (the table's `p_cut` x the DNP share for his minutes), so a man who has never sat
+is not certain to play and a man with one game on file is not judged by it; a man with none gets his role's. A named
+starter's is 0 (`cuts.sit_probability`). The history state carries `sit_ewm`, `sit_w`, `sit_games` (`cuts.join_sit`) and the team
+page's minutes hover and play% box show them. Under `gamesim.sit = own` the mapping writes the chance to `nba_player.p_sit`, the
+tip record keeps it and the draw uses it; under `table` none is written and the draw uses `rotation_pool_scale` x `p_cut` x the
+DNP share. It is on `table` because the rerun gate did not favour it: the rate calls the next game better over every bench
+player-game, but drawn on the mapped pools of 33 slates the bench's minutes were no closer
+([notes/sit_rate_2026-11-27.md](notes/sit_rate_2026-11-27.md)).
 
 **A hand play chance overrides all of it for one man** (the team page's **play%** box; `play` in `minutes_overrides.csv`, in percent;
 `RosterPlayer.play_override` → the frame's `p_play` → `nba_player.p_play`, the hand value only). It is the share of the worlds
