@@ -60,3 +60,40 @@ def test_estimate_rows_by_name_and_what_it_reports():
         C.estimate_rows(R, F, {"roi_estimate": "median"})
     with pytest.raises(ValueError, match="simulated points"):
         C.estimate_rows(R, None, {"roi_estimate": "swing"})
+
+
+def test_scaled_moves_the_mean_and_keeps_the_rows_shape():
+    R, F, _ = world(worlds=1000)
+    R = R.copy()
+    R[0] = -1.0; R[0, :3] = 2000.0                                 # three first places worth everything: the best raw mean, the least believable
+    out, info = C.scale_rows(R)
+    assert info["tau"] > 0 and info["centre"] is not None
+    assert np.array_equal(out <= -1.0 + 1e-6, R <= -1.0)           # it loses the fee in exactly the worlds it lost
+    paid = R[0] > -1.0
+    assert np.allclose((1 + out[0, paid]) / (1 + R[0, paid]), (1 + out[0, paid][0]) / (1 + R[0, paid][0]), rtol=1e-4)   # one factor per row
+    m = out.mean(axis=1)
+    assert int(np.argmax(R.mean(axis=1))) == 0 and m[0] < np.percentile(m, 90)      # the three firsts no longer lead
+    shrunk, _ = C.shrink_rows(R)
+    assert (shrunk[0] <= -0.999).mean() < (R[0] <= -1.0).mean()    # the pool blend pays it in worlds it lost; scaled does not
+    assert (out[0] <= -0.999).mean() == (R[0] <= -1.0).mean()
+    named, info2 = C.estimate_rows(R, F, {"roi_estimate": "scaled"})
+    assert np.array_equal(named, out) and info2["estimate"] == "scaled"
+
+
+def test_scaled_ranks_the_truly_better_lineups_and_a_never_paid_row_does_not_carry_the_pool():
+    R, F, med = world(worlds=1000)
+    R = R.copy(); R[:3] = -1.0                                     # the pool holds rows never paid in these worlds
+    out, info = C.scale_rows(R)
+    top = np.argsort(-out.mean(axis=1))[:20]
+    assert np.median(med[top]) > np.percentile(med, 90)            # the top of the estimate is the top of the pool's medians
+    assert info["centre"] > -0.9                                   # not dragged to the never-paid row's -100%
+
+
+def test_scaled_with_nothing_to_tell_lineups_apart_gives_every_row_the_centre_mean():
+    rng = np.random.default_rng(3)
+    R = np.where(rng.random((60, 400)) < 0.2, 4.0, -1.0)            # the same lineup sixty times over
+    out, info = C.scale_rows(R)
+    if info["tau"] == 0.0:
+        assert np.ptp(out.mean(axis=1)) < 1e-4 and abs(out.mean() - info["centre"]) < 1e-4
+    else:                                                           # a little spread found by chance: every row is still pulled most of the way
+        assert np.ptp(out.mean(axis=1)) < 0.5 * np.ptp(R.mean(axis=1))

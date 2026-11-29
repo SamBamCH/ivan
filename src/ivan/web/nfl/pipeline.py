@@ -36,7 +36,11 @@ WEIGHT_LABELS = {"method": "Method", "cash_pct": "Cash %", "avg_roi_win": "ROI",
                  "bankroll_dollars": "Bankroll $"}
 WEIGHT_METHODS = ("greedy", "portfolio", "slate")
 # method slate: the whole entries file as one book; bankroll_dollars None: read from our results (ivan.core.bankroll, scripts/bankroll.py)
-DEFAULT_WEIGHTS = {"cash_pct": 0.5, "avg_roi_win": 0.5, "diversity_lambda": 0.1, "method": "slate", "bankroll": 3.0, "bankroll_dollars": None}
+# roi_estimate scaled: the desk ranks on each lineup's mean pulled toward the typical lineup's with its win/lose pattern kept
+# (ivan.core.chooser.scale_rows); choose.py from a terminal still defaults to shrunk (lineup_export.DEFAULT_WEIGHTS)
+DESK_ROI_ESTIMATE = "scaled"
+DEFAULT_WEIGHTS = {"cash_pct": 0.5, "avg_roi_win": 0.5, "diversity_lambda": 0.1, "method": "slate", "bankroll": 3.0, "bankroll_dollars": None,
+                   "roi_estimate": DESK_ROI_ESTIMATE}
 
 
 @dataclass
@@ -152,7 +156,7 @@ STEPS: list[Step] = [
     Step(
         key="sim", title="Simulate your contests",
         blurb="Simulates every contest in your entries file against the generated field and scores each candidate lineup (cash %, ROI, rank). "
-              "The chooser then shrinks each lineup's simulated ROI by its own standard error before picking.",
+              "The chooser then pulls each lineup's simulated ROI toward the typical lineup's by its own standard error before picking.",
         fields=[Field("n", "Simulations per contest", default=1000, min=100, step="100"),
                 Field("c", "Field cap", default=10000, min=100, step="100",
                       help="Largest field size to simulate; bigger contests are scaled down to this."),
@@ -177,7 +181,10 @@ STEPS: list[Step] = [
               "worlds and across contests, and the same lineup can be played where it does most. The per-contest knobs are not used.",
         fields=[Field("bankroll_dollars", "Bankroll $", default="", min=0.01, step="any",
                       help="blank = read from our results (config/bankroll.json start + what the entries made; scripts/bankroll.py). "
-                           "A figure here is used for this run only: the scale of the log utility (a smaller one asks for more caution)")],
+                           "A figure here is used for this run only: the scale of the log utility (a smaller one asks for more caution)"),
+                Field("keep_shape", "Keep each lineup's shape", "checkbox", True,
+                      help="on: rank on each lineup's sim ROI pulled toward the typical lineup's, its win/lose pattern kept (--roi-estimate scaled). "
+                           "off: the older estimate, which blends a noisy lineup's every world with the pool's (--roi-estimate shrunk)")],
         needs_entries=True,
         build=lambda f: _build_choose_slate(f),
     ),
@@ -241,13 +248,14 @@ def _build_choose(form: dict) -> list[list[str]]:
 
 def _build_choose_slate(form: dict) -> list[list[str]]:
     """The slate as one book (ivan.core.slate_book): the entries file is the only input. Every contest is chosen by the slate
-    method whatever its own knobs say. The bankroll is read from our results (ivan.core.bankroll) unless the form gives a
+    method whatever its own knobs say, on the ROI estimate its keep-shape box names (scaled when ticked, else shrunk). The bankroll is read from our results (ivan.core.bankroll) unless the form gives a
     figure, which holds for this run alone."""
     entries = entries_summary()
     if not entries or entries.get("error"):
         raise ValueError("Upload an entries file first.")
     raw = str(form.get("bankroll_dollars", "")).strip()
-    cmd = _script("choose.py") + ["--entries", str(CURRENT_ENTRIES), "--no-prompt", "--method", "slate"]
+    cmd = _script("choose.py") + ["--entries", str(CURRENT_ENTRIES), "--no-prompt", "--method", "slate",
+                                  "--roi-estimate", DESK_ROI_ESTIMATE if _flag(form, "keep_shape") else "shrunk"]
     if raw:
         try:
             bankroll = float(raw)

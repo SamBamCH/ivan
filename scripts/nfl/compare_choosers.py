@@ -20,9 +20,10 @@ live one by default; a replay's replay.w0.sqlite for a replayed slate).
 projections file of that simulation; it is linked into every book's directory
 so the validation finds them. --stamp must be before the slate's lock, else
 the validation treats the book as a post-lock run and skips it.
-Each --config is "greedy" or "portfolio[:bankroll]"; weights (cash_pct,
-avg_roi_win, diversity_lambda) can be appended as key=value pairs, e.g.
-"greedy:diversity_lambda=1".
+Each --config is "greedy", "portfolio[:bankroll]" or "slate"; weights
+(cash_pct, avg_roi_win, diversity_lambda, bankroll_dollars, roi_estimate,
+swing) can be appended as key=value pairs, e.g. "greedy:diversity_lambda=1"
+or "slate:roi_estimate=scaled".
 """
 from __future__ import annotations
 
@@ -47,7 +48,10 @@ def parse_config(text: str) -> tuple[str, dict]:
     for part in rest:
         if "=" in part:
             k, v = part.split("=", 1)
-            w[k.strip()] = float(v)
+            try:
+                w[k.strip()] = float(v)
+            except ValueError:
+                w[k.strip()] = v.strip()                        # a named setting, e.g. roi_estimate=scaled
             label += f"_{k.strip()}{v}"
         elif part.strip():
             w["bankroll"] = float(part)
@@ -68,7 +72,7 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--stamp", required=True, help="YYYYMMDD-HHMMSS before the lock, used as the choose run's stamp")
     ap.add_argument("--db-url", default=None)
-    ap.add_argument("--config", action="append", default=[], help='"greedy" or "portfolio[:bankroll]" (+ ":key=value" weights); repeatable')
+    ap.add_argument("--config", action="append", default=[], help='"greedy", "portfolio[:bankroll]" or "slate" (+ ":key=value" weights); repeatable')
     ap.add_argument("--in-field", default="no", choices=("auto", "yes", "no"), help="whether the scraped fields already hold these books (no: they are new)")
     a = ap.parse_args()
     configs = [parse_config(c) for c in (a.config or ["greedy", "portfolio"])]

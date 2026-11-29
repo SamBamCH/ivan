@@ -63,10 +63,12 @@ or "locked") and its mode.
    replaces earlier results.
    5 **Choose**: every contest of the entries file with its own knobs from the contests section
    (`choose.py --weights-json data/nfl/input/web/weights.json`); a contest with no method of its own is chosen by the
-   default, the slate book, on the bankroll read from our results (`scripts/bankroll.py`). **Slate book** beside it
-   (resting the pointer opens its one knob, the bankroll in dollars: blank = read from our results, a figure holds for
-   that run alone): the whole slate as one book from the entries file alone, the per-contest knobs unused
-   (`choose.py --method slate [--bankroll-dollars B]`, [../nfl/chooser.md](../nfl/chooser.md#the-bankroll)).
+   default, the slate book, on the bankroll read from our results (`scripts/bankroll.py`) and the `scaled` ROI estimate
+   (the weights file's default `roi_estimate`). **Slate book** beside it (resting the pointer opens its knobs: the
+   bankroll in dollars, blank = read from our results, a figure holds for that run alone; and **keep each lineup's
+   shape**, ticked = `--roi-estimate scaled`, cleared = `shrunk`): the whole slate as one book from the entries file
+   alone, the per-contest knobs unused (`choose.py --method slate --roi-estimate scaled|shrunk [--bankroll-dollars B]`,
+   [../nfl/chooser.md](../nfl/chooser.md#first-the-roi-estimate)).
    **clear sims** / **clear lineups + sims** (`clear_sims.py`, `clear_all.py`; refused while a job runs).
    Under them: when the working slate was last ingested (amber after 3 hours), when the entries file was uploaded, the
    pool's rows and teams, how many players carry ownership, the lineups, the sim rows and contests. Then the job: its

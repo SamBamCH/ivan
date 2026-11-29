@@ -36,7 +36,7 @@ ingest ──► project ──► generate the field's candidate lineups ──
 | project | the pool, history, odds | per-player distribution on the pool (mean, sd, quantiles), a projections artifact, a capture row | |
 | generate | the pool's distributions | the `lineup` pool (correlated draws → ILP per sample, deduped) | `core.seed` |
 | simulate | the pool, the entries file, payouts | per-candidate results per contest (NFL: `lineup_simulation_results` rows; NBA: arrays for every candidate under the run's sim directory, `sports.nba.contest.results`), a sim artifact, `contest_sim_report` | `sports.common.payouts`, `core.artifacts` |
-| choose | the sim results | the DK upload CSV, exposures, lineups, choose json, simroi npz | `core.chooser` (greedy quality, the ROI estimate the choosers rank on: shrunk, raw or swing; cross-fit, the stats and viz every run writes), `core.portfolio` (log-utility book, the greedy and exchange pass of the slate book), `core.slate_book` (the slate as one book, NFL and NBA) |
+| choose | the sim results | the DK upload CSV, exposures, lineups, choose json, simroi npz | `core.chooser` (greedy quality, the ROI estimate the choosers rank on: shrunk, scaled, raw or swing; cross-fit, the stats and viz every run writes), `core.portfolio` (log-utility book, the greedy and exchange pass of the slate book), `core.slate_book` (the slate as one book, NFL and NBA) |
 | validate / settle | artifacts + box scores + real standings | scorecards, validation reports, slate status | `core.validation`, `core.slates` |
 
 The NFL and MMA modules mirror each other by name (`ingest.py`, `field_generation.py`, `simulate_contest.py`,

@@ -10,6 +10,7 @@ dollars:
 
     raw            the sim's own mean ROI
     shrunk         mean ROI after chooser.shrink_rows (a contest where it makes every lineup the same is a random book)
+    scaled         mean ROI after chooser.scale_rows (the same trust in each mean, the row's shape kept; random in the same case)
     swing_k        mean ROI with a share k of each lineup's simulated swing believed (chooser.swing_rows), for each k asked
     sim_median     the lineup's median simulated score
     our_proj / pub_proj   the summed projection, ours when the chooser ran and the public's at the first tip
@@ -31,7 +32,7 @@ from typing import Callable, Iterable, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from ivan.core.chooser import shrink_rows, swing_rows
+from ivan.core.chooser import scale_rows, shrink_rows, swing_rows
 from ivan.sports.nba import slates as S
 from ivan.sports.nba.backtest import choosers as CH, results as R
 from ivan.sports.nba.contest import results as RS
@@ -81,14 +82,14 @@ def contest_rows(dg: int, ks: Sequence[float] = DEFAULT_KS, root: Optional[Path]
             pct = rank / float(len(ent))
             Rm = (res.payout - np.float32(fee)) / np.float32(fee); F = res.fpts; N = len(real_pts)
             rng = np.random.default_rng([int(seed), int(cid)])
-            sc = {"raw": Rm.mean(axis=1), "shrunk": shrink_rows(Rm)[0].mean(axis=1), "sim_median": np.median(F, axis=1),
+            sc = {"raw": Rm.mean(axis=1), "shrunk": shrink_rows(Rm)[0].mean(axis=1), "scaled": scale_rows(Rm)[0].mean(axis=1), "sim_median": np.median(F, axis=1),
                   "our_proj": CH._vec(sd.proj, players), "random": rng.random(N)}
             if sd.pub:
                 sc["pub_proj"] = CH._vec(sd.pub, players)
             for k in ks:
                 sc[f"swing_{k:g}"] = swing_rows(Rm, F, k).mean(axis=1)
             for book, v in sc.items():
-                idx = rng.choice(N, n, replace=False) if np.ptp(v) < 1e-9 else np.argsort(-v, kind="stable")[:n]
+                idx = rng.choice(N, n, replace=False) if np.ptp(v) < 1e-5 else np.argsort(-v, kind="stable")[:n]
                 rows.append(dict(slate=int(dg), day=sd.day, contest_id=int(cid), contest=sd.contests[cid]["name"], field=int(len(ent)), fee=fee, book=book, n=int(len(idx)),
                                  fees=fee * len(idx), net=float(won[idx].sum() - fee * len(idx)), points=float(real_pts[idx].mean()), cash=float((won[idx] > 0).mean()),
                                  top10=float((pct[idx] <= 0.10).mean()), top1=float((pct[idx] <= 0.01).mean()), claimed=float(v[idx].mean()),

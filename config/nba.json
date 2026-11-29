@@ -36,7 +36,7 @@
   "bankroll_dollars": null,
   "roi_estimate": "shrunk",
   "swing": 0.25,
-  "_note": "method slate: every contest of the entries file as one book in dollars. bankroll_dollars null = read from our results (config/bankroll.json start + what the entries made, scripts/bankroll.py); a figure here pins it. bankroll is the portfolio method's scale in multiples of fees. roi_estimate: the ROI rows the chooser ranks on: shrunk (each lineup pulled toward the pool by its standard error), raw (the sim's own), swing (only `swing` of each lineup's simulated swing around its median believed; 0 ranks a contest by median score)."
+  "_note": "method slate: every contest of the entries file as one book in dollars. bankroll_dollars null = read from our results (config/bankroll.json start + what the entries made, scripts/bankroll.py); a figure here pins it. bankroll is the portfolio method's scale in multiples of fees. roi_estimate: the ROI rows the chooser ranks on: shrunk (each lineup pulled toward the pool by its standard error), scaled (the same pull on each lineup's mean alone, its win/lose pattern kept), raw (the sim's own), swing (only `swing` of each lineup's simulated swing around its median believed; 0 ranks a contest by median score)."
  },
  "projection": {
   "minutes_model": "rotation",

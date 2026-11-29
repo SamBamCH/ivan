@@ -23,10 +23,13 @@ does not depend on what came after it.
 ## First, the ROI estimate
 
 The rows every method ranks on are `ivan.core.chooser.estimate_rows` of the sim's per-world ROI, by the weights'
-`roi_estimate` (`scripts/nfl/choose.py --roi-estimate`, or a `--weights-json` key): `shrunk` (the default, below), `raw`
-(the sim's own) or `swing` (only `swing`, 0.25, of each lineup's simulated swing around its median believed; built for
-NBA on 2026-11-28, [../nba/notes/roi_estimate_2026-11-28.md](../nba/notes/roi_estimate_2026-11-28.md), and not yet
-scored on NFL results). Each pick's claim carries `avg_roi` (the estimate) and `avg_roi_raw` (the sim's own).
+`roi_estimate` (`scripts/nfl/choose.py --roi-estimate`, or a `--weights-json` key): `shrunk` (the script's default,
+below), `scaled` (below; what the desk's Choose and Slate book run, `web.nfl.pipeline.DESK_ROI_ESTIMATE`, the Slate
+book's keep-shape box cleared = `shrunk`), `raw` (the sim's own) or `swing` (only `swing`, 0.25, of each lineup's simulated swing around its median believed; built for
+NBA on 2026-11-28, [../nba/notes/roi_estimate_2026-11-28.md](../nba/notes/roi_estimate_2026-11-28.md)). On a showdown
+slate `swing`'s dollars are not usable: every lineup's swing is mostly the one game's, so a lineup held near its median
+is paid first place in each low-scoring world (a book claimed at +11,955% on 2026-11-27); it ranks a contest by median
+score and nothing more. The four on one slate's real results: [notes/roi_estimate_2026-11-29.md](notes/roi_estimate_2026-11-29.md). Each pick's claim carries `avg_roi` (the estimate) and `avg_roi_raw` (the sim's own).
 
 Shrunk: every candidate's per-world ROI row is pulled toward the pool by its own standard error
 (`chooser.shrink_rows`, DerSimonian-Laird empirical Bayes), because sim ROI is mostly first-place
@@ -34,6 +37,19 @@ noise: the 2026-10-19 lab showed the chooser's claimed ROI was about three quart
 sampling noise. Known flaw (2026-10-26): the se comes from the row's own draws, so a lineup that hit
 first place in the sample is shrunk away and the selection prefers lineups that were unlucky
 in-sample; an se model not built from the row's own draws is the fix (slate plan, phase 2).
+
+What `shrunk` does to a row, measured on the sim of 2026-11-27
+([notes/roi_estimate_2026-11-29.md](notes/roi_estimate_2026-11-29.md)): a lineup's mean ROI and its standard error are
+nearly one quantity (correlation +0.86 to +0.93 by contest), so the lineups the sim rates highest get a trust of about
+zero and become the pool's row, cell by cell. That row is paid a little in every world: the top 20 by sim ROI go from
+losing the whole fee in 76 to 80% of worlds to none. The book's log utility then reads the noisiest lineups as the
+safest, and where the pool's plain mean is positive (the big contests) they outrank the lineups it trusts.
+
+Scaled (`chooser.scale_rows`): the same trust (tau² / (tau² + se²), the se floored at its 10th percentile so a row never
+paid does not outweigh the pool) applied to the row's **mean alone**. The row's payouts are multiplied by one factor so
+its mean ROI lands at centre + trust × (its mean − centre), the centre the median candidate's mean ROI; it still loses
+the fee in the worlds it lost and is paid in the worlds it was paid, so the log utility sees its real swing. Its ROI
+numbers are for ranking, not for reading: a lineup the sim cannot tell from the typical one is given the typical ROI.
 
 ## The three methods
 
@@ -54,7 +70,7 @@ venv/bin/python scripts/nfl/choose.py --method slate --bankroll-dollars 1000 [--
 venv/bin/python scripts/bankroll.py [--start 1000] [--since 2026-11-01] [--sports nba,nfl]   # the bankroll a run would read
 ```
 
-(the desk's **Slate book** button runs `--method slate`, with `--bankroll-dollars` only when its knob holds a figure). The run writes the slate book into the choose json under
+(the desk's **Slate book** button runs `--method slate --roi-estimate scaled` (`shrunk` with its keep-shape box cleared), with `--bankroll-dollars` only when its knob holds a figure). The run writes the slate book into the choose json under
 each contest (`viz.slate`): the dollar distribution (mean, percentiles, P(loss), P(lose half), log growth, share of the
 mean from the top 1% of worlds), the greedy book before the exchange pass and the swaps made, the quality-only book,
 the slate cross-fit, the per-contest split (entries, fees, mean net, mean ROI, cash rate, P(loss), how many of its

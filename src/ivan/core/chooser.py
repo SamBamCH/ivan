@@ -86,22 +86,72 @@ def shrink_rows(R: np.ndarray) -> tuple[np.ndarray, dict]:
     N, S = R.shape
     if N < 2 or S < 2:
         return R.astype(np.float32), {"tau": None, "lambda_median": 1.0, "se_median": None, "pool_mean": float(R.mean()) if R.size else None}
+    mu, se2, tau2, _, lam = _trust(R)
+    pool = R.mean(axis=0, keepdims=True)
+    out = pool + lam[:, None] * (R - pool)
+    return out.astype(np.float32), _trust_summary(mu, se2, tau2, lam, out.mean(axis=1))
+
+
+def _trust(R: np.ndarray, floor_pct: float = 0.0) -> tuple[np.ndarray, np.ndarray, float, float, np.ndarray]:
+    """
+    How far each row's mean can be believed: (mean, se^2, tau^2, the
+    precision-weighted mean of the means, lambda = tau^2 / (tau^2 + se^2)).
+    tau^2 is DerSimonian-Laird: precision-weighted, so a few very noisy rows
+    cannot inflate the spread of true means. floor_pct > 0 floors every se^2
+    at that percentile of the rows' positive se^2: a row never paid in these
+    worlds has no variance in them, which is not knowing its mean exactly,
+    and unfloored it outweighs the rest of the pool together.
+    """
+    N, S = R.shape
     mu = R.mean(axis=1)
-    se2 = np.maximum(R.var(axis=1, ddof=1) / S, 1e-12)
-    # tau^2 by DerSimonian-Laird: precision-weighted, so a few very noisy rows cannot inflate the spread of true means
+    se2 = R.var(axis=1, ddof=1) / S
+    pos = se2[se2 > 0]
+    se2 = np.maximum(se2, max(float(np.percentile(pos, floor_pct)) if floor_pct > 0 and pos.size else 0.0, 1e-12))
     w = 1.0 / se2
     mu_w = float((w * mu).sum() / w.sum())
     Q = float((w * (mu - mu_w) ** 2).sum())
     tau2 = max((Q - (N - 1)) / (w.sum() - (w ** 2).sum() / w.sum()), 0.0)
     lam = tau2 / (tau2 + se2) if tau2 > 0 else np.zeros(N)
-    pool = R.mean(axis=0, keepdims=True)
-    out = pool + lam[:, None] * (R - pool)
-    return out.astype(np.float32), {"tau": float(np.sqrt(tau2)), "se_median": float(np.sqrt(np.median(se2))), "lambda_median": float(np.median(lam)),
-                                    "lambda_top_decile": float(np.median(lam[mu >= np.percentile(mu, 90)])), "pool_mean": float(mu.mean()),
-                                    "top_mean_before": float(np.sort(mu)[-20:].mean()), "top_mean_after": float(np.sort(out.mean(axis=1))[-20:].mean())}
+    return mu, se2, tau2, mu_w, lam
 
 
-ROI_ESTIMATES = ("shrunk", "raw", "swing")
+def _trust_summary(mu, se2, tau2, lam, mean_after) -> dict:
+    return {"tau": float(np.sqrt(tau2)), "se_median": float(np.sqrt(np.median(se2))), "lambda_median": float(np.median(lam)),
+            "lambda_top_decile": float(np.median(lam[mu >= np.percentile(mu, 90)])), "pool_mean": float(mu.mean()),
+            "top_mean_before": float(np.sort(mu)[-20:].mean()), "top_mean_after": float(np.sort(mean_after)[-20:].mean())}
+
+
+def scale_rows(R: np.ndarray) -> tuple[np.ndarray, dict]:
+    """
+    The same trust in each row's mean as shrink_rows, applied to the mean
+    alone: the row's payouts are multiplied by one factor so its mean ROI
+    lands at centre + lambda x (its own mean - centre), and its shape stays
+    its own. It still loses the fee in the worlds it lost and is paid in the
+    worlds it was paid, so a book's log utility sees the lineup's real swing
+    (shrink_rows blends every cell with the pool's, which turns a noisy
+    lineup into a slice of the average lineup: paid a little in every world).
+    The centre is the median of the rows' means, the typical candidate: the
+    plain average is carried by the few rows with a first place in the
+    sample, so a row that cannot be believed would land above the ones that
+    can; the precision-weighted mean sits with the rows that are rarely paid
+    at all. The se is floored at its 10th percentile (_trust). Returns (rows,
+    summary as shrink_rows' plus "centre").
+    """
+    R = np.asarray(R, dtype=np.float64)
+    N, S = R.shape
+    if N < 2 or S < 2:
+        return R.astype(np.float32), {"tau": None, "lambda_median": 1.0, "se_median": None, "pool_mean": float(R.mean()) if R.size else None, "centre": None}
+    mu, se2, tau2, _, lam = _trust(R, floor_pct=SCALED_SE_FLOOR_PCT)
+    centre = float(np.median(mu))
+    target = centre + lam * (mu - centre)
+    gross = 1.0 + mu                                            # mean payout in fees; 0 for a row never paid, which stays as it is
+    factor = np.where(gross > 1e-9, (1.0 + target) / np.maximum(gross, 1e-9), 1.0)
+    out = (1.0 + R) * factor[:, None] - 1.0
+    return out.astype(np.float32), {**_trust_summary(mu, se2, tau2, lam, out.mean(axis=1)), "centre": float(centre)}
+
+
+ROI_ESTIMATES = ("shrunk", "scaled", "raw", "swing")
+SCALED_SE_FLOOR_PCT = 10.0
 DEFAULT_ROI_ESTIMATE = "shrunk"
 DEFAULT_SWING = 0.25
 
@@ -152,6 +202,7 @@ def estimate_rows(R: np.ndarray, F: Optional[np.ndarray], weights: Optional[dict
     candidates x worlds; F: their simulated points), and a summary. By
     weights["roi_estimate"]:
       shrunk   each row pulled toward the pool by its standard error (shrink_rows)
+      scaled   each row's mean pulled the same way, its shape kept (scale_rows)
       raw      the sim's rows as they are
       swing    weights["swing"] of each lineup's own swing believed (swing_rows)
     The summary carries what shrink_rows' does (tau, lambda_median, ... where
@@ -162,6 +213,9 @@ def estimate_rows(R: np.ndarray, F: Optional[np.ndarray], weights: Optional[dict
     R = np.asarray(R)
     if est == "shrunk":
         out, info = shrink_rows(R)
+        return out, {**info, "estimate": est}
+    if est == "scaled":
+        out, info = scale_rows(R)
         return out, {**info, "estimate": est}
     if est == "swing" and (F is None or np.asarray(F).shape[:1] != R.shape[:1] or np.asarray(F).size == 0):
         raise ValueError("the swing estimate needs every candidate's simulated points beside its ROI")

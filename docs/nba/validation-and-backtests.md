@@ -410,6 +410,7 @@ with our entries taken out, ties sharing their places. The top N candidates by e
 |---|---|
 | `raw` | the sim's own mean ROI |
 | `shrunk` | mean ROI after `chooser.shrink_rows` (where that makes every lineup the same, N at random) |
+| `scaled` | mean ROI after `chooser.scale_rows` (random in the same case) |
 | `swing_k` | mean ROI with a share k of each lineup's swing believed (`chooser.swing_rows`), one book per `--k` (0, 0.25, 0.5, 0.75) |
 | `sim_median` | the lineup's median simulated score |
 | `our_proj`, `pub_proj` | the summed projection: ours when the chooser ran, the public's at the first tip |

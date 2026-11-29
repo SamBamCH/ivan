@@ -52,9 +52,9 @@ def main() -> int:
                    help="slate (every contest at once as one book in dollars; the config default), greedy (quality + diversity) or portfolio (one contest's book log utility)")
     w.add_argument("--bankroll", type=float, default=None, help="portfolio method: utility scale in multiples of the entries' fees (default 3)")
     w.add_argument("--bankroll-dollars", type=float, default=None, help="slate method: the bankroll in dollars (default config choose.bankroll_dollars; null there = read from our results, scripts/bankroll.py)")
-    w.add_argument("--roi-estimate", choices=("shrunk", "raw", "swing"), default=None,
+    w.add_argument("--roi-estimate", choices=("shrunk", "scaled", "raw", "swing"), default=None,
                    help="the ROI rows the chooser ranks on: shrunk (each lineup pulled toward the pool by its standard error; the config default), "
-                        "raw (the sim's own) or swing (only --swing of each lineup's simulated swing around its median believed)")
+                        "scaled (the same pull on each lineup's mean, its win/lose pattern kept), raw (the sim's own) or swing (only --swing of each lineup's simulated swing around its median believed)")
     w.add_argument("--swing", type=float, default=None, help="swing estimate: the share of a lineup's own swing believed, 0 to 1 (default config choose.swing, 0.25)")
     w.add_argument("--weights-json", default=None, help="file or JSON literal: {\"default\": {...}, \"<contest id or name>\": {...}}")
     w.add_argument("--no-prompt", action="store_true", help="use defaults for anything not given; never prompt")

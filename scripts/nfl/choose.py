@@ -44,9 +44,9 @@ def main() -> int:
                         "portfolio: log utility of one contest's book over the sim worlds")
     w.add_argument("--bankroll", type=float, default=None, help="portfolio method: utility scale in multiples of the entries' fees (default 3)")
     w.add_argument("--bankroll-dollars", type=float, default=None, help="slate method: the bankroll in dollars (default: read from our results, scripts/bankroll.py)")
-    w.add_argument("--roi-estimate", choices=("shrunk", "raw", "swing"), default=None,
-                   help="the ROI rows the chooser ranks on: shrunk (toward the pool by each lineup's standard error; the default), raw (the sim's own) "
-                        "or swing (only --swing of each lineup's simulated swing around its median believed)")
+    w.add_argument("--roi-estimate", choices=("shrunk", "scaled", "raw", "swing"), default=None,
+                   help="the ROI rows the chooser ranks on: shrunk (toward the pool by each lineup's standard error; the default), scaled (the same pull on "
+                        "each lineup's mean, its win/lose pattern kept), raw (the sim's own) or swing (only --swing of each lineup's simulated swing around its median believed)")
     w.add_argument("--swing", type=float, default=None, help="swing estimate: the share of a lineup's own swing believed, 0 to 1 (default 0.25)")
     w.add_argument("--weights-json", default=None,
                    help='JSON file or literal: {"default": {...}, "<contest id>": {...}} keyed by contest id or name')
