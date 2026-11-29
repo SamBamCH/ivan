@@ -72,6 +72,8 @@ def clear_old(run_dir: str | Path) -> int:
     run_dir = Path(run_dir); n = 0
     if run_dir.parent.name != "sim":                       # a replay's run directory holds one run: nothing beside it is ours
         return 0
+    if not run_dir.parent.is_dir():                        # the slate's first run: no sim directory yet, so no earlier runs
+        return 0
     for d in run_dir.parent.iterdir():
         if d.is_dir() and d != run_dir:
             for f in list(d.glob("results_*.npz")) + [d / SCORES_FILE]:

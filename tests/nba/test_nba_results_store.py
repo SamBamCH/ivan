@@ -69,6 +69,7 @@ def test_a_new_run_drops_the_arrays_of_the_runs_before_it(session, tmp_path):
     run(session, new, seed=1)
     assert RS.load(session, 100).source == "arrays"
     assert RS.clear_old(tmp_path / "replay" / "run1") == 0                 # not a slate's sim directory: nothing beside it is touched
+    assert RS.clear_old(tmp_path / "fresh" / "output" / "sim" / "run1") == 0   # a slate's first run: the sim directory is not there yet
 
 
 def test_a_run_before_the_arrays_is_read_from_the_table(session):
