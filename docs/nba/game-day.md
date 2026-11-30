@@ -51,13 +51,13 @@ slate refreshed at 18:40 had him OUT).
 
 A refresh takes about 10 seconds: the fetch, the market means (the props de-vigged in one
 vectorised pass, `projection/market.py`), the pool, the projection and the public projection land
-in one transaction. Nothing else runs: the public field and the ownership column are **not** rebuilt
-by a refresh, a generate or an edit (since 2026-10-28); the ownership column carries over from the last build when
-the refresh replaces the pool (`ingest.carry_ownership`), so it reads the last field's exposure, not zero, until the next
-Field + ownership or sim. The sim builds the field it needs and writes
-ownership from the largest contest's field; the actions bar's **Field + ownership** button
-(`scripts/nba/field_ownership.py`, about 45 seconds at `field.ownership_entries` = 3,000) builds it
-on demand when you want the column fresh before a sim. `ingest.py --field` does both in one go.
+in one transaction. Then, while the slate has not locked, the public field and the ownership column follow
+(`ingest.run_ingest` → `refresh_field`): the field is cached by the public numbers, so nothing is built when none moved
+and a rebuild (about 45 seconds at `field.ownership_entries` = 3,000) happens when props arrived or a status changed. A
+generate or an edit does not rebuild them, a **pub** pin included: the next refresh, the sim (which builds the field it
+needs and writes ownership from the largest contest's field) or the actions bar's **Field + ownership** button
+(`scripts/nba/field_ownership.py`) does. After lock a refresh leaves them (`ingest.py --field` forces it, `--no-field`
+skips it before lock).
 
 **Autopilot** (the header box; `scripts/nba/autopilot.py on|off|status`) is for a day you are not
 working the desk but the other desk still plays. With it on, `ivan-nba-capture.timer` runs

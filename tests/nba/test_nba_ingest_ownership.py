@@ -35,3 +35,12 @@ def test_ownership_carries_over_the_pool_replace(tmp_path):
     own = {p.id: p.ownership for p in s.query(NBAPlayer).all()}
     assert own[1] == 12.5 and own[3] == 40.0 and own[4] in (None, 0.0)                     # a new player: the field never held him
     assert I.carry_ownership(s, {}) == 0                                                   # no pool before: nothing to carry
+
+
+def test_a_refresh_rebuilds_the_field_before_lock_unless_told_otherwise():
+    from datetime import datetime
+    from ivan.sports.nba.ingest import field_due
+    lock, before, after = datetime(2026, 11, 30, 18, 0), datetime(2026, 11, 30, 17, 0), datetime(2026, 11, 30, 18, 5)
+    assert field_due(None, True, lock, before) and not field_due(None, True, lock, after)      # after lock the swap plays the real field
+    assert field_due(None, True, None, after) and not field_due(None, False, lock, before)     # an unprojected pool has no public numbers to trust
+    assert field_due(True, True, lock, after) and not field_due(False, True, lock, before)     # --field / --no-field

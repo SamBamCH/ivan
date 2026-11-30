@@ -120,14 +120,13 @@ def after_pull(session: Session, *, n_worlds: Optional[int] = None, log: Log = p
     return dict(moved=False, teams=mine, players=players, draft_group=current)
 
 def refresh_pool(session: Session, draft_group_id: int, *, update_odds: bool = False, starters: bool = True, n_worlds: Optional[int] = None,
-                 log: Log = print, field: bool = False, news: bool = True, lines: Optional[bool] = None, by: str = "desk") -> tuple:
+                 log: Log = print, field: Optional[bool] = None, news: bool = True, lines: Optional[bool] = None, by: str = "desk") -> tuple:
     """
     The desk's Refresh and slate switch: fetch DraftKings (and the props with update_odds), then replace the pool, project it
     and write its public projection in ONE transaction. Nothing downstream can see a half-written or unprojected pool
-    (2026-10-23: a sim started during a rewrite found no point guard). The public field and ownership are NOT built here
-    (field=True does, after the commit): the sim builds the field it needs, the desk's "Field + ownership" button /
-    scripts/nba/field_ownership.py builds it on demand (2026-10-28: thin wiring). Rotowire's news is read after the commit
-    (news=False skips it). Returns (StoreInfo, ProjectInfo, the news check's result or None, the changes per team).
+    (2026-10-23: a sim started during a rewrite found no point guard). After the commit the public field and ownership
+    follow the public projection (run_ingest's `field`: before the slate's lock by default; at once when no public number
+    moved, about 45s when one did). Rotowire's news is read after the commit (news=False skips it). Returns (StoreInfo, ProjectInfo, the news check's result or None, the changes per team).
     The command line (scripts/nba/ingest.py -> run_ingest) takes the same path.
     """
     out = run_ingest(session, int(draft_group_id), update_odds=update_odds, starters=starters, n_worlds=n_worlds, log=log, field=field, news=news, lines=lines, by=by)
@@ -415,16 +414,19 @@ def capture_pool(session: Session, *, log: Log = print, source: str = "ours", wr
                              minutes_model=ProjectionParams.from_config().minutes_model, log=log, info=info)
 
 def run_ingest(session, draft_group_id: int, *, update_odds: bool, project: bool = True, starters: bool = True,
-               n_worlds: Optional[int] = None, log: Log = print, fetched: Optional[SlateFetch] = None, field: bool = False, news: bool = True,
+               n_worlds: Optional[int] = None, log: Log = print, fetched: Optional[SlateFetch] = None, field: Optional[bool] = None, news: bool = True,
                lines: Optional[bool] = None, by: str = "desk") -> dict:
     """
     Fetch, store and project one slate the way the desk does it: the fetch happens outside the database, then the slate's pool is
     replaced, projected and its public projection written in one transaction, so a desk serving the same slate from another
     process never sees a half-written pool (it notices the new stamp and shows "new data"). `session` is the slate's own
     session (slates.session(dg): its slate.sqlite with the history attached); the slate is the current one for the call, so the
-    edits, grids and store read and written are its own, and no other slate is touched. The public field and ownership are not
-    built unless field=True (refresh_field after the commit, about 45s at 3,000 entries): the sim builds the field it needs and
-    the desk's "Field + ownership" button builds it on demand. project=False stores only; the desk then shows an unprojected pool
+    edits, grids and store read and written are its own, and no other slate is touched. The public field and ownership follow
+    the public projection: after the commit refresh_field writes ownership from the field on the public numbers as they now
+    stand (the field is cached by them: at once when none moved, about 45s at 3,000 entries when props or a status moved one;
+    2026-11-30: a player's props arrived after the field was built and his ownership stayed at the unpriced 3% until the
+    button was pressed). `field`: None (the default) builds it while the slate has not locked (after lock the swap plays
+    the real field), True always, False never (a slate of a day ahead, a test). project=False stores only; the desk then shows an unprojected pool
     until something projects it. `fetched`: a slate already fetched by the caller (the autopilot tick attaches the game lines to
     it) is stored as given instead of fetching again. news=True (the default) also reads Rotowire's news page after the commit
     (newsfeed.check, free, about a second; a failure is logged, never raised) and links the slate's headlines to the slate
@@ -451,7 +453,7 @@ def run_ingest(session, draft_group_id: int, *, update_odds: bool, project: bool
             projected = project_slate(session, n_worlds=n_worlds, log=log) if project else None
         S.create(dg, lock=fetched.lock, games=len(fetched.teams) // 2 if fetched.teams else None)
         S.touch(dg, "refreshed", by=by)
-        ownership = refresh_field(session, log=log) if field else None
+        ownership = refresh_field(session, log=log) if field_due(field, project, fetched.lock) else None
         news_r = check_news(session, log=log, draft_group_id=dg) if news else None
         try:
             moved = CH.diff(before, CH.snapshot(session), (news_r or {}).get("new"))
@@ -462,6 +464,13 @@ def run_ingest(session, draft_group_id: int, *, update_odds: bool, project: bool
         for team, items in sorted(moved.items()):
             log(f"changed {team}: " + "; ".join(x["text"] for x in items))
         return {"fetched": fetched, "stored": stored, "projected": projected, "ownership": ownership, "news": news_r, "changes": moved}
+
+def field_due(field: Optional[bool], project: bool, lock: Optional[datetime], now: Optional[datetime] = None) -> bool:
+    """Whether a refresh rebuilds the public field and ownership: as told when `field` is True or False; left to itself (None),
+    when the pool was projected and the slate has not locked."""
+    if field is not None:
+        return bool(field)
+    return bool(project) and (lock is None or (now or datetime.now()) < lock)
 
 def void_stale_mappings(session: Session, log: Log = print) -> list:
     """The mappings a player now out or a changed five makes void (ivan.sports.nba.slate.mapping.void_stale), with this machine's pins file rewritten."""

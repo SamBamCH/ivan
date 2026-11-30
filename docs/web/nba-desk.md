@@ -95,7 +95,9 @@ card ("OUT on the 18:00 slate's pool, refreshed 18:40 (here Q): refresh this sla
    1 **Refresh DK** (free) / **Lines** (every game's spread and total, about 3 credits) / **Props** (about 12 credits a
    game plus the lines; confirm dialog); on a consumer a single **Refresh from laptop** pulls the laptop's pool in the
    background (the board shows "refreshing from the laptop…" and reloads when it is in). Every refresh
-   reads the news too; the public field and ownership are not rebuilt by it.
+   reads the news too, and before the slate's lock rebuilds the public field and ownership when a public number moved
+   (props arrived, a status changed: about 45 s more; at once when none did), so the ownership column always belongs to
+   the public projection beside it. A **pub** pin typed on a team page does not rebuild them: the next refresh or button 2 does.
    2 **Field + ownership** (`scripts/nba/field_ownership.py`, about 45 s). When it is done the page reloads on the new
    ownership (every job reloads the page when it is done: the status poll that finds a job finished answers `HX-Refresh`;
    a failed job keeps the panel and its log on the screen).
@@ -546,7 +548,8 @@ tile's knobs; the late swap view's form posts its own (`ls_*`). Generate, sim, l
 Generate writes no ownership; the sim builds the public field once, at the largest size any contest in the run
 needs, every contest slices it, and the largest contest's field becomes the ownership column.
 **Field + ownership** (`/pipeline/field` = `scripts/nba/field_ownership.py`, about 45s) builds the field on
-the stored public projection and writes ownership from it, on demand; nothing else does on a slate day. The desk warns
+the stored public projection and writes ownership from it, on demand; every refresh before lock does the same by itself (`ingest.run_ingest`), the
+autopilot's included. The desk warns
 (a line in the terminal) when a team's mapping is incomplete. The scripts run one at a time in `ivan.web.jobs.JobRunner`
 (a slate's refresh is a job of the same runner, in the server's own process); status at
 `/pipeline/status` (polled every 2 s while a job runs; the poll that finds the job done reloads the whole page, whatever

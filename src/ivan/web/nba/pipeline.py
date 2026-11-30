@@ -110,8 +110,9 @@ def _start_restore(draft_group: int) -> None:
 
 def _start_refresh(what: str, draft_group: int, update_odds: bool, lines: Optional[bool] = None, name: str = "refresh") -> None:
     """Fetch, store, project and write the public projection of one slate in a background thread with the slate's own session (one
-    transaction); the slate's pages keep reading meanwhile (its edits wait), then its desk rebuilds from the new pool. No field
-    build: the sim builds the field it needs, the Field + ownership button builds it on demand."""
+    transaction); the slate's pages keep reading meanwhile (its edits wait), then its desk rebuilds from the new pool. Before the
+    slate's lock the field and ownership follow in the same job (ingest.run_ingest: at once when no public number moved, about 45s
+    when one did)."""
     dg = int(draft_group)
 
     def run():

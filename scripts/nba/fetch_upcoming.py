@@ -55,7 +55,7 @@ def main() -> int:
             sess = S.session(dg)
             try:
                 with S.using(dg):
-                    out = run_ingest(sess, dg, update_odds=False, starters=True, n_worlds=a.worlds, log=log, by="script")
+                    out = run_ingest(sess, dg, update_odds=False, starters=True, n_worlds=a.worlds, log=log, by="script", field=False)   # days ahead: the field is built by the slate day's first refresh
                 if s.get("title"):
                     S.write_meta(dg, title=s["title"])
                 st = out.get("stored"); pr = out.get("projected")

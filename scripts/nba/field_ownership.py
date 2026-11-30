@@ -3,9 +3,9 @@
 scripts/nba/field_ownership.py
 
 Build the public field on the stored public projection and write every player's ownership from it
-(ingest.refresh_field): the desk's "Field + ownership" button. Nothing else builds it on a slate day
-except the sim, which builds the field it needs (and writes ownership from the largest contest's);
-the refresh and the generate step leave it alone (2026-10-28). Cached by the public projection's key,
+(ingest.refresh_field): the desk's "Field + ownership" button. Every refresh before the slate's lock
+does the same by itself (ingest.run_ingest), and the sim builds the field it needs (and writes
+ownership from the largest contest's); this is for a rebuild in between, after a pub pin. Cached by the public projection's key,
 so a second run after no change is instant; about 45 seconds for 3,000 entries, 160 for 10,000.
 
     scripts/nba/field_ownership.py                 # config field.ownership_entries (default 3,000)

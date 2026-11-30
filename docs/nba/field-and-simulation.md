@@ -47,7 +47,10 @@ smaller size is served from a bigger cached field. Only two things build it: the
 the largest size any contest needs (`contest.simulate.prebuild_field`, every contest slicing it; the
 largest contest's field is written as `nba_player.ownership`), and the desk's **Field + ownership**
 button / `scripts/nba/field_ownership.py` (`ingest.refresh_field`, `field.ownership_entries` =
-3,000 by default), on demand. A refresh, a generate and a pub edit never build it (2026-10-28). A
+3,000 by default), on demand, and every refresh before the slate's lock (`ingest.run_ingest`, the desk's and the autopilot's; a
+slate of a day ahead loaded by `fetch_upcoming.py` waits for its day's first refresh), so ownership follows the props as
+they arrive: the field is cached by the public numbers, a rebuild (about 45 s) happens only when one moved. A generate
+and a pub edit never build it. A
 build is an ILP per lineup: about 45 seconds for 3,000 entries, 160 for 10,000, on eight workers.
 
 `field/model.py` is the ownership model fitted on real contests only (`scripts/nba/field_model.py
