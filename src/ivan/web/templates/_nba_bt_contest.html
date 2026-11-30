@@ -1,6 +1,7 @@
 {# one contest drilled into (ivan.web.nba.backtest.contest_panel = ivan.sports.nba.backtest.slate.contest_detail): the contest-level
    data only. Player performance is the player table's; this is our entries in this field, who the field was on against who we were on,
-   the payout curve and the duplication. Opened from a row of the contests table, into #bt-contest. #}
+   the payout curve and the duplication; between the tiles and the tables the field's lineups against the field the sim drew, loaded once the panel is open
+   (_nba_bt_field.html). Opened from a row of the contests table, into #bt-contest. #}
 {% macro money(x) %}{% if x is none %}—{% else %}{{ '-' if x < 0 else '' }}${{ '%.2f'|format(x|abs) }}{% endif %}{% endmacro %}
 {% macro pct(x) %}{% if x is none %}—{% else %}{{ '%+.0f%%'|format(100 * x) }}{% endif %}{% endmacro %}
 <div class="bt-panel" id="bt-contest-panel">
@@ -15,6 +16,7 @@
     <div class="tile"><b>{{ pct(cd.claim.roi) if cd.claim else '—' }}</b><span>the chooser's claim{% if cd.claim and cd.claim.at %} ({{ cd.claim.at.strftime('%H:%M') }}{% if cd.claim.method %}, {{ cd.claim.method }}{% endif %}){% endif %}</span></div>
     {% if cd.curve %}<div class="tile curve"><b>{{ money(cd.curve[0].payout) }}</b><span>1st · {% for r in cd.curve[1:] %}{{ r.place }}{% if r.place == cd.paid %} (last paid){% endif %} {{ money(r.payout) }}{% if not loop.last %} · {% endif %}{% endfor %}</span></div>{% endif %}
   </div>
+  <div class="bt-fd" hx-get="{{ root }}/backtest/contest/{{ c.contest_id }}/field{% if c.min_cash is not none %}?cash={{ c.min_cash }}{% endif %}" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><p class="muted small"><span class="spin"></span> the field's lineups against the sim's…</p></div>
   <div class="bt-two">
     <div>
       <h4>our entries <span class="muted small">{{ c.entries|length }}, best first · copies = identical lineups in this field, ours included · claimed = the sim's ROI for the lineup at choose time</span></h4>

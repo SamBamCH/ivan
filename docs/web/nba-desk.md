@@ -381,7 +381,8 @@ touched. Each level shows only what belongs to it:
 
 Terminal: `scripts/nba/backtest_game.py --slate N [--game AWAY-HOME] [--player NAME]` for the three levels
 (`ivan.sports.nba.backtest.game`), `scripts/nba/backtest_slate.py --draft-group N | --date YYYY-MM-DD` for the money and the
-player table (`ivan.sports.nba.backtest.slate`). The slate's first screen, top to bottom:
+player table (`ivan.sports.nba.backtest.slate`), `scripts/nba/backtest_field_dist.py --slate N [--contest ID]` for a
+contest's real field against the sim's (`ivan.sports.nba.backtest.field_dist`). The slate's first screen, top to bottom:
 
 - **The head**: the day, the slate, its lock, and **Restore into the desk** (`POST /slate`, source archive): loads the
   slate's archive capture (the pool as it stood at lock) into the slate's own directory and opens its desk, so a past slate
@@ -435,6 +436,17 @@ player table (`ivan.sports.nba.backtest.slate`). The slate's first screen, top t
   ownership (DraftKings' %drafted in this contest), our projected ownership at the first tip (red when the field had 10+
   points more than we projected), our share of our entries in this contest, **lev** = the field's ownership minus ours (red
   when the field was 10+ points heavier on him than we were, green the other way), points projected and scored.
+  Between the tiles and those two tables, **the field's lineups** (`GET /backtest/contest/<id>/field`, `_nba_bt_field.html`,
+  `ivan.sports.nba.backtest.field_dist.contest_field_dist`; terminal `scripts/nba/backtest_field_dist.py --slate N
+  [--contest ID]`), loaded once the panel is open: the contest's real field (its derived field, from the final export)
+  against the field the sim drew for this contest (the newest sim run's `output/sim/<stamp>/contest_<id>.npz`), every entry
+  counted, as six charts of two bars a bin, real (orange) beside predicted (blue): salary used, projected points (our last
+  projection before lock), summed ownership (each player's ownership in the real field, for both), points scored (the
+  real field's are DraftKings'; the predicted lineups are scored with what the players did; the dashed line is the cash
+  line), copies of the lineup (both fields cut to one size) and the most players from one team. Under each chart the mean
+  and 10-50-90 of both and **gap**, the share of entries that would have to move to another bin for the two to match; beside
+  the charts the ten players whose ownership in the predicted field was furthest from the real one. A contest the sim did
+  not run here, or without a derived field, says which of the two is missing.
 - **Current code** (the Whole slate fold; `_nba_rerun.html`, `ivan.web.nba.rerun`; terminal `scripts/nba/rerun_slate.py --slate N [-n 1000]
   [--tip HHMM]`): what the game simulation on this checkout says about the slate, drawn from its **tip record** (the
   pool, grid rows, props and lines as the desk had them at the first tip; [../nba/data.md](../nba/data.md)) with the

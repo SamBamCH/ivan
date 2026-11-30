@@ -1,0 +1,43 @@
+{# one contest's real field against the field the sim drew for it, as distributions over lineups (ivan.web.nba.backtest.contest_field ->
+   ivan.sports.nba.backtest.field_dist.contest_field_dist; terminal: scripts/nba/backtest_field_dist.py --slate DG --contest ID). Loaded into
+   the contest's panel (_nba_bt_contest.html) once it is open. Per measure two bars a bin, shares of entries: what the field was (orange)
+   beside what we predicted (blue); each chart's y axis fits its own tallest bar; the dashed line on the points chart is the cash line. #}
+{% set REAL = '#eb6834' %}{% set PRED = '#2a78d6' %}
+{% macro num(c, x) %}{% if c.key == 'salary' %}{{ '%.1fk'|format(x / 1000) }}{% elif c.key in ('copies', 'team') %}{{ '%.2f'|format(x) }}{% else %}{{ '%.1f'|format(x) }}{% endif %}{% endmacro %}
+{% if bt_error %}<p class="bad small">the field's lineups: {{ bt_error }}</p>
+{% elif not fd or not fd.ok %}<h4>the field's lineups</h4><p class="muted small">{{ fd.why if fd else 'nothing on file' }}</p>
+{% else %}
+<h4>the field's lineups <span class="muted small">every entry of the field, real against the field the sim drew for this contest · sim run {{ fd.run_at.strftime('%m-%d %H:%M') if fd.run_at else fd.run }}{% if fd.worlds %}, {{ fd.worlds }} worlds{% endif %} · real {{ '{:,}'.format(fd.real_entries) }} entries in {{ '{:,}'.format(fd.real_unique) }} lineups, predicted {{ '{:,}'.format(fd.pred_entries) }} in {{ '{:,}'.format(fd.pred_unique) }}</span>
+  <span class="small sc-key"><i style="background:{{ REAL }}"></i>real <i style="background:{{ PRED }}"></i>predicted <i class="ln dash"></i>cash line</span></h4>
+<div class="fd-two">
+  <div class="bg-charts">
+  {% for c in fd.charts %}
+    {% set W = 400 %}{% set H = 150 %}{% set left = 30 %}{% set right = 6 %}{% set top = 14 %}{% set bottom = 18 %}
+    {% set nb = c.bins|length %}{% set bw = (W - left - right) / nb %}{% set ph = H - top - bottom %}
+    {% set bar = [[(bw - 4) / 2, 16]|min, 2]|max %}
+    <div class="bg-chart">
+      <div class="sc-head"><b>{{ c.label }}</b>{% if c.note %} <span class="muted">{{ c.note }}</span>{% endif %}</div>
+      <svg viewBox="0 0 {{ W }} {{ H }}" width="{{ W }}" height="{{ H }}" role="img" aria-label="{{ c.label }}: the real field's distribution beside the predicted field's">
+        {% for t in (0.5, 1.0) %}{% set y = top + ph * (1 - t) %}<line x1="{{ left }}" x2="{{ W - right }}" y1="{{ y }}" y2="{{ y }}" stroke="#ececec" stroke-width="1"/><text x="{{ left - 4 }}" y="{{ y }}" text-anchor="end" dominant-baseline="middle" font-size="9" fill="#888">{{ '%.0f%%'|format(100 * c.ymax * t) }}</text>{% endfor %}
+        <line x1="{{ left }}" x2="{{ W - right }}" y1="{{ top + ph }}" y2="{{ top + ph }}" stroke="#cfcfcf" stroke-width="1"/>
+        {% for b in c.bins %}{% set cx = left + (loop.index0 + 0.5) * bw %}{% set hr = ph * b.real / c.ymax %}{% set hp = ph * b.pred / c.ymax %}
+          {% if hr > 0 %}<rect x="{{ cx - bar - 0.5 }}" y="{{ top + ph - hr }}" width="{{ bar }}" height="{{ hr }}" rx="{{ [2, bar / 2]|min }}" fill="{{ REAL }}"><title>{{ b.label }}: {{ '%.1f%%'|format(100 * b.real) }} of the real field</title></rect>{% endif %}
+          {% if hp > 0 %}<rect x="{{ cx + 0.5 }}" y="{{ top + ph - hp }}" width="{{ bar }}" height="{{ hp }}" rx="{{ [2, bar / 2]|min }}" fill="{{ PRED }}"><title>{{ b.label }}: {{ '%.1f%%'|format(100 * b.pred) }} of the predicted field</title></rect>{% endif %}
+          {% if loop.index0 % c.every == 0 or loop.last and c.every == 1 %}<text x="{{ cx }}" y="{{ H - 5 }}" text-anchor="middle" font-size="9" fill="#666">{{ b.label }}</text>{% endif %}
+        {% endfor %}
+        {% if c.mark_at is not none %}{% set mx = left + c.mark_at * bw %}<line x1="{{ mx }}" x2="{{ mx }}" y1="{{ top - 2 }}" y2="{{ top + ph }}" stroke="#333" stroke-width="1.2" stroke-dasharray="4 3"><title>the real cash line: {{ '%g'|format(c.mark) }}</title></line><text x="{{ mx + 3 }}" y="{{ top + 6 }}" font-size="9" fill="#333">{{ '%g'|format(c.mark) }}</text>{% endif %}
+      </svg>
+      <div class="muted small">real <b>{{ num(c, c.real.mean) }}</b> ({{ num(c, c.real.p10) }} · {{ num(c, c.real.p50) }} · {{ num(c, c.real.p90) }}) · predicted <b>{{ num(c, c.pred.mean) }}</b> ({{ num(c, c.pred.p10) }} · {{ num(c, c.pred.p50) }} · {{ num(c, c.pred.p90) }}) · <span title="the share of entries that would have to move to another bin to make the two match">gap {{ '%.0f%%'|format(100 * c.gap) }}</span></div>
+      {% if c.key == 'copies' %}<div class="muted small">at {{ '{:,}'.format(c.entries) }} entries each: duplicated {{ '%.0f%%'|format(100 * c.real_dup) }} real, {{ '%.0f%%'|format(100 * c.pred_dup) }} predicted · most copies {{ c.real_max }} real, {{ c.pred_max }} predicted</div>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  <div>
+    <table class="players sortable"><thead><tr><th title="the players whose ownership in the predicted field was furthest from the real field's, counted from the lineups of each">ownership misses</th><th>tm</th><th class="n">real</th><th class="n">predicted</th><th class="n" title="predicted minus real, points of ownership">diff</th><th class="n">fpts</th></tr></thead>
+      <tbody>{% for m in fd.misses %}<tr><td>{{ m.name }}</td><td>{{ m.team or '' }}</td><td class="n" data-v="{{ m.real }}">{{ '%.1f%%'|format(m.real) }}</td><td class="n" data-v="{{ m.pred }}">{{ '%.1f%%'|format(m.pred) }}</td><td class="n {% if m['diff'] <= -10 %}lo{% elif m['diff'] >= 10 %}hi{% endif %}" data-v="{{ m['diff'] }}">{{ '%+.0f'|format(m['diff']) }}</td><td class="n" data-v="{{ m.act or 0 }}">{{ '%.1f'|format(m.act) if m.act is not none else '—' }}</td></tr>{% endfor %}</tbody></table>
+    <p class="muted small">mean absolute gap {{ '%.1f'|format(fd.own_mae) }} points over the {{ fd.own_players }} players either field rostered</p>
+  </div>
+</div>
+{% if fd.unscored %}<p class="muted small">No points on file for {{ fd.unscored|length }} player(s) of the predicted field, counted 0: {{ fd.unscored[:12]|join(', ') }}</p>{% endif %}
+{% if fd.unprojected %}<p class="muted small">No projection at lock for {{ fd.unprojected|length }} rostered player(s), counted 0 in projected points: {{ fd.unprojected[:12]|join(', ') }}</p>{% endif %}
+{% endif %}

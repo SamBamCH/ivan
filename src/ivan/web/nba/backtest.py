@@ -5,6 +5,8 @@ ivan.sports.nba.backtest.slate = scripts/nba/backtest_slate.py):
     GET  /<day>/<dg>/backtest/fold/<what>        a folded section built when opened: money, rerun, players (`_nba_bt_fold.html`)
     GET  /<day>/<dg>/backtest/team/<TEAM>        the team's panel: its game as played over our grid, its rows (`_nba_bt_team.html`)
     GET  /<day>/<dg>/backtest/contest/<id>       one contest drilled into: our entries, the field's ownership, the payouts (`_nba_bt_contest.html`)
+    GET  /<day>/<dg>/backtest/contest/<id>/field   the contest's real field against the field the sim drew for it, as distributions over
+                                                 lineups (`_nba_bt_field.html`; ivan.sports.nba.backtest.field_dist = scripts/nba/backtest_field_dist.py)
     GET  /<day>/<dg>/backtest/fetch              the readiness strip: what is on file, the fetch buttons, the running fetch (`_nba_bt_fetch.html`)
     POST /<day>/<dg>/backtest/fetch/standings    scripts/nba/standings.py --slate <dg> scrape, as a job (the final exports of this slate's contests)
     POST /<day>/<dg>/backtest/fetch/boxscores    scripts/nba/nightly.py --max-games 40, as a job (the box scores, then the scorecards)
@@ -197,6 +199,26 @@ def contest_panel(request: Request, cid: int):
     finally:
         sess.close()
     return _render(request, "_nba_bt_contest.html", cd=cd, bt_error=cerr, bt=bt)
+
+
+@slate.get("/backtest/contest/{cid}/field", response_class=HTMLResponse)
+def contest_field(request: Request, cid: int, cash: Optional[float] = None):
+    """The contest's real field against the field the sim drew for it, as distributions over lineups
+    (ivan.sports.nba.backtest.field_dist.contest_field_dist; terminal: scripts/nba/backtest_field_dist.py --slate DG --contest ID). Loaded by
+    the contest's panel once it is open; `cash` is the panel's cash line, drawn on the points chart. The laptop only, as the panel is."""
+    dg = _dg(request)
+    if CONSUMER:
+        return HTMLResponse("")
+    from ivan.sports.nba.backtest import field_dist as FD
+    sess = S.session(dg) if S.holds(dg) else get_session(engine)
+    try:
+        with S.using(dg):
+            fd, err = FD.contest_field_dist(sess, dg, int(cid), cash_line=cash), None
+    except Exception as e:   # noqa: BLE001 - the rest of the panel still shows
+        fd, err = None, f"{type(e).__name__}: {e}"
+    finally:
+        sess.close()
+    return _render(request, "_nba_bt_field.html", fd=fd, bt_error=err, dg=dg, cid=int(cid))
 
 
 # ----------------------------------------------------------------------------- one game

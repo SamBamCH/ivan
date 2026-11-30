@@ -70,7 +70,7 @@ venv/bin/python scripts/nba/backtest_game.py --slate 156831 --game MIA --reset
 venv/bin/python scripts/nba/backtest_game.py --slate 156831 --game MIA --player "bam adebayo"
 ```
 
-The backtest view's drill-down ([../web/nba-desk.md](../web/nba-desk.md#backtest-view-backtest-viewbacktestdgdraft-group-_nba_backtesthtml)):
+The backtest view's drill-down ([../web/nba-desk.md](../web/nba-desk.md), Backtest):
 the slate's games, one game, one player. A game is judged on **its own tip record** (the newest at or before its tip) and
 drawn from it by the game simulation on this checkout with the same as-of inputs as the rerun below (`rerun.history_as_of`,
 `rates_as_of`, `soft_pool`, `lines_from_record`; `WorldContext.build(as_of=day)`), one game at a time, so it answers in
@@ -154,6 +154,28 @@ model field per slate is cached under `data/nba/derived/field_backtest/` by capt
 and seed, so a second run costs seconds. Findings: [notes/field_backtest_2026-11-05.md](notes/field_backtest_2026-11-05.md);
 the sampler's knobs against simpler variants by slate size (one noise knob scaled by the game count matches the real
 fields better than the five-knob two-group model; not applied): [notes/field_sampler_ablation_2026-11-05.md](notes/field_sampler_ablation_2026-11-05.md).
+
+## One contest's field against the sim's (`ivan.sports.nba.backtest.field_dist`, `scripts/nba/backtest_field_dist.py`)
+
+```bash
+venv/bin/python scripts/nba/backtest_field_dist.py --slate 157439                       # every contest of the slate the sim kept a field for
+venv/bin/python scripts/nba/backtest_field_dist.py --slate 157439 --contest 198327587
+```
+
+Where the field backtest above rebuilds the model's field from the archive, this compares a contest's real field (its
+derived field, final exports only) with **the field the sim actually scored our candidates against** that night: the
+newest sim run's artifact for the contest (`data/nba/slates/<dg>/output/sim/<stamp>/contest_<id>.npz`, written by
+`scripts/nba/sim.py` only, so before lock). Both are measured with the same per-player numbers and every entry counts
+once (copies included), as histograms on shared bins whose end bins collect what lies beyond them: salary used, projected
+points (our last projection before lock, `standings.projection_at_lock`), summed ownership (each player's ownership in
+the **real** field, summed over the eight), points scored (the real field's are DraftKings'; the predicted lineups are
+scored with DraftKings' points for anyone the real field rostered and the box score for the rest; the real field
+late-swaps a player ruled out after lock and the predicted one cannot), copies of the lineup (both fields drawn down to
+the same number of entries, since duplication grows with size) and the most players from one team. Per measure: the mean
+and 10-50-90 of each field and **gap**, the share of entries that would have to move to another bin for the two to match;
+then the players whose ownership in the predicted field was furthest from the real one. The script prints it; the
+backtest's contest panel draws it ([../web/nba-desk.md](../web/nba-desk.md), Backtest).
+Read only, nothing is written.
 
 ## The field's parameters (`scripts/nba/field_model.py`)
 
@@ -331,7 +353,7 @@ column, drawn share less real share in the bias column) and a **pool minutes a
 team** row (the World's drawn minutes against what the pool's players really played, and the minutes that went to players
 outside the World), the gate for anything that touches who plays; it
 keeps every stat of every player in every world, so the backtest view draws each player's distribution with his actual
-inside it ([../web/nba-desk.md](../web/nba-desk.md#backtest-view-backtest-viewbacktestdgdraft-group-_nba_backtesthtml)).
+inside it ([../web/nba-desk.md](../web/nba-desk.md), Backtest).
 A slate archived before 2026-10-23 has no tip record and cannot be rerun. First result (slate 156184, 2026-11-06, 500
 worlds): [notes/game_sim_fit_2026-11-07.md](notes/game_sim_fit_2026-11-07.md).
 

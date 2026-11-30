@@ -304,6 +304,9 @@
   table.bg-grid tr.dnp td.nm button.pl, table.bg-grid tr.dnp td.n { color:#999 } table.bg-grid tr.nodraw td.nm button.pl { font-style:italic } table.bg-grid td.moved { color:var(--accent); font-weight:700 } table.bg-grid td.bad { color:var(--bad) }
   .bg-player { margin-top:10px } .bg-player .sc-key { display:inline-flex; gap:5px; align-items:center } .bg-player .sc-key i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-left:8px }
   .bg-player .sc-key i.ln { width:3px; height:12px; border-radius:0 } .bg-player .sc-key i.ln.dash { background:repeating-linear-gradient(#333 0 3px, transparent 3px 5px); width:2px }
+  .bt-fd { margin-top:6px } .bt-fd .sc-key { display:inline-flex; gap:5px; align-items:center; text-transform:none; letter-spacing:0; font-weight:400 } .bt-fd .sc-key i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-left:8px }
+  .bt-fd .sc-key i.ln.dash { background:repeating-linear-gradient(#333 0 3px, transparent 3px 5px); width:2px; height:12px; border-radius:0 } .bt-fd .fd-two { display:grid; grid-template-columns:minmax(0, 1fr) max-content; gap:10px 24px; align-items:start } .bt-fd table.players { width:auto }
+  @media (max-width:1100px) { .bt-fd .fd-two { grid-template-columns:1fr } }
   .bg-charts { display:flex; gap:10px 18px; flex-wrap:wrap; margin-top:6px } .bg-chart { font-size:11px } .bg-chart svg { display:block }
   /* the actions bar: the steps of a slate in order */
   .actions { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin:6px 0 12px }
