@@ -5,7 +5,7 @@ One module per concern; the routes register on the shared app when the package i
     core.py       the FastAPI app, one Desk per slate bound per request (desk, LOCK), the job runner, consumer / limits, render helpers, sport()
     pages.py      the shell, the slate page (read only), the team page, the board
     team.py       the team page's edit routes (pins, starters, the grid, scenarios, notes, late news)
-    pipeline.py   Refresh, Snapshot, the chain, generate / sim / choose / field jobs, news + autopilot switches, entries, slate switch
+    pipeline.py   Refresh, Snapshot, generate / sim / choose jobs, news + autopilot switches, entries, slate switch
     lateswap.py   the post-lock view
     exposures.py  the players table of pre-lock and post-lock (every player's row and his exposure in a set of lineups)
     exports.py    CSV exports and downloads

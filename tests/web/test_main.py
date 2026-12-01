@@ -420,14 +420,14 @@ def test_nba_field_job_done_reloads_the_page_and_the_export_sees_the_ownership(o
     from ivan.sports.nba.models import NBAPlayer
     dg, day = _held(open_site)
     r = open_site.get(f"/nba/{day}/{dg}/pipeline")
-    assert r.status_code == 200 and "/publish" not in r.text and "Snapshot" not in r.text and "3–5 in a row" in r.text
+    assert r.status_code == 200 and "/publish" not in r.text and "Snapshot" not in r.text and "2–4 in a row" in r.text and "Field + ownership" not in r.text and "/pipeline/solve" not in r.text
     d = D.desk_for(dg)
     pid = d.slate.players[0].id
     before = d.session.query(NBAPlayer.ownership).filter(NBAPlayer.id == pid).scalar()        # the live pool: put back at the end
     with d.lock:
         d.session.query(NBAPlayer).filter(NBAPlayer.id == pid).update({"ownership": 0.4321 if before != 0.4321 else 0.4322}); d.session.commit()
     assert d._stamp() != d.pool_stamp                                                        # the stamp sees the ownership alone
-    job = type("J", (), dict(name="field", status="done", finished=time.time() - 1, started=time.time() - 30, id="f1", meta={"slate": dg},
+    job = type("J", (), dict(name="sim", status="done", finished=time.time() - 1, started=time.time() - 30, id="f1", meta={"slate": dg},
                              is_active=False, duration=29.0, cmd=[]))()
     monkeypatch.setattr(P, "slate_jobs", lambda dg=None: [job])
     monkeypatch.setattr(P, "_active", lambda dg=None: [])

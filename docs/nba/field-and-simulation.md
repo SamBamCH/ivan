@@ -46,8 +46,8 @@ the largest field size simulated; bigger contests are sampled down and the payou
 The two-group field is cached on disk by its key (`data/nba/derived/field_cache/<key>.json`) and any
 smaller size is served from a bigger cached field. Only two things build it: the sim, once per run at
 the largest size any contest needs (`contest.simulate.prebuild_field`, every contest slicing it; the
-largest contest's field is written as `nba_player.ownership`), and the desk's **Field + ownership**
-button / `scripts/nba/field_ownership.py` (`ingest.refresh_field`, `field.ownership_entries` =
+largest contest's field is written as `nba_player.ownership`), and
+`scripts/nba/field_ownership.py` (no button on the desk; `ingest.refresh_field`, `field.ownership_entries` =
 3,000 by default), on demand, and every refresh before the slate's lock (`ingest.run_ingest`, the desk's and the autopilot's; a
 slate of a day ahead loaded by `fetch_upcoming.py` waits for its day's first refresh), so ownership follows the props as
 they arrive: the field is cached by the public numbers, a rebuild (about 45 s) happens only when one moved. A generate
@@ -197,8 +197,8 @@ The optimal lineup in each of the World's worlds: the per-world fantasy points e
 holds (written when the team was projected), world *i* of every game taken together as one night, the salary-capped
 optimal solved in each with the generator's solver in `-j` worker processes (100 worlds in about a second), written to
 `slates/<dg>/projection/optimal.json`: per player his share of the optimals and whether the mean-projection optimal
-holds him. The desk's **Solve** (the actions bar beside Field + ownership, and the card's World line) runs it as a job
-and the **opt** column fills when it is done; a team projected since marks it stale. It is the generator's exposure at
+holds him. It is run from a terminal (the desk has no button for it) and the **opt** column shows it at the next
+page load; a team projected since marks it stale. It is the generator's exposure at
 randomness 1 and no jitter, read before the generate runs.
 
 ## Choose (`contest/choose.py`, `contest/export.py`)

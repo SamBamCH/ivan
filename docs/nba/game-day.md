@@ -55,8 +55,8 @@ in one transaction. Then, while the slate has not locked, the public field and t
 (`ingest.run_ingest` → `refresh_field`): the field is cached by the public numbers, so nothing is built when none moved
 and a rebuild (about 45 seconds at `field.ownership_entries` = 3,000) happens when props arrived or a status changed. A
 generate or an edit does not rebuild them, a **pub** pin included: the next refresh, the sim (which builds the field it
-needs and writes ownership from the largest contest's field) or the actions bar's **Field + ownership** button
-(`scripts/nba/field_ownership.py`) does. After lock a refresh leaves them (`ingest.py --field` forces it, `--no-field`
+needs and writes ownership from the largest contest's field) or `scripts/nba/field_ownership.py` from a terminal
+does (the desk has no button for it). After lock a refresh leaves them (`ingest.py --field` forces it, `--no-field`
 skips it before lock).
 
 **Autopilot** (the header box; `scripts/nba/autopilot.py on|off|status`) is for a day you are not
@@ -142,8 +142,8 @@ desk (the server pulls the slate, [../deployment.md](../deployment.md)). What re
 **snapshot**: `ingest.capture_pool` records the pool as it stands, without projecting anything, as an
 `nba_projection_capture` row per player (source "ours", the rows the scorecard scores) and a projections CSV under
 `data/nba/slates/<dg>/output/projections/`, from the projection store; any value still typed into a grid is applied
-first. Under a second. It has no button: Generate, Sim, Late swap and 3–5 in a row take it before they start, so each
-run has the record of what it was built on (Choose and Field + ownership do not; a refresh records its own projection
+first. Under a second. It has no button: Generate, Sim, Late swap and 2–4 in a row take it before they start, so each
+run has the record of what it was built on (Choose does not; a refresh records its own projection
 as it writes it). For a record between runs, `scripts/nba/snapshot.py --slate DG` from a terminal.
 
 The actions bar's **chain** says what is current: `pool HH:MM › snapshot › field › lineups › sim › picks`, each
@@ -170,8 +170,8 @@ venv/bin/python scripts/nba/job_time.py estimate --step sim --sims 1000 --field-
 ```
 
 
-Desk: steps 3 to 5 of the **actions** bar, with the knobs in the **config** tile beside the games strip (lineups, jobs,
-sims, field cap, fresh pool, and the chooser's weights from `config/nba.json → choose`); **3–5 in a row** runs the
+Desk: steps 2 to 4 of the **actions** bar, with the knobs in the **config** tile beside the games strip (lineups, jobs,
+sims, field cap, fresh pool, and the chooser's weights from `config/nba.json → choose`); **2–4 in a row** runs the
 three. The entries export goes in through the **contests** section, which flags contests of another slate (the sim
 skips them) and takes each contest's own chooser knobs (`scripts/nba/contest_weights.py`; Choose passes them as
 `--weights-json data/nba/slates/<dg>/input/contest_weights.json`; every job carries `--slate DG`). Jobs run

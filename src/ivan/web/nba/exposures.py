@@ -38,7 +38,7 @@ HIST_COLORS = {"field": "#2a78d6", "pool": "#eb6834", "entries": "#1baf7a"}   # 
 
 
 def _field_sample() -> Optional[list]:
-    """The sampled public field for the loaded pool, from its cache (written by the sim or the Field + ownership button); None when absent."""
+    """The sampled public field for the loaded pool, from its cache (written by the sim, a refresh before lock or field_ownership.py); None when absent."""
     from ivan.sports.nba.field import public_field as PF
     try:
         path = PF.FIELD_CACHE_DIR / f"{PF.field_key(desk.session)}.json"

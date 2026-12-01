@@ -14,7 +14,7 @@ each player's share of those optimals is what the generator's exposures converge
     is_stale(result)                                       a team was projected since (the store's stamp moved)
     solve_worlds(players, scores_by_world, config, jobs)   the solves themselves (worker processes), [ids per world]
 
-scripts/nba/optimal.py is the command; the desk's Solve button runs it as a job.
+scripts/nba/optimal.py is the command; the desk has no button for it.
 """
 from __future__ import annotations
 

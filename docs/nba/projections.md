@@ -280,14 +280,14 @@ pair of teams, so a game's numbers depend only on the two mappings: an edit on t
 give the same projection. The worlds count is one number, `config/nba.json → projection.n_worlds` (1000, about
 0.7 s a game; the mapping itself is 0.15 s a team).
 
-## The optimal share (`field/optimal.py`, `scripts/nba/optimal.py`, the desk's Solve)
+## The optimal share (`field/optimal.py`, `scripts/nba/optimal.py`)
 
 The store's samples are every player's fantasy points in every world; world *i* of every game together is one
-night. **Solve** solves the salary-capped optimal lineup in each of 100 of them (the generator's solver, four worker
+night. `scripts/nba/optimal.py` (run from a terminal; the desk has no button for it) solves the salary-capped optimal lineup in each of 100 of them (the generator's solver, four worker
 processes, about a second) and writes each player's share of those optimals to `slates/<dg>/projection/optimal.json`:
 the **opt** column on the card and the players table, read beside the field's ownership and the exposure. It is what the
 generator's exposures tend to before a generate runs, so the loop is map, look at opt against own, tweak the map. A
-team projected after the solve marks it stale (grey) until the next Solve.
+team projected after the solve marks it stale (grey) until the next solve.
 
 ## Where to look first when a projection is off
 

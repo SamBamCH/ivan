@@ -97,19 +97,15 @@ card ("OUT on the 18:00 slate's pool, refreshed 18:40 (here Q): refresh this sla
    background (the board shows "refreshing from the laptop…" and reloads when it is in). Every refresh
    reads the news too, and before the slate's lock rebuilds the public field and ownership when a public number moved
    (props arrived, a status changed: about 45 s more; at once when none did), so the ownership column always belongs to
-   the public projection beside it. A **pub** pin typed on a team page does not rebuild them: the next refresh or button 2 does.
-   2 **Field + ownership** (`scripts/nba/field_ownership.py`, about 45 s). When it is done the page reloads on the new
-   ownership (every job reloads the page when it is done: the status poll that finds a job finished answers `HX-Refresh`;
-   a failed job keeps the panel and its log on the screen).
-   Beside it **the chain**: `pool HH:MM › snapshot › field › lineups › sim › picks` (`_chain_info`), the
-   pool's time being its newest write (any edit, refresh or `project.py`) and each stage the time of its last run on
-   this desk (the job runner; the snapshot from the capture table): green when built after the pool's last write,
-   **amber** when the pool moved since (run it again), **red** when the pool moved 10+ minutes ago and the stage never
-   followed, grey when never run here. The late swap appears once it has run. The **snapshot** is not a button: Generate,
+   the public projection beside it. A **pub** pin typed on a team page does not rebuild them: the next refresh or sim
+   does, or `scripts/nba/field_ownership.py` from a terminal (about 45 s). The field and ownership have no button, and
+   neither has the optimal solve (`scripts/nba/optimal.py`). Every job reloads the page when it is done (the status
+   poll that finds a job finished answers `HX-Refresh`; a failed job keeps the panel and its log on the screen).
+   The **snapshot** is not a button either: Generate,
    Sim and the row take it themselves before they start (`ingest.capture_pool`: the capture rows the scorecard scores,
    source "ours", and the projections CSV, from the projection store, without projecting anything; values still typed
    into a grid are applied first), so the record is what the run was built on. From a terminal, `scripts/nba/snapshot.py`.
-   3 **Generate**, 4 **Sim**, 5 **Choose**, and **3–5 in a row**: jobs (below).
+   2 **Generate**, 3 **Sim**, 4 **Choose**, and **2–4 in a row**: jobs (below).
    Under Generate's and Sim's knobs a **time estimate** re-reads as you type (`/pipeline/estimate?step=…`,
    `ivan.sports.nba.slate.job_time`, `scripts/nba/job_time.py estimate`): "≈ 4 min, done 18:52 · lock 19:00", from this machine's
    past runs of that step (seconds per unit of work: lineups per worker for generate, contests × sims × field cap for the
@@ -121,14 +117,14 @@ card ("OUT on the 18:00 slate's pool, refreshed 18:40 (here Q): refresh this sla
    **Knobs**: resting the pointer on Generate or Sim opens its knobs under the button (`_nba_knobs.html`; they stay open
    while the pointer is in them or a field has focus): generate's fresh pool, lineups, jobs, min salary, max salary per
    team, randomness, min fpts frac, player min fpts; sim's sims and field cap. A button sends only its own knobs
-   (3–5 in a row sends both); the desk keeps every knob it was last sent, seeded from `config/nba.json`, and the jobs
+   (2–4 in a row sends both); the desk keeps every knob it was last sent, seeded from `config/nba.json`, and the jobs
    read them through `data/nba/jobs/desk_config.json`. Choose has no panel knobs: they are set per contest in the
    contests section, a blank one is the desk default (the slate book). **Slate book** beside Choose (its one knob under
    it: the bankroll in dollars, blank = read from our results, `scripts/bankroll.py`; a figure in
    `config/nba.json → choose.bankroll_dollars` or typed here pins it) chooses the whole slate as one book from the
    entries file alone, the per-contest knobs unused (`scripts/nba/choose.py --method slate
    [--bankroll-dollars B]`, [../nba/field-and-simulation.md](../nba/field-and-simulation.md#choose-contestchoosepy-contestexportpy)).
-   6 **Late swap** opens the late swap view.
+   5 **Late swap** opens the late swap view.
    Under the steps (the producer only; a consumer has the header's one stamp): when each input was last fetched (props, DraftKings, starters, projected; amber when old), when
    the news was read, the slate's lineups and how many candidate results the sim left; then **the terminal** (the job's status and log, the desk's
    messages), the exports and the latest picks (per contest the picks' mean ROI on the rows the chooser ranked on, with the sim's own number in grey beside it, their cash rate and the book's median and chance of a loss).
@@ -188,7 +184,7 @@ nothing is painted.
 
 The **World** line above the grid: worlds drawn, the drawn total and margin beside their lines, how often this team
 wins, how often the game ends 20 or more apart, overtime, the team's fantasy points (the plan's beside it), and
-whether the optimal lineups are solved (the pipeline's Solve; the card has no Solve button).
+whether the optimal lineups are solved (`scripts/nba/optimal.py`; the desk has no Solve button).
 
 Rows: starters first, then the players who are out, then the bench, minutes descending; the available players the plan
 left at zero or you dropped sit as blank rows with `plays 39% · 8 min`, the World's fringe (the + beside a dropped name restores him). Per player:
@@ -206,7 +202,7 @@ stat as planned and as drawn, the books' line and mean, the 10-50-90 of his nigh
 number the generator, the contest sim and the late swap use, greyed in the box: the World's mean pulled toward **pub** by
 config `projection.public_weight`, the hover says from what to what; a number typed here is used as is, never pulled), **val**, **opt** (the share of
 the solved worlds whose optimal lineup holds him, bold when the mean-projection optimal does; grey once a team was
-projected after the solve, a dash before the first Solve), **pub** (the hover says where the number came from: the props, the props with a
+projected after the solve, a dash before the first solve), **pub** (the hover says where the number came from: the props, the props with a
 missing market filled, our own projection for an unpriced starter, or history alone) and its **val**, **own**. The foot row adds each
 column up for the team (fpts: the World's, the plan's in the hover; opt: the worlds solved). The **min** total is what the
 team is asked to play: the rows' minutes, with `+N` beside it for what the zero-minute men are expected to take (each one's
@@ -268,7 +264,7 @@ Inputs on the row:
   they stand and write it as the team's projection (`Desk.reproject` with `n_worlds`). The grid, the drawn numbers and
   every hover are these worlds until the next draw; a Refigure or any other edit draws at config
   `projection.n_worlds` again. Numbers typed and not yet refigured are not applied by it.
-- The **opt** column fills from the pipeline's Solve (`scripts/nba/optimal.py`).
+- The **opt** column fills from `scripts/nba/optimal.py`, run from a terminal (the desk has no button for it).
 - **Clear** (`/clear`): drop the team's pins and grid.
 
 **Minutes open** (the amber line over tonight's grid, and a badge on the row with a stripe at its left edge): the players whose
@@ -543,12 +539,12 @@ The plan this is phase 1 of: [../nba/notes/slate_views_plan_2026-10-29.md](../nb
 
 ## Jobs (`/pipeline/<step>`)
 
-The actions bar's Generate, Sim, Choose, 3–5 in a row and Field + ownership post to `/pipeline/<step>` with the Config
+The actions bar's Generate, Sim, Choose and 2–4 in a row post to `/pipeline/<step>` with the Config
 tile's knobs; the late swap view's form posts its own (`ls_*`). Generate, sim, late swap and the row take a snapshot first
 (the only snapshot there is; `scripts/nba/snapshot.py` from a terminal).
 Generate writes no ownership; the sim builds the public field once, at the largest size any contest in the run
 needs, every contest slices it, and the largest contest's field becomes the ownership column.
-**Field + ownership** (`/pipeline/field` = `scripts/nba/field_ownership.py`, about 45s) builds the field on
+`scripts/nba/field_ownership.py` (about 45s; no button) builds the field on
 the stored public projection and writes ownership from it, on demand; every refresh before lock does the same by itself (`ingest.run_ingest`), the
 autopilot's included. The desk warns
 (a line in the terminal) when a team's mapping is incomplete. The scripts run one at a time in `ivan.web.jobs.JobRunner`

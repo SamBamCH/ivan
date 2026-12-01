@@ -328,7 +328,7 @@ def generate_field(n_lineups: int, jobs: int, config_path: str | Path, log: Log 
             config = json.load(f)
         rep = pool_report(session, config, log)
         # no ownership write here (2026-10-28): it cost a public-field build after every generate; the sim writes the
-        # column from the largest contest's field, the desk's Field + ownership button builds it on demand
+        # column from the largest contest's field, scripts/nba/field_ownership.py builds it on demand
         return {"requested": int(n_lineups), "created": int(created), "removed": int(removed), "unique": int(kept), "pool": rep}
     finally:
         if own:

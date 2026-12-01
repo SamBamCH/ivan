@@ -1,5 +1,5 @@
 """
-The actions bar and the jobs: Refresh (the producer fetches, a consumer pulls the laptop), the chain, generate / sim / choose / field as jobs, the news and autopilot switches, the entries upload, the slate switch.
+The actions bar and the jobs: Refresh (the producer fetches, a consumer pulls the laptop), generate / sim / choose as jobs, the news and autopilot switches, the entries upload, the slate switch.
 
 Everything this server runs is a job of the one runner (ivan.web.jobs): the scripts as subprocesses, and a slate's refresh, pull,
 restore or first load as in-process jobs (_begin / _finish). So the bar's strip shows whatever runs on every page and the slate
@@ -314,60 +314,9 @@ def _pipeline_ctx() -> dict:
     return dict(form=pipeline_form, jobs=jobs, current=cur, log=log, active=bool(_active()), entries=ent,
                 outputs=_latest_outputs(), lineups_in_db=n_lineups, sims_in_db=n_sims, lineup_slates=slates, current_draft_group=current,
                 ready=ready, projected=projected, just_finished=just_finished,
-                fresh=desk.freshness(now), chain=_chain_info(now), news=desk.news_status(now), now=now)
+                fresh=desk.freshness(now), news=desk.news_status(now), now=now)
 
 
-PUBLISH_RED_MIN = 10   # unpublished changes older than this turn the published label red
-
-
-CHAIN_STEPS = [("optimal", "optimal", ("solve",)), ("snapshot", "snapshot", ("snapshot",)), ("field", "field", ("field",)), ("generate", "lineups", ("generate", "all")),
-               ("sim", "sim", ("sim", "all")), ("choose", "picks", ("choose", "choose_slate", "all")), ("lateswap", "late swap", ("lateswap",))]
-
-
-def _chain_info(now: datetime) -> dict:
-    """
-    The slate's chain of stages and whether each is current: the projection (the pool, written by every edit and refresh;
-    its time is the newest fpts_updated_at), then what was built on it: the snapshot (the capture rows the scorecard scores),
-    the field + ownership, the lineups, the sim, the picks, the late swap. A stage built before the projection it should
-    rest on is stale (amber; red when the projection moved PUBLISH_RED_MIN minutes ago or more and the stage never followed).
-    The stages' times are the desk's job runner's (data/nba/jobs) and the capture table's; a script run from a terminal
-    shows up through the table only (the snapshot), the rest reads "not run here".
-    """
-    proj_at = desk.pool_stamp[0] if desk.pool_stamp else None
-    if isinstance(proj_at, str):
-        try:
-            proj_at = datetime.fromisoformat(proj_at)
-        except ValueError:
-            proj_at = None
-    dg = desk.pool_stamp[2] if desk.pool_stamp else None
-    jobs = runner.all()
-    done = {}
-    for j in jobs:
-        if j.status == "done" and j.finished and j.name not in done:
-            done[j.name] = datetime.fromtimestamp(j.finished)
-    snap_at = None
-    try:
-        from sqlalchemy import text as _t
-        v = desk.session.execute(_t("select max(captured_at) from nba_projection_capture where source = 'ours' and draft_group_id = :dg").bindparams(dg=dg)).scalar()
-        snap_at = datetime.fromisoformat(str(v)) if v else None
-    except Exception:   # noqa: BLE001
-        snap_at = None
-    stages = []
-    worst = ""
-    for key, label, names in CHAIN_STEPS:
-        at = snap_at if key == "snapshot" else next((done[n] for n in sorted(names, key=lambda n: done.get(n) or datetime.min, reverse=True) if n in done), None)
-        stale = bool(at is not None and proj_at is not None and at < proj_at - timedelta(seconds=2))
-        level = ""
-        if stale:
-            level = "red" if (now - proj_at).total_seconds() / 60 >= PUBLISH_RED_MIN else "amber"
-        if key == "lateswap" and at is None:
-            continue                                            # only shown once a late swap has run
-        stages.append(dict(key=key, label=label, at=at, stale=stale, level=level,
-                           why=("built before the projection moved" if stale else ("current" if at is not None else "not run on this desk"))))
-        if level == "red" or (level == "amber" and worst != "red"):
-            worst = level
-    return dict(projection_at=proj_at, stages=stages, level=worst,
-                behind=[s["label"] for s in stages if s["stale"]], age=None if proj_at is None else (now - proj_at).total_seconds() / 60)
 
 
 def _contests_ctx() -> dict:
@@ -469,12 +418,6 @@ def _submit(step: str, form: dict) -> list:
         jobs.append(_submit_job("lateswap", cmd, "lateswap", meta("lateswap")))
     if step == "fetch_standings":
         jobs.append(_submit_job("fetch_standings", [py, str(SCRIPTS / "fetch_standings.py")], "fetch_standings", meta("fetch_standings")))
-    if step == "field":
-        jobs.append(_submit_job("field", [py, str(SCRIPTS / "field_ownership.py")], "field", meta("field")))
-    if step == "solve":
-        # the optimal lineup in each of the World's worlds (field.optimal): the card's opt column
-        worlds = int(_field(form.get("solve_worlds"), "worlds", int) or 100)
-        jobs.append(_submit_job("solve", [py, str(SCRIPTS / "optimal.py"), "-n", str(worlds), "-j", str(n_jobs)], "solve", meta("solve")))
     if step in ("choose", "all"):
         ch = json.loads(cfg.read_text())["choose"]
         cmd = [py, str(SCRIPTS / "choose.py"), "--config", str(cfg), "--no-prompt", "--method", str(ch["method"]),
@@ -499,7 +442,7 @@ def _bankroll_flag(ch: dict) -> list:
     return ["--bankroll-dollars", "%g" % float(b)] if b else []
 
 
-POOL_WRITERS = ("field", "sim", "solve")   # jobs that write the pool (every player's ownership) or the optimal file: the desk reloads the pool before the page
+POOL_WRITERS = ("sim",)   # jobs that write the pool (every player's ownership): the desk reloads the pool before the page
 
 
 @slate.get("/pipeline/status", response_class=HTMLResponse)
@@ -526,17 +469,17 @@ def pipeline(request: Request):
 
 @slate.post("/pipeline/{step}", response_class=HTMLResponse)
 async def pipeline_run(request: Request, step: str):
-    """generate | sim | choose | choose_slate | all | lateswap | field. Generate, sim, late swap and all take the snapshot first (ingest.capture_pool:
+    """generate | sim | choose | choose_slate | all | lateswap. Generate, sim, late swap and all take the snapshot first (ingest.capture_pool:
     the capture rows the scorecard scores and the projections CSV; the only snapshot there is, scripts/nba/snapshot.py from a
     terminal), so the record is what the run was built on and the pool is what you see on the grid (2026-10-25: a sim run on a
-    stale pool after a repaint was the late-swap mess); choose and field (the public field + ownership, scripts/nba/field_ownership.py)
-    do not."""
+    stale pool after a repaint was the late-swap mess); choose does not. The public field + ownership and the optimal solve have no
+    step here: scripts/nba/field_ownership.py (every refresh before lock and every sim build the field) and scripts/nba/optimal.py."""
     form = await request.form()
     if (b := _busy(request)) is not None:
         return b
     with LOCK:
-        # only the knobs the request carries move (generate and sim send their own popover's knobs; a button without any,
-        # Field + ownership, used to blank every knob); the checkboxes count only when the config form was sent (its cfg field)
+        # only the knobs the request carries move (generate and sim send their own popover's knobs; a button without any
+        # used to blank every knob); the checkboxes count only when the config form was sent (its cfg field)
         pipeline_form.update({k: str(form.get(k)) for k in PIPELINE_DEFAULTS if k in form and k not in ("fresh", "jam", "ls_live")})
         notes = clamp_form(pipeline_form)
         if notes:
@@ -548,7 +491,7 @@ async def pipeline_run(request: Request, step: str):
             pipeline_form["fresh"] = "on" if form.get("fresh") else ""
         if step == "lateswap":
             pipeline_form["ls_live"] = "on" if form.get("ls_live") else ""
-        if step not in ("generate", "sim", "choose", "choose_slate", "all", "lateswap", "field", "solve"):
+        if step not in ("generate", "sim", "choose", "choose_slate", "all", "lateswap"):
             desk.flash.append(f"unknown step {step}")
         elif _active():
             desk.flash.append("a job is already running on this slate; wait for it or cancel it")

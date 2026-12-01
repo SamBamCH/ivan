@@ -66,7 +66,7 @@ data/nba/
 ├── slates/<draft group>/           one slate (ivan.sports.nba.slates; never deleted by the code)
 │   ├── slate.json                  draft_group, lock, day, label, games, created_at, refreshed_at + refreshed_by (desk | autopilot | script | feed | archive), published_at (producer) / pulled_at (consumer)
 │   ├── slate.sqlite                the slate's tables: the pool, starters, market rates, notes, lineups, sims, contests (the history attached as `hist`)
-│   ├── projection/optimal.json     the optimal lineup per world and each player's share (field/optimal.py, the desk's Solve), with the store stamp it was solved on
+│   ├── projection/optimal.json     the optimal lineup per world and each player's share (field/optimal.py, scripts/nba/optimal.py), with the store stamp it was solved on
 │   ├── projection/<TEAM>.pkl       the projection store: the slate's projection per team (frame = the mapping, sim = the World's draw per player, samples = the per-world fantasy points and minutes, game = the draw's factor and lines, hist = the history-only frame, rot = the grid behind it),
 │   │                               written by whatever projects (ingest.project_team), read by the desk; mirrored to the consumer
 │   ├── input/

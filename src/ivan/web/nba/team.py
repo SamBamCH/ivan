@@ -61,10 +61,10 @@ def pin(request: Request, team: str, player: str = Form(...), minutes: str = For
         desk.reproject(team)                                  # the solve re-balances the team around the edit and the game is drawn again
         if new_pub != old.get("pub"):
             # the public number moved: the stored public projection follows at once; the field built on it waits for the next
-            # sim or the Field + ownership button (2026-10-28: no field build on an edit)
+            # sim or scripts/nba/field_ownership.py (2026-10-28: no field build on an edit)
             try:
                 refresh_public_projection(desk.session, log=lambda m: None)
-                desk.flash.append(f"{key}: public projection {'set to %g' % new_pub if new_pub is not None else 'back to the replica'}; the field follows on the next sim or Field + ownership")
+                desk.flash.append(f"{key}: public projection {'set to %g' % new_pub if new_pub is not None else 'back to the replica'}; the field follows on the next refresh or sim")
             except Exception as e:   # noqa: BLE001
                 desk.flash.append(f"{key}: public projection saved, but not written to the pool: {type(e).__name__}: {e}")
             desk.rebuild()
@@ -88,7 +88,7 @@ async def refigure(request: Request, team: str):
         if changed_pub:
             try:
                 refresh_public_projection(desk.session, log=lambda m: None)
-                msg += f"; {changed_pub} public number(s) changed: the field follows on the next sim or Field + ownership"
+                msg += f"; {changed_pub} public number(s) changed: the field follows on the next refresh or sim"
             except Exception as e:   # noqa: BLE001
                 msg += f"; the public projection was not written to the pool: {type(e).__name__}: {e}"
             desk.rebuild()

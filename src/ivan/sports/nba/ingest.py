@@ -220,7 +220,7 @@ def store_slate(session: Session, fetched: SlateFetch, *, log: Log = print) -> S
         before_status = {}
     # the pool: replace in full (one slate at a time in nba_player); the ownership column, the last field build's by-product, carries
     # over by player id (2026-11-10: every refresh since the field left the refresh on 10-28 zeroed it, and the desk read 0% for
-    # everyone until the next Field + ownership or sim)
+    # everyone until the next field build: a refresh before lock, field_ownership.py or the sim)
     before_own = ownership_by_id(session)
     before_pub = ours_as_public_by_id(session)              # the unpriced starters' public number (ours) rides the replacement the same way
     session.query(NBAPlayer).delete(synchronize_session=False)
@@ -590,7 +590,7 @@ def restore_from_archive(session, draft_group_id: int, *, capture_id: Optional[i
                 slate = LiveSlate(session, use_market=False)
                 basis = basis_minutes_for_market(slate, read_overrides_full(), set())
                 store_market_rates(session, means, basis)
-            refresh_public_projection(session, log=log)        # the field and ownership: the sim or the Field + ownership button
+            refresh_public_projection(session, log=log)        # the field and ownership: the sim or scripts/nba/field_ownership.py
             info = project_slate(session, n_worlds=n_worlds, log=log, write_capture=False)
         S.create(int(draft_group_id), lock=cap.lock, games=len({frozenset((r.get("team"), r.get("opponent"))) for r in players if r.get("team") and r.get("opponent")}) or None)
         S.touch(int(draft_group_id), "refreshed", by="archive")
