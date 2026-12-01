@@ -59,6 +59,22 @@ wrong, the field is now wrong with us.
 starter (Mike Conley 0.2% real -> 60%, Braden Smith 0.7 -> 66, Pete Nance 1.6 -> 67): bias +17.9 on the group. Over the
 46 starters, real ownership followed our number (r 0.62) and not that one (0.24).
 
+**The pull toward the public, by where the public number came from** (the rerun behind `scripts/nba/public_blend.py`,
+27 slates since 10-28, 2,949 player-games, the public number as stored at the tip, so under the old rules; slope = how
+far from the public number toward ours the scored points sat):
+
+| Public number was | n | Slope | MAE ours alone | MAE pulled 0.6 |
+|---|---|---|---|---|
+| the props, in full | 1,741 | 0.34 | 8.23 | 8.17 |
+| the ridge, player partly priced | 370 | 1.10 | 6.84 | 7.00 |
+| the ridge, unpriced starter | 33 | 1.15 | 6.31 | 6.71 |
+| the ridge, unpriced bench | 805 | 0.62 | 6.82 | 6.78 |
+
+For the two groups this change moves, the old public number carried nothing (slope above 1): the pull toward it only
+hurt. Against the partly priced players' new number the pull is neutral (slope 0.22, MAE 6.84 alone, 6.89 pulled), so
+they stay pulled. For the unpriced bench the pull stands: where ours is 3+ above the ridge (104) ours alone runs 2.6
+high and the pull takes the MAE from 7.40 to 6.89. So the exemption is the starters' alone.
+
 **Open.**
 - Still missed, not touched by this: players the books priced in full and the field under-owned (Kel'el Ware 11-11 55 /
   28, Luka Doncic 11-17 50 / 22, Scottie Barnes 11-23 42 / 11) and unpriced bench players who are not in the five
