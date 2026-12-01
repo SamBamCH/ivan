@@ -189,6 +189,17 @@ def ownership_by_id(session: Session) -> Dict[int, float]:
         return {}
 
 
+def ours_as_public_by_id(session: Session) -> Dict[int, float]:
+    """{player id: public number} of the unpriced starters whose public number is our projection (pub_source "starter"); {}
+    before the first pool. The pool refresh replaces the rows and projects after the public side is rebuilt: without this
+    such a starter would sit at the history ridge between the two."""
+    try:
+        return {int(i): float(v) for i, v in session.query(NBAPlayer.id, NBAPlayer.pub_fpts).filter(NBAPlayer.pub_source == WS.OURS_AS_PUBLIC).all() if v}
+    except Exception:   # noqa: BLE001 - no table yet, or a slate file from before the column
+        session.rollback()
+        return {}
+
+
 def carry_ownership(session: Session, before: Dict[int, float]) -> int:
     """Write the ownership the pool had before it was replaced back onto the new rows, by player id (a player new to the pool keeps
     0.0: the field never held him). Returns the rows written."""
@@ -211,6 +222,7 @@ def store_slate(session: Session, fetched: SlateFetch, *, log: Log = print) -> S
     # over by player id (2026-11-10: every refresh since the field left the refresh on 10-28 zeroed it, and the desk read 0% for
     # everyone until the next Field + ownership or sim)
     before_own = ownership_by_id(session)
+    before_pub = ours_as_public_by_id(session)              # the unpriced starters' public number (ours) rides the replacement the same way
     session.query(NBAPlayer).delete(synchronize_session=False)
     for row in fetched.players:
         session.add(NBAPlayer(**row))
@@ -230,7 +242,7 @@ def store_slate(session: Session, fetched: SlateFetch, *, log: Log = print) -> S
     if fetched.game_lines is not None and len(fetched.game_lines):
         info.game_lines = store_game_lines(session, fetched.game_lines, fetched_at=fetched.fetched_at)
     info.market_rates = refresh_market_rates(session, {r["name"]: r.get("gametime") for r in fetched.players}, {r["name"] for r in fetched.players})
-    refresh_public_projection(session, log=log)             # the public projection: the pool or props changed (the field follows the commit)
+    refresh_public_projection(session, log=log, carry=before_pub)   # the public projection: the pool or props changed (the field follows the commit)
     # archive capture: players carry their starter flag so a replay can restore it
     starters = {}
     for r in session.query(StartingLineups).all():
@@ -251,12 +263,13 @@ def store_slate(session: Session, fetched: SlateFetch, *, log: Log = print) -> S
         f"{info.market_rates} market rates, {info.game_lines} line rows; capture {info.capture_id}")
     return info
 
-def refresh_public_projection(session: Session, log: Log = print) -> dict:
-    """The public projection alone (public_field.refresh_public_projection), a second or two; the field is not touched."""
+def refresh_public_projection(session: Session, log: Log = print, carry: Optional[Dict[int, float]] = None) -> dict:
+    """The public projection alone (public_field.refresh_public_projection), a second or two; the field is not touched.
+    `carry`: the unpriced starters' number from before the pool was replaced (ours_as_public_by_id)."""
     try:
         from ivan.sports.nba.field.public_field import refresh_public_projection as _refresh
         slate = LiveSlate(session, use_starters=False, use_market=False)
-        return _refresh(session, slate.hist, log=log)
+        return _refresh(session, slate.hist, log=log, carry=carry)
     except Exception as e:   # noqa: BLE001 - the public side is a by-product; the pool and the projection stand
         session.rollback(); log(f"public projection failed: {type(e).__name__}: {e}"); return {}
 
@@ -311,6 +324,7 @@ def _draw_games(session: Session, slate: LiveSlate, pairs: Iterable[tuple], recs
         sim = WS.simulate_game(session, ctx, g, n)
         for t in (sim.home, sim.away):
             frame, samples = sim.frames[t], sim.samples[t]
+            WS.write_ours_as_public([p for p in slate.players if p.team == t], frame)     # an unpriced starter's public number is the World's
             # each player's level: a hand fpts pin, else the World's mean pulled toward the public projection (projection.public_weight);
             # the same rule the lineups' draw applies (gamesim.draw.generate_player_samples)
             for name in list(frame.index):
@@ -541,7 +555,7 @@ def restore_from_archive(session, draft_group_id: int, *, capture_id: Optional[i
         raise IngestError(f"capture {cap.id} holds no players")
     cols = set(NBAPlayer.__table__.columns.keys()) - {"fpts_mean", "fpts_std", "fpts_updated_at", "ownership", "minutes_proj", "fpts_quantiles",
                                                       "minutes_role", "p_out", "rates", "minutes_p10", "minutes_p90", "rotation_cells", "boundary_sd",
-                                                      "pub_fpts", "pub_updated_at"}
+                                                      "pub_fpts", "pub_updated_at", "pub_source"}
     with S.using(int(draft_group_id)):
         with one_transaction(session):
             session.query(NBAPlayer).delete(synchronize_session=False)

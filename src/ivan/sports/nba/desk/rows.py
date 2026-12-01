@@ -278,7 +278,7 @@ class RowsMixin:
                              last_games=last_season["games"] if last_season else 0, last_min=last_season["minutes"] if last_season else None,
                              last_fpm=last_season["fpm"] if last_season else None,
                              value=None if fpts is None or not p.salary else fpts / (p.salary / 1000.0),
-                             own=None if p.ownership in (None, 0) else float(p.ownership), pub=getattr(p, "pub_fpts", None),
+                             own=None if p.ownership in (None, 0) else float(p.ownership), pub=getattr(p, "pub_fpts", None), pub_source=getattr(p, "pub_source", None),
                              hist_fpts=None if h is None else float(h["fpts_mean"]), market=market,
                              dk_avg=p.dk_avg_fpts, priced=bool(r is not None and r.get("priced")), recent=self.recent_shaded(name),
                              team=p.team, opp=p.opponent,

@@ -206,7 +206,8 @@ stat as planned and as drawn, the books' line and mean, the 10-50-90 of his nigh
 number the generator, the contest sim and the late swap use, greyed in the box: the World's mean pulled toward **pub** by
 config `projection.public_weight`, the hover says from what to what; a number typed here is used as is, never pulled), **val**, **opt** (the share of
 the solved worlds whose optimal lineup holds him, bold when the mean-projection optimal does; grey once a team was
-projected after the solve, a dash before the first Solve), **pub** and its **val**, **own**. The foot row adds each
+projected after the solve, a dash before the first Solve), **pub** (the hover says where the number came from: the props, the props with a
+missing market filled, our own projection for an unpriced starter, or history alone) and its **val**, **own**. The foot row adds each
 column up for the team (fpts: the World's, the plan's in the hover; opt: the worlds solved). The **min** total is what the
 team is asked to play: the rows' minutes, with `+N` beside it for what the zero-minute men are expected to take (each one's
 few minutes x his play%). The two together should be 240; red when they are not, and the hover says the factor the World

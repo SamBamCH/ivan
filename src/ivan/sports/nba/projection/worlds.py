@@ -201,8 +201,31 @@ def fpts_levels(session: Session, overrides: Optional[dict] = None) -> Tuple[Dic
         except BaseException:   # noqa: BLE001 - an unreadable overrides file (it raises SystemExit): no pins
             overrides = {}
     pins = {normalize_name(str(n)): float(v["fpts"]) for n, v in (overrides or {}).items() if isinstance(v, dict) and v.get("fpts") is not None}
-    pubs = {normalize_name(str(n)): float(p) for n, p in session.query(NBAPlayer.name, NBAPlayer.pub_fpts).all() if p}
+    # an unpriced starter's public number is ours (pub_source "starter"): nothing to pull toward, his level is the World's own
+    pubs = {normalize_name(str(n)): float(p) for n, p, src in session.query(NBAPlayer.name, NBAPlayer.pub_fpts, NBAPlayer.pub_source).all()
+            if p and src != OURS_AS_PUBLIC}
     return pins, pubs
+
+
+OURS_AS_PUBLIC = "starter"       # nba_player.pub_source of the players whose public number is our projection (field.public_projection)
+OURS_AS_PUBLIC_SCALE = 0.9       # the share of our number written as theirs: at 1.0 the field over-owned these starters (+4.6 points of ownership over
+                                 # 46 of them, 2026-11-10 .. 11-30: ours runs above the public's where it is high), at 0.9 it is level (+0.4)
+
+
+def write_ours_as_public(players: Iterable, frame: pd.DataFrame) -> int:
+    """The World's mean (x OURS_AS_PUBLIC_SCALE) written as the public number of the unpriced starters among `players` (pool rows) the frame holds:
+    the field and ownership then follow tonight's five the moment we project it. The World's own mean, before any hand
+    fpts pin: a pin is our opinion, not the public's. Returns the rows written."""
+    from ivan.sports.nba.names import normalize_name
+    n = 0
+    for p in players:
+        name = normalize_name(str(p.name))
+        if getattr(p, "pub_source", None) != OURS_AS_PUBLIC or name not in frame.index or not (p.minutes_proj or 0) > 0:
+            continue
+        mean = float(frame.loc[name, "fpts_mean"])
+        if np.isfinite(mean) and mean > 0:
+            p.pub_fpts = OURS_AS_PUBLIC_SCALE * mean; n += 1
+    return n
 
 
 def level_of(name: str, mean: float, pins: Dict[str, float], pubs: Dict[str, float], weight: float) -> float:

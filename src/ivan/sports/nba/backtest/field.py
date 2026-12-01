@@ -110,7 +110,7 @@ def capture_view(session: Session, capture_id: int, history) -> SlateView:
     """The capture's pool with the public projection rebuilt on its props (tonight's rows only, market.fresh_rows) and the box
     scores before the slate's day; players ruled out project 0, as in public_field.public_projection."""
     from ivan.sports.nba.projection.market import fresh_rows
-    from ivan.sports.nba.field.public_projection import project
+    from ivan.sports.nba.field.public_projection import project_detail
     cap = session.get(archive.ArchivedSlate, int(capture_id))
     if cap is None:
         raise ValueError(f"no archive capture {capture_id}")
@@ -130,12 +130,43 @@ def capture_view(session: Session, capture_id: int, history) -> SlateView:
     if len(odds):
         odds = fresh_rows(odds, dict(zip(df.key, df.gametime)))
         odds = odds[odds.player.isin(set(df.key))]
-    pub = project(df[["key", "salary"]].rename(columns={"key": "player_name"}), odds, history, cap.lock.date())
-    df["pub"] = np.where(df.out, 0.0, df.key.map(pub).astype(float).fillna(0.0))
+    pub = project_detail(df[["key", "salary", "starter"]].rename(columns={"key": "player_name"}), odds, history, cap.lock.date())
+    df["pub"] = np.where(df.out, 0.0, df.key.map(pub["pub"]).astype(float).fillna(0.0))
+    df["pub_source"] = df.key.map(pub["source"])
+    ours = ours_at_tip(int(cap.slate_key))                 # an unpriced starter's public number is our projection of him (the live rule)
+    use = (df.pub_source == "starter") & ~df.out & df.key.map(ours).notna()
+    from ivan.sports.nba.projection.worlds import OURS_AS_PUBLIC_SCALE
+    df.loc[use, "pub"] = OURS_AS_PUBLIC_SCALE * df.loc[use, "key"].map(ours).astype(float)
     df["priced"] = df.key.isin(priced_players(odds))
     n_games = len({tuple(sorted([str(t).upper(), str(o).upper()])) for t, o in zip(df.team, df.opponent) if t and o}) or 1
     return SlateView(capture_id=int(capture_id), slate=int(cap.slate_key), lock=cap.lock, players=df.reset_index(drop=True), blobs=blobs, n_games=n_games,
                      captured_at=cap.captured_at, odds_rows=int(len(odds)))
+
+
+BLEND_SINCE = "2026-11-23"       # tip records from this day on hold our level pulled toward the public number (projection.public_weight)
+
+
+def ours_at_tip(slate: int) -> Dict[str, float]:
+    """Our own projection per player (normalized name) in the slate's first tip record: the World's mean, the pull toward the
+    stored public number undone on records written since the blend (a hand fpts pin is read as the World's: the record does
+    not say which rows were pinned). The record is from lock, minutes after the capture the field is rebuilt from; {} when
+    the slate has none."""
+    from ivan.sports.nba.backtest import tips as T
+    from ivan.sports.nba.projection.worlds import public_weight
+    ts = T.tips_of(int(slate))
+    rec = T.read_tip(int(slate), ts[0]) if ts else None
+    if not rec:
+        return {}
+    w = public_weight() if ts[0].date().isoformat() >= BLEND_SINCE else 1.0
+    out = {}
+    for r in rec["players"]:
+        fm, pb = r.get("fpts_mean"), float(r.get("pub_fpts") or 0.0)
+        if fm is None or not (r.get("minutes_proj") or 0) > 0 or not float(fm) > 0:
+            continue
+        world = float(fm) if w >= 1.0 or pb <= 0 else (float(fm) - (1.0 - w) * pb) / w
+        if world > 0:
+            out[normalize_name(str(r["name"]))] = world
+    return out
 
 
 def priced_players(odds: pd.DataFrame) -> set:
@@ -296,7 +327,7 @@ def compare_contest(meta: dict, view: SlateView, preds: Dict[str, Optional[Dict[
                  name=(p["name"] if p is not None else str(i)), team=(p["team"] if p is not None else None),
                  salary=(int(p["salary"]) if p is not None else None), position=(p["position"] if p is not None else None),
                  status=(p["status"] if p is not None else None), starter=(p["starter"] if p is not None else None),
-                 pub=P.get(i), priced=(bool(p["priced"]) if p is not None else False), own_real=real_own.get(i, 0.0))
+                 pub=P.get(i), priced=(bool(p["priced"]) if p is not None else False), pub_source=(p.get("pub_source") if p is not None else None), own_real=real_own.get(i, 0.0))
         for label, pred in preds.items():
             r[f"own_{label}"] = None if pred is None else float(pred.get(i, 0.0))
         players.append(r)
@@ -461,6 +492,11 @@ def report(contests: pd.DataFrame, players: pd.DataFrame, params: Optional[dict]
             w("Model bias by whether the books priced the player at the capture:")
             for t, r in bias_by(p, "own_model", p.priced.map({True: "priced", False: "unpriced"}), "priced").iterrows():
                 w(f"  {str(t):10} n {int(r.n):5}  real {r.real:5.1f}  model {r.pred:5.1f}  bias {r.bias:+5.1f}  MAE {r.mae:.2f}")
+            if "pub_source" in p and p.pub_source.notna().any():
+                w("Model bias by where the public number came from (props; partial = a missing rebounds or assists filled from history; starter ="
+                  " unpriced, in tonight's five, our own number; history = the ridge):")
+                for t, r in bias_by(p[p.pub_source.notna()], "own_model", p.pub_source[p.pub_source.notna()], "source").iterrows():
+                    w(f"  {str(t):10} n {int(r.n):5}  real {r.real:5.1f}  model {r.pred:5.1f}  bias {r.bias:+5.1f}  MAE {r.mae:.2f}")
             hot = p[p.own_real >= 30]
             if len(hot):
                 w(f"  real chalk (30%+): {len(hot)} player-contests, {100 * hot.priced.mean():.0f}% priced; model MAE on them {np.mean(np.abs(hot.own_model - hot.own_real)):.1f}"

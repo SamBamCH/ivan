@@ -53,17 +53,24 @@ def field_params(path: Path = FIELD_PARAMS_JSON) -> dict:
 
 
 # ----------------------------------------------------------------------------- the public projection
-def public_projection(session: Session, history, on: Optional[datetime] = None) -> Dict[int, float]:
-    """player id -> the public projection (0 for players ruled out)."""
-    from ivan.sports.nba.field.public_projection import project
+def public_projection(session: Session, history, on: Optional[datetime] = None, sources: Optional[dict] = None) -> Dict[int, float]:
+    """player id -> the public projection (0 for players ruled out). `sources`, when given, is filled with player id -> where
+    the number came from (public_projection.SOURCES)."""
+    from ivan.sports.nba.field.public_projection import project_detail
     players = session.query(NBAPlayer).all()
     if not players:
         return {}
-    df = pd.DataFrame([dict(player_name=normalize_name(p.name), salary=p.salary or 0, id=int(p.id), out=(p.status or "").upper() in OUT_STATUSES) for p in players])
+    from ivan.sports.nba.models import StartingLineups
+    five = {normalize_name(r.player_name): ("confirmed" if r.confirmed else "expected") for r in session.query(StartingLineups).all()}   # Rotowire's, as stored
+    df = pd.DataFrame([dict(player_name=normalize_name(p.name), salary=p.salary or 0, id=int(p.id), out=(p.status or "").upper() in OUT_STATUSES,
+                            starter=five.get(normalize_name(p.name), "bench")) for p in players])
     from ivan.sports.nba.projection.market import fresh_odds
     odds = fresh_odds(session, {normalize_name(p.name): p.gametime for p in players})        # tonight's props only (not a past game's)
     odds = odds[odds.player.isin(set(df.player_name))]
-    pub = project(df[["player_name", "salary"]], odds, history, (on or datetime.now()).date())
+    det = project_detail(df[["player_name", "salary", "starter"]], odds, history, (on or datetime.now()).date())
+    pub = det["pub"]
+    if sources is not None:
+        sources.update({int(r.id): (None if r.out else det["source"].get(r.player_name)) for r in df.itertuples()})
     return {int(r.id): (0.0 if r.out else float(pub.get(r.player_name, 0.0))) for r in df.itertuples()}
 
 
@@ -140,13 +147,16 @@ def ownership_field_size() -> int:
         return OWNERSHIP_FIELD
 
 
-def refresh_public_projection(session: Session, history, log: Log = print, on: Optional[datetime] = None) -> dict:
+def refresh_public_projection(session: Session, history, log: Log = print, on: Optional[datetime] = None, carry: Optional[Dict[int, float]] = None) -> dict:
     """
-    The public projection from the pool and props as stored, written to nba_player.pub_fpts (a second or two). The
-    field and ownership are built on it by refresh_field_ownership, which the callers run once the pool is committed.
-    Returns {players, projected}.
+    The public projection from the pool and props as stored, written to nba_player.pub_fpts with where each number came
+    from (pub_source), a second or two. The field and ownership are built on it by refresh_field_ownership, which the
+    callers run once the pool is committed. An unpriced starter (source "starter") takes our own number: `carry` (player
+    id -> the number he had as one before the pool was replaced) or his row's projection, else the ridge until the
+    projection that follows writes it (ingest._draw_games). Returns {players, projected}.
     """
-    pub = public_projection(session, history, on)
+    sources: Dict[int, Optional[str]] = {}
+    pub = public_projection(session, history, on, sources=sources)
     # a hand override of the public number (the desk's pub column) replaces the replica's for that player: the field and
     # ownership are then built on it (the field key carries pub_fpts, so the field is re-sampled)
     try:
@@ -160,13 +170,19 @@ def refresh_public_projection(session: Session, history, log: Log = print, on: O
     for p in session.query(NBAPlayer).all():
         hand = (ov.get(normalize_name(p.name)) or {}).get("pub")
         if hand is not None:
-            pub[int(p.id)] = float(hand); n_ov += 1
-        p.pub_fpts = pub.get(int(p.id), 0.0); p.pub_updated_at = now
+            pub[int(p.id)] = float(hand); sources[int(p.id)] = "hand"; n_ov += 1
+        elif sources.get(int(p.id)) == "starter":
+            from ivan.sports.nba.projection.worlds import OURS_AS_PUBLIC_SCALE
+            ours = (carry or {}).get(int(p.id)) or (OURS_AS_PUBLIC_SCALE * p.fpts_mean if (p.minutes_proj or 0) > 0 and p.fpts_mean else None)
+            if ours and float(ours) > 0:
+                pub[int(p.id)] = float(ours)
+        p.pub_fpts = pub.get(int(p.id), 0.0); p.pub_updated_at = now; p.pub_source = sources.get(int(p.id))
     if n_ov:
         log(f"public projection: {n_ov} hand override(s) applied")
     session.commit()
     n_pub = sum(1 for v in pub.values() if v > 0)
-    log(f"public projection for {n_pub} players")
+    n_st = sum(1 for v in sources.values() if v == "starter")
+    log(f"public projection for {n_pub} players" + (f" ({n_st} unpriced starter(s) on our number)" if n_st else ""))
     return dict(players=len(pub), projected=n_pub)
 
 

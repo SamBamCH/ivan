@@ -38,7 +38,8 @@ before lock. The generate step writes nothing else (no field, no ownership, sinc
 
 The field is **its own lineups** (since 2026-10-23), simulated from the fitted two-group model
 (`data/nba/models/field_two_group.json`) on the **public projection** (`pub_fpts`, the Stokastic replica),
-cached by a key made from the public projection alone so an edit to our numbers cannot move it. Every
+cached by a key made from the public projection alone so an edit to our numbers cannot move it, except through an
+unpriced starter, whose public number is our projection of him ([projections.md](projections.md#the-public-side-fieldpublic_projectionpy-fieldpublic_fieldpy)). Every
 candidate in our pool is scored against it (`contest.simulate.simulate_vs_field`). `field.cap` 10000 is
 the largest field size simulated; bigger contests are sampled down and the payout table scaled.
 

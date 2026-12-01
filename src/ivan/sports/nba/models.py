@@ -85,6 +85,7 @@ class NBAPlayer(NBABase):
     ownership       = Column(Float,     nullable=True, default=0.0)
     pub_fpts        = Column(Float,     nullable=True)      # the public's projection (Stokastic replica from the props); the field is built on it, never on ours
     pub_updated_at  = Column(DateTime,  nullable=True)
+    pub_source      = Column(String,    nullable=True)      # where pub_fpts came from: props | partial | starter (ours: an unpriced man in tonight's five) | history | hand
     # Minutes behind fpts_mean (minutes-anchored projection); None for CSV projections
     minutes_proj    = Column(Float,     nullable=True)
     # Marginal distribution as 101 quantiles (JSON list); the correlated sampler

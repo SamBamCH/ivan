@@ -136,8 +136,10 @@ venv/bin/python scripts/nba/backtest_field.py --contest-ids 197118943 --no-model
 
 The real fields of the season (every derived contest from a **final** standings export, [overnight.md](overnight.md))
 against what the field model says they should have been, rebuilt from the slate's last archive capture before lock
-exactly as the live path builds it: the public projection (`public_projection.project` on the capture's pool, the
-props posted for that night, the box scores before that day), then the two-group field
+exactly as the live path builds it: the public projection (`public_projection.project_detail` on the capture's pool
+with its starter labels, the props posted for that night, the box scores before that day; an unpriced starter takes
+our own number from the slate's first tip record, `backtest.field.ours_at_tip`, the pull toward the public undone on
+records since 2026-11-23), then the two-group field
 (`field.model.simulate_field` with `data/nba/models/field_two_group.json`) at `--field-size` entries, one per slate,
 every contest of the slate compared to it the way the sim slices one field per run. Two more columns stand beside
 it: **lock**, the ownership the desk showed when the slate locked (the `at_tip` capture's ownership column, archived
@@ -148,7 +150,7 @@ of the real top 10 the model also ranks there, and the chalk's concentration (th
 ownership) real against model; then the shape, real subsampled to the model's size against the model's field:
 lineup strength under the public projection relative to its optimal (p10/p50/p90, within 5 %/10 %), duplicate
 share, max copies, salary left. Across contests: calibration (players binned by predicted ownership against the
-real mean), bias by salary tier, by starter and by real ownership, the largest misses. Output under
+real mean), bias by salary tier, by where the public number came from (`pub_source`), by starter and by real ownership, the largest misses. Output under
 `data/nba/diagnostics/field_backtest/<stamp>/` (`report.txt`, `contests.csv`, `players.csv`, `summary.json`); the
 model field per slate is cached under `data/nba/derived/field_backtest/` by capture, public projection, parameters
 and seed, so a second run costs seconds. Findings: [notes/field_backtest_2026-11-05.md](notes/field_backtest_2026-11-05.md);
