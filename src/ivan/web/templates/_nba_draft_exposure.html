@@ -1,0 +1,22 @@
+{# tonight's drafts and my exposure across them in money (ivan.sports.nba.draft.board.exposure = scripts/nba/draft.py exposure).
+   Read again after every pick (the board's response fires draft-changed). #}
+{% set d = draft %}{% set ex = d.ex %}
+<h3 style="margin-top:0">Tonight's drafts <span class="muted">{% if ex and ex.n_drafts %}{{ ex.n_drafts }} · fees in ${{ '%.2f'|format(ex.fees) }}{% if ex.valued %} · expected winnings ${{ '%.2f'|format(ex.ev) }} on the {{ ex.valued }} finished{% endif %}{% else %}none yet{% endif %}</span></h3>
+{% if ex and ex.drafts %}
+<table class="dr-mini"><thead><tr><th>draft</th><th>contest</th><th class="n">seat</th><th class="n">picks</th><th class="n">fee</th><th class="n" title="the finished team's expected winnings against its contest's simulated field">expected</th><th class="n">cash</th><th></th></tr></thead><tbody>
+  {% for r in ex.drafts|reverse %}<tr class="{% if r.id == d.open_id %}on{% endif %}">
+    <td><a class="dr-link" hx-get="{{ root }}/draft?draft={{ r.id }}" hx-target="#draft-sec" hx-swap="innerHTML" title="open this draft's board">#{{ r.id }}</a></td>
+    <td>{{ r.contest.name }} <span class="muted">{{ '{:,}'.format(r.contest.entries) }}</span></td><td class="n">{{ r.seat }}</td>
+    <td class="n">{{ r.picks }}/{{ d.n_picks }}{% if not r.over %} <span class="muted">live</span>{% endif %}</td><td class="n">${{ '%g'|format(r.fee) }}</td>
+    <td class="n">{% if r.ev is not none %}${{ '%.2f'|format(r.ev) }}{% endif %}</td><td class="n">{% if r.cash is not none %}{{ '%.0f'|format(100 * r.cash) }}%{% endif %}</td>
+    <td>{% if r.picks == 0 %}<button class="x" hx-post="{{ root }}/draft/{{ r.id }}/delete" hx-target="#draft-sec" hx-swap="innerHTML" title="remove this draft (no pick made; scripts/nba/draft.py delete {{ r.id }})">✕</button>{% endif %}</td></tr>{% endfor %}
+</tbody></table>
+{% endif %}
+{% if ex and ex.players %}
+<h3>Exposure <span class="muted">per player: the drafts I hold him in, the fees of those teams, the expected winnings of the finished ones</span></h3>
+<div style="max-height:220px;overflow:auto"><table class="dr-mini sortable"><thead><tr><th>player</th><th>team</th><th class="n">drafts</th><th class="n">share</th><th class="n">fees in</th><th class="n">expected</th></tr></thead><tbody>
+  {% for r in ex.players %}<tr class="{% if not r.in_pool %}gone{% endif %}" {% if not r.in_pool %}title="not in the pool now: ruled out, or projected at nothing"{% endif %}>
+    <td>{{ r.name }}{% if r.status %} <span class="tag q">{{ r.status }}</span>{% endif %}</td><td>{{ r.team }}</td><td class="n" data-v="{{ r.n }}">{{ r.n }}</td><td class="n" data-v="{{ r.share }}">{{ '%.0f'|format(100 * r.share) }}%</td>
+    <td class="n" data-v="{{ r.fees }}">${{ '%.2f'|format(r.fees) }}</td><td class="n" data-v="{{ r.ev }}">${{ '%.2f'|format(r.ev) }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}

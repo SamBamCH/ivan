@@ -46,8 +46,10 @@ slate = APIRouter(prefix="/{day}/{key}")                         # every action 
 
 KEY, LABEL = "nba", "NBA"
 VIEWS = [("games", "pre-lock"), ("lateswap", "post-lock"), ("backtest", "backtest")]       # the players table is a section of pre-lock and post-lock
+if not CONSUMER:
+    VIEWS.insert(2, ("draft", "draft"))                               # the Battle Royale draft board (ivan.web.nba.draft): the producer's only
 SPORT: Optional[Sport] = None                                 # set by sport(); the frame reads it
-NOT_AN_EDIT = ("/refresh", "/reload", "/news", "/autopilot", "/login", "/publish", "/slate", "/board", "/pipeline", "/export", "/download")
+NOT_AN_EDIT = ("/refresh", "/reload", "/news", "/autopilot", "/login", "/publish", "/slate", "/board", "/pipeline", "/export", "/download", "/draft")
 
 
 # ------------------------------------------------------------------------------ the desks

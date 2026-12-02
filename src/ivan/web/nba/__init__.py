@@ -12,13 +12,14 @@ One module per concern; the routes register on the shared app when the package i
     rerun.py      the backtest view's "current code" block: the game simulation rerun from a past slate's tip record (a job), scored per layer
     backtest.py   the backtest view: the slate's games, one game drawn from its tip record with its inputs open to change, one player's distributions;
                   the folded sections (money, rerun, players), the team and contest panels, the readiness strip and the fetch jobs
+    draft.py      the Draft view: the Battle Royale draft board (new, pick, undo, the board, the exposure in money)
     knobs.py      the pipeline's knobs; edits.py the typed edits; outputs.py what the pipeline wrote
 """
 from __future__ import annotations
 
 from .core import app, desk, sport, runner, LOCK, CONSUMER, LIMITED, LIMITS, KEY, LABEL, VIEWS, LOADING, PROGRESS, DESKS, desk_for, bound, slate_url, _loaded_slate, _render, _here      # noqa: F401
 from .knobs import pipeline_form, PIPELINE_DEFAULTS, clamp_form, write_desk_config                                            # noqa: F401
-from . import edits, outputs, exposures, pipeline, lateswap, pages, team, exports, rerun, backtest                             # noqa: F401  (the routes register here)
+from . import edits, outputs, exposures, pipeline, lateswap, pages, team, exports, rerun, backtest, draft                             # noqa: F401  (the routes register here)
 from .core import slate as _slate_router
 
 app.include_router(_slate_router)                                   # every slate's actions, under /<day>/<draft group>/, once every module has registered its routes

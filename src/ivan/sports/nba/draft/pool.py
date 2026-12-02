@@ -26,7 +26,7 @@ DEFAULT = {
     "lobby_size": 6,
     "seats": [{"name": "G", "count": 2, "positions": ["PG", "SG"]}, {"name": "F/C", "count": 2, "positions": ["SF", "PF", "C"]},
               {"name": "UTIL", "count": 2}, {"name": "BENCH", "count": 1, "counted": False}],
-    "pool_size": 120, "tau": 2.5, "field_lobbies": 2000, "rollouts": 48, "candidates": 24, "contest_match": "royale",
+    "pool_size": 120, "field_lobbies": 2000, "rollouts": 48, "candidates": 24, "contest_match": "royale",
 }
 OUT = ("O", "OUT", "IR", "INJ", "SUSP")
 
@@ -77,7 +77,7 @@ def load_pool(session, dg: int, sp: Optional[D.DraftSpec] = None, size: Optional
             cols.append(col); names.append(key)
             pub.append(float(p.pub_fpts or p.dk_avg_fpts or 0.0))
             meta.append(dict(name=str(p.name), team=str(p.team), opponent=str(p.opponent or ""), position=str(p.position or ""),
-                             status=str(p.status or ""), tip=p.gametime, pub_source=p.pub_source, salary=p.salary))
+                             status=str(p.status or "") if str(p.status or "") != "None" else "", tip=p.gametime, pub_source=p.pub_source, salary=p.salary))
     if not cols:
         return D.Pool(names=[], mask=np.zeros(0, dtype=np.int64), ours=np.zeros(0), public=np.zeros(0), S=np.zeros((0, 0), dtype=np.float32), meta=[])
     Smat = np.stack(cols, axis=1)

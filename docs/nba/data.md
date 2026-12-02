@@ -69,6 +69,7 @@ data/nba/
 │   ├── projection/optimal.json     the optimal lineup per world and each player's share (field/optimal.py, scripts/nba/optimal.py), with the store stamp it was solved on
 │   ├── projection/<TEAM>.pkl       the projection store: the slate's projection per team (frame = the mapping, sim = the World's draw per player, samples = the per-world fantasy points and minutes, game = the draw's factor and lines, hist = the history-only frame, rot = the grid behind it),
 │   │                               written by whatever projects (ingest.project_team), read by the desk; mirrored to the consumer
+│   ├── drafts/<n>.json             one Battle Royale draft: my seat, its contest, every pick in order (draft/records.py; battle-royale.md)
 │   ├── input/
 │   │   ├── entries.csv             the DraftKings entries export the sim and chooser read (the desk's upload box)
 │   │   └── contest_weights.json    per-contest chooser knobs set on the desk's contests section (contest_weights.py); Choose passes it as --weights-json

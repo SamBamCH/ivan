@@ -1,0 +1,79 @@
+{# one draft's board (ivan.sports.nba.draft.board.state = scripts/nba/draft.py board ID). A click on a row gives the player to the
+   seat on the clock (POST /draft/<id>/pick with plain JSON hx-vals) and swaps this partial back into #draft-board. #}
+{% set d = draft %}{% set st = d.st %}
+{% if d.error and st %}<div class="dr-err"><b class="bad">{{ d.error }}</b></div>{% endif %}
+{% if not st %}
+  <p class="muted">{% if d.drafts %}Pick a draft above, or start a new one.{% else %}No draft yet: start one above. The board ranks the players still available by what my finished team would be worth in the contest.{% endif %}</p>
+{% else %}
+{% set c = st.contest %}
+<div class="dr-status">
+  <b>draft #{{ st.draft }}</b>
+  <span>{{ c.name }} <span class="muted">· {{ '{:,}'.format(c.entries) }} entries · ${{ '%g'|format(c.fee) }}{% if c.contest_id %} · {{ c.contest_id }}{% endif %}</span></span>
+  <span class="muted">seat {{ st.seat }}</span>
+  {% if st.over %}<span class="dr-clock">draft over</span>
+  {% else %}<span class="muted">round {{ st.round }} · pick {{ st.k + 1 }} of {{ st.n_picks }}</span>
+    <span class="dr-clock {% if st.mine %}me{% endif %}">{% if st.mine %}MY PICK{% else %}on the clock: seat {{ st.on_clock }}{% endif %}</span>
+    {% if not st.mine and st.picks_until is not none %}<span class="muted">mine in {{ st.picks_until }} pick{{ '' if st.picks_until == 1 else 's' }}</span>{% endif %}{% endif %}
+  {% if st.last %}<span class="muted">last: seat {{ st.last.seat }} took <b>{{ st.last.name }}</b></span>
+    <button hx-post="{{ root }}/draft/{{ st.draft }}/undo" hx-target="#draft-board" hx-swap="innerHTML" title="take the last pick back (scripts/nba/draft.py undo {{ st.draft }})">Undo</button>{% endif %}
+  <span class="spacer" style="flex:1"></span>
+  <span class="muted small" title="the pool is read from the projection store on every pick; the field is rebuilt when the projection or the public numbers move">
+    {% if st.info.projected_at %}projection of {{ st.info.projected_at.strftime('%H:%M:%S') }} · {{ st.info.players }} players · {{ st.info.worlds }} worlds{% endif %}{% if st.seconds is defined %} · {{ st.seconds }}s{% endif %}</span>
+</div>
+{% for w in st.warn %}<div class="dr-warn">{{ w }}</div>{% endfor %}
+{% if st.empty %}<div class="dr-err">{{ st.empty }}</div>{% else %}
+<div class="dr-cols">
+  <div>
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px">
+      <input id="draft-q" type="search" autocomplete="off" placeholder="player, team or position…" title="narrows the table; Enter takes the one row left">
+      <span class="muted small">{% if st.over %}the draft is over{% else %}a click gives the player to <b>seat {{ st.on_clock }}{% if st.mine %} (me){% endif %}</b>{% endif %}
+        {% if st.my_next is not none %} · the values are of my pick {{ st.my_next + 1 }}{% endif %}</span>
+    </div>
+    <div class="dr-scroll"><table class="dr-avail sortable" id="draft-avail"><thead><tr>
+      <th class="l">player</th><th class="l">pos</th><th class="l">team</th>
+      <th title="our projection: the mean of the World's draws (pins and the public blend in it)">ours</th>
+      <th title="the public number the other drafters are modelled on (pub_fpts)">pub</th>
+      <th title="the mean pick he goes at in the simulated lobbies">ADP</th>
+      <th title="what my finished team is expected to win in this contest when I take him at my next pick and the rest of the draft is rolled forward (the others by the pick model, my later picks by our mean)">team $</th>
+      <th title="his team $ minus the best candidate's; grey when the gap is within two standard errors (these draws cannot tell them apart)">gap</th>
+      <th title="two standard errors of the gap, over the worlds">± 2se</th>
+      <th title="the finished team's chance to cash">cash</th><th title="the finished team's chance to finish in the top 1%">top 1%</th>
+      <th title="the chance somebody takes him before my next pick">gone before</th>
+      <th title="the chance he is gone by my pick after that one, if I pass on him now">gone after</th></tr></thead>
+    <tbody>
+    {% for r in st.rows %}<tr class="{% if not r.legal %}nolegal{% endif %}{% if loop.first and r.ev is not none %} best{% endif %}{% if r.close %} close{% endif %}" data-q="{{ (r.name ~ ' ' ~ r.team ~ ' ' ~ r.pos)|lower }}"
+        {% if not st.over %}hx-post="{{ root }}/draft/{{ st.draft }}/pick" hx-vals='{{ {"player": r.key}|tojson }}' hx-target="#draft-board" hx-swap="innerHTML" hx-sync="#draft-board:drop"{% endif %}
+        title="{% if not r.legal %}my roster has no seat left for him · {% endif %}{% if not st.over %}click: taken by seat {{ st.on_clock }}{% endif %}">
+      <td class="l">{{ r.name }}{% if r.status %}<span class="tag q">{{ r.status }}</span>{% endif %}{% if r.stack %}<span class="tag" title="a player of mine is in his game">game</span>{% endif %}</td>
+      <td class="l">{{ r.pos }}</td><td class="l">{{ r.team }} <span class="muted small">{{ r.opp }}</span></td>
+      <td data-v="{{ r.ours }}">{{ '%.1f'|format(r.ours) }}</td><td data-v="{{ r.pub }}" {% if r.pub_source %}title="public number from: {{ r.pub_source }}"{% endif %}>{{ '%.1f'|format(r.pub) }}</td>
+      <td data-v="{{ r.adp }}">{{ '%.1f'|format(r.adp) }}</td>
+      <td data-v="{{ r.ev if r.ev is not none else -1 }}">{% if r.ev is not none %}<b>${{ '%.2f'|format(r.ev) }}</b>{% endif %}</td>
+      <td class="gap" data-v="{{ r.gap if r.gap is not none else -9999 }}">{% if r.gap is not none %}{{ '%+.2f'|format(r.gap) }}{% endif %}</td>
+      <td class="muted" data-v="{{ 2 * r.gap_se if r.gap_se is not none else -1 }}">{% if r.gap_se is not none %}{{ '%.2f'|format(2 * r.gap_se) }}{% endif %}</td>
+      <td data-v="{{ r.cash if r.cash is not none else -1 }}">{% if r.cash is not none %}{{ '%.0f'|format(100 * r.cash) }}%{% endif %}</td>
+      <td data-v="{{ r.top if r.top is not none else -1 }}">{% if r.top is not none %}{{ '%.1f'|format(100 * r.top) }}%{% endif %}</td>
+      <td class="gone {% if r.gone_next >= 0.5 %}hi{% endif %}" data-v="{{ r.gone_next }}">{% if st.mine %}<span class="muted">—</span>{% else %}{{ '%.0f'|format(100 * r.gone_next) }}%{% endif %}</td>
+      <td class="gone {% if r.gone_after >= 0.7 %}hi{% elif r.gone_after <= 0.3 %}lo{% endif %}" data-v="{{ r.gone_after }}">{{ '%.0f'|format(100 * r.gone_after) }}%</td>
+    </tr>{% endfor %}
+    </tbody></table></div>
+  </div>
+  <div>
+    <div class="dr-card">
+      <h3 style="margin-top:0">My team <span class="muted">seat {{ st.seat }}{% if st.my and st.my.full %} · expected ${{ '%.2f'|format(st.my.ev) }} on ${{ '%g'|format(st.my.fee) }} · cash {{ '%.0f'|format(100 * st.my.cash) }}% · {{ '%.1f'|format(st.my.mean) }} pts{% endif %}</span></h3>
+      <table class="dr-mini"><tbody>
+        {% for s in st.my_seats %}<tr class="{% if not s.player %}open{% endif %}"><td style="width:54px"><b>{{ s.seat }}</b></td>
+          {% if s.player %}<td>{{ s.player.name }}</td><td>{{ s.player.pos }}</td><td>{{ s.player.team }}</td><td class="n">{% if s.player.ours is not none %}{{ '%.1f'|format(s.player.ours) }}{% endif %}</td>
+          {% else %}<td colspan="4">open{% if not s.counted %} <span class="muted">(not counted: the lowest of the seven sits)</span>{% endif %}</td>{% endif %}</tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <div class="dr-card">
+      <h3 style="margin-top:0">The lobby</h3>
+      {% for t in st.teams %}{% if not t.mine %}<div class="dr-team {% if st.on_clock == t.seat %}clock{% endif %}">
+        <b class="seat">seat {{ t.seat }}</b>{% if st.on_clock == t.seat %} <span class="muted small">on the clock</span>{% endif %}
+        <div class="who">{% for p in t.players %}{{ p.name }} <span class="muted">{{ p.pos }}</span>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">no pick yet</span>{% endfor %}</div></div>{% endif %}{% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endif %}

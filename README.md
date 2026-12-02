@@ -37,6 +37,7 @@ against the repository root, so scripts run from anywhere.
 python scripts/serve.py                                      # the UI at http://127.0.0.1:8000: NBA, then the day, then the slate; work the teams, Publish
 python scripts/nba/generate_lineups.py 10000 8 && python scripts/nba/sim.py && python scripts/nba/choose.py --no-prompt
 python scripts/nba/lateswap.py                               # after lock
+python scripts/nba/draft.py board 1                          # a Battle Royale draft's board (the desk's Draft view; docs/nba/battle-royale.md)
 
 # NFL: the five steps (docs/nfl/pipeline.md), or the same five as buttons under http://127.0.0.1:8000/nfl/
 python scripts/nfl/ingest.py -p --update-odds true

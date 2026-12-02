@@ -59,7 +59,7 @@ def test_simulate_fills_legal_rosters_without_repeats():
 
 def test_public_order_drives_the_other_seats():
     pool = make_pool()
-    _, taken = D.simulate(SPEC, pool, [], 400, np.random.default_rng(2), tau=1.0)
+    _, taken = D.simulate(SPEC, pool, [], 400, np.random.default_rng(2), noise=D.PickNoise(optimizer_share=1.0))
     adp = taken.mean(0)
     top, low = np.argsort(-pool.public)[:10], np.argsort(-pool.public)[60:70]
     assert adp[top].mean() < 10 and adp[low].mean() > 38
@@ -121,12 +121,12 @@ def test_rank_puts_a_dominant_player_first_and_is_quick():
     out = D.rank_candidates(SPEC, pool, [], 0, fld, np.random.default_rng(6))
     assert out["cand"][0] == 40 and out["gone_after"][40] > 0.9
     pool.public[40] = pool.public.min()
-    assert out["gone_after"][np.argmax(pool.public)] > 0.9             # the public's first pick does not come back at pick 12
+    assert out["gone_after"][np.argmax(pool.public)] > 0.6             # the public's next best rarely comes back at pick 12 (the drafters on their own are loose)
     # mid-draft, off the clock: the value is of my next pick, and taken players are not candidates
     picks = [int(i) for i in np.argsort(-pool.public)[:3]]
     out = D.rank_candidates(SPEC, pool, picks, 0, fld, np.random.default_rng(7))
     assert out["at"] == 11 and not set(picks) & set(out["cand"].tolist())
-    assert out["gone_next"][np.argsort(-pool.public)[3]] > 0.9
+    assert out["gone_next"][np.argsort(-pool.public)[3]] > 0.6
 
 
 def test_roster_value_of_a_partial_team():
@@ -135,3 +135,16 @@ def test_roster_value_of_a_partial_team():
     part = D.roster_value(SPEC, pool, [0, 1], fld)
     full = D.roster_value(SPEC, pool, [0, 1, 2, 3, 4, 7, 8], fld)
     assert part["mean"] < full["mean"] and full["ev"] > part["ev"] >= 0.0
+
+
+def test_a_drafter_keeps_one_view_and_providers_are_shared():
+    pool = make_pool()
+    noise = D.PickNoise(optimizer_share=1.0, sigma_personal=0.0, sigma_provider=0.2, providers=2)
+    rng = np.random.default_rng(9)
+    prov = noise.provider_draw(len(pool), rng)
+    v = noise.views(pool.public, prov, 200, rng)
+    assert len({tuple(np.round(r, 3)) for r in v}) == 2                # no personal noise: every drafter holds one of the two providers' numbers
+    loose = D.PickNoise(optimizer_share=0.0).views(pool.public, prov, 400, rng)
+    rel = loose / pool.public - 1.0
+    assert abs(rel.std() - 0.45) < 0.02 and abs(rel.mean()) < 0.01
+    assert D.PickNoise.from_params({"optimizer_share": 0.3, "providers": 4, "fitted_at": "x"}) == D.PickNoise(optimizer_share=0.3, providers=4)

@@ -33,6 +33,7 @@
   </div>
 {% endif %}
 {% if view == 'backtest' %}{% include "_nba_backtest.html" %}{% endif %}
+{% if view == 'draft' %}<div id="draft-sec" hx-get="{{ root }}/draft" hx-trigger="load" hx-target="#draft-sec" hx-swap="innerHTML"><div class="loading"><span class="spin"></span> loading the draft board…</div></div>{% endif %}
   {% if view == 'games' %}<p class="muted" style="font-size:12px;margin-top:14px">This page reads the slate. A team's minutes, pins, starter calls and late news are edited on its page (a chip in the games strip, a name in the news table or the players table): every edit there writes the team's projection into the pool at once, so what the sim, the chooser and the other desk read is what you see. Green rows have book odds behind them; grey rows are history-only and are the ones to question. Italic history = last season's.</p>{% endif %}
 
 {% endif %}

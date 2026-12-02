@@ -54,6 +54,9 @@ they arrive: the field is cached by the public numbers, a rebuild (about 45 s) h
 and a pub edit never build it. A
 build is an ILP per lineup: about 45 seconds for 3,000 entries, 160 for 10,000, on eight workers.
 
+The same two groups are the other drafters of the Battle Royale draft board: one view of the public number per
+drafter, the best available player by it at every pick ([battle-royale.md](battle-royale.md)).
+
 `field/model.py` is the ownership model fitted on real contests only (`scripts/nba/field_model.py
 validate | fit | check`): a softmax inside each contest scaled to 800% (eight slots) over public
 features (salary, position, DK FPPG, status, Rotowire starters, the props-based public projection,

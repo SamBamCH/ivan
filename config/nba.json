@@ -76,5 +76,42 @@
   "_rotation_pool_note": "rotation_pool (2026-11-19): with rotation = stints, whether each team's rotation is drawn per world (gamesim.stints.sit_draw): a man off the bench sits the whole night with rotation_pool_scale x p_cut x the DNP share of his cut nights, a fringe man 1 - fringe_p, the count sitting held near its expectation; who plays is steered to his minutes. Gate on 13 slates: the 12-20 minute bench sits out 10% of worlds against 10% real (3% without), under its own p10 11% of nights instead of 19%, minutes MAE 5.46 against 5.49. docs/nba/notes/rotation_pool_2026-11-19.md.",
   "cuts": "all",
   "_cuts_note": "cuts (2026-11-10): the soft pool (projection/cuts.py, data/nba/models/cuts.json). all = every row but a named starter carries his own chance of being cut tonight (under 8 minutes: his recent cut rate by role); a typed minutes pin or a locked row says how long he plays when he plays, not whether the coach uses him. Every available player the plan left at zero or you dropped carries his chance of playing a few minutes. unpinned = a typed minutes pin is certain too. off = the pool is hard, as before. docs/nba/notes/minutes_distribution_2026-11-10.md."
+ },
+ "battle_royale": {
+  "_note": "DraftKings Battle Royale (docs/nba/battle-royale.md): a snake draft in a lobby, the teams enter one tournament. seats: narrow to wide; counted false = the bench (the lowest of the seven sits). The drafters' noise is the ownership field's (data/nba/models/field_two_group.json), not set here.",
+  "lobby_size": 6,
+  "seats": [
+   {
+    "name": "G",
+    "count": 2,
+    "positions": [
+     "PG",
+     "SG"
+    ]
+   },
+   {
+    "name": "F/C",
+    "count": 2,
+    "positions": [
+     "SF",
+     "PF",
+     "C"
+    ]
+   },
+   {
+    "name": "UTIL",
+    "count": 2
+   },
+   {
+    "name": "BENCH",
+    "count": 1,
+    "counted": false
+   }
+  ],
+  "pool_size": 120,
+  "field_lobbies": 2000,
+  "rollouts": 48,
+  "candidates": 24,
+  "contest_match": "royale"
  }
 }

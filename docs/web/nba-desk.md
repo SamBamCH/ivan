@@ -1,6 +1,6 @@
 # The NBA desk
 
-`src/ivan/web/nba/` (one module per concern: `core.py` the app and the Desk object, `pages.py`, `team.py`, `pipeline.py`, `lateswap.py`, `exposures.py`, `exports.py`, `rerun.py`, `backtest.py`; the desk's model is `ivan.sports.nba.desk`, no web imports; FastAPI + Jinja + htmx, templates `src/ivan/web/templates/nba_desk.html`
+`src/ivan/web/nba/` (one module per concern: `core.py` the app and the Desk object, `pages.py`, `team.py`, `pipeline.py`, `lateswap.py`, `exposures.py`, `exports.py`, `rerun.py`, `backtest.py`, `draft.py`; the desk's model is `ivan.sports.nba.desk`, no web imports; FastAPI + Jinja + htmx, templates `src/ivan/web/templates/nba_desk.html`
 and `_nba_*.html`). One page to manage a slate in the last minutes before lock, plus the pipeline
 panel, the exposures and the late swap. Mounted at `/nba` inside the one Ivan UI (`scripts/serve.py`,
 [README.md](README.md)); the login is the site's. Every link carries the mount prefix (`root`). The flow of
@@ -39,7 +39,7 @@ The frame's bar (**Ivan › NBA › day › slate › view**, [README.md](README
   ...), so two slates' pages serve side by side and a job on one never refuses a refresh of another; `/nba/desk/` goes
   to today's main held slate.
 - **View** dropdown: **pre-lock** (the slate view below, `view=games`), **post-lock** (the late swap,
-  `view=lateswap`), **backtest**. With no view in the address the slate's lock picks one (above). The old
+  `view=lateswap`), **draft** (the Battle Royale draft board, `view=draft`, on the laptop only), **backtest**. With no view in the address the slate's lock picks one (above). The old
   `view=players` and `view=exposures` links open pre-lock: the players table, with the exposures in it, is a section of
   pre-lock and post-lock.
   A team's page (below) sits one level under the slate: **Ivan › NBA › day › slate › TEAM**.
@@ -578,6 +578,40 @@ total, ownership sum or salary used, with the bins knob, and over a sampled fiel
 The section loads after the board and its switches reload only the section; a job that ends reloads the page, so it
 shows what the job wrote. While the slate refreshes it says so and comes back with the page. `GET /exposures` is the
 same section (its address before the two tables were one).
+
+## Draft (view `draft`, `_nba_draft.html`, `ivan.web.nba.draft`)
+
+The Battle Royale draft board ([../nba/battle-royale.md](../nba/battle-royale.md): the format, how a pick is
+valued, the pick model, what is unconfirmed). Not offered on a consumer desk. The board partial loads the section
+itself (`GET /draft`); nothing of the desk is built for it, each request opens its own session on the slate, and a
+draft action is not an edit for the autopilot. Every button is `ivan.sports.nba.draft.board`, the same functions as
+`scripts/nba/draft.py`:
+
+| On the page | Route | Script |
+|---|---|---|
+| **Start draft** (seat 1-6; the contest from the list, by its DraftKings id, or its entries, fee and payouts typed as `1:2500, 2:1000, 3-5:300`) | `POST /draft/new` | `draft.py new --seat N --contest ID` or `--entries N --fee F --payouts "..."` |
+| **Find contests in the lobby** | `POST /draft/contests` | `draft.py contests --fetch` |
+| a click on a player's row: he goes to the seat on the clock (the snake order says whose pick it is) | `POST /draft/<id>/pick` (`player` as plain JSON `hx-vals`) | `draft.py pick ID "name"` |
+| **Undo** | `POST /draft/<id>/undo` | `draft.py undo ID` |
+| the board itself | `GET /draft/<id>/board` | `draft.py board ID` |
+| **#n** in Tonight's drafts opens that draft; **✕** removes one with no pick | `GET /draft?draft=<id>`, `POST /draft/<id>/delete` | `draft.py list`, `draft.py delete ID` |
+| Tonight's drafts and Exposure (read again after every pick) | `GET /draft/exposure` | `draft.py exposure` |
+
+- **Status line**: the contest, my seat, the round and pick, who is on the clock (**MY PICK** in green), the last
+  pick with Undo, and the projection the board stands on (the store's time, players, worlds).
+- **The table** (`_nba_draft_board.html`): the available players, the candidates first by **team $** (my finished
+  team's expected winnings when he is taken at my next pick), with **gap** to the best and **± 2se** (grey = these
+  draws cannot tell them apart), cash and top-1% chances, **ADP** in the simulated lobbies, and the chance he is
+  **gone before** my next pick and **gone after** it. Grey rows are players my roster has no seat for (they can
+  still be clicked: someone else takes them). The search box narrows the table, Enter takes the one row left, and
+  it keeps the focus after a pick. Headers sort.
+- **My team**: seat by seat with the open ones, and its value once the seven are in. **The lobby**: the other five.
+- **Tonight's drafts / Exposure** (`_nba_draft_exposure.html`): fees in, the expected winnings of the finished
+  teams, and per player the drafts, the fees and the expected winnings riding on him.
+
+A yellow line under the status says when a recorded team does not fit the configured seats (the slot
+eligibility in `config/nba.json` `battle_royale.seats` is then wrong) or when a taken player is not in the pool.
+The drafts are files (`slates/<dg>/drafts/<n>.json`): a restarted desk shows them as they were.
 
 ## Late swap (post-lock, view `lateswap`, `_nba_lateswap.html`)
 

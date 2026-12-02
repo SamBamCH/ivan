@@ -1,0 +1,77 @@
+{# the Draft view's section (ivan.web.nba.draft.draft_section = scripts/nba/draft.py): tonight's drafts and the exposure in
+   money, the new-draft form, the open draft's board. Loaded into #draft-sec; every element names its own hx-target. #}
+{% set d = draft %}
+<style>
+  .draft h3 { font-size:14px; margin:14px 0 6px } .draft .dr-top { display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start }
+  .draft .dr-card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin-bottom:14px }
+  .draft form.dr-new { display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center; font-size:12px } .draft form.dr-new label { color:var(--muted); display:inline-flex; gap:5px; align-items:center }
+  .draft form.dr-new input, .draft form.dr-new select { font:inherit; font-size:13px; padding:4px 6px; border:1px solid #cfcfcf; border-radius:4px }
+  .draft button { font:inherit; font-size:13px; padding:5px 12px; border-radius:6px; border:1px solid var(--accent); background:#fff; color:var(--accent); cursor:pointer } .draft button.primary { background:var(--accent); color:#fff }
+  .draft button.x { border:0; color:#bbb; padding:0 4px } .draft button.x:hover { color:var(--bad) }
+  .draft .dr-err { margin:0 0 10px; padding:6px 10px; border:1px solid #fecaca; border-left:3px solid var(--bad); border-radius:6px; background:#fef2f2; font-size:13px }
+  .draft .dr-warn { margin:0 0 8px; padding:5px 10px; border:1px solid #fde68a; border-left:3px solid #eab308; border-radius:6px; background:#fefce8; font-size:12px }
+  .draft .dr-status { display:flex; gap:14px; align-items:center; flex-wrap:wrap; font-size:13px; margin-bottom:8px }
+  .draft .dr-clock { font-weight:700; padding:3px 12px; border-radius:6px; background:#f1f1f1 } .draft .dr-clock.me { background:#dcfce7; color:#166534; font-size:15px }
+  .draft .dr-cols { display:grid; grid-template-columns:minmax(0, 3fr) minmax(300px, 1fr); gap:18px; align-items:start } @media (max-width:1200px) { .draft .dr-cols { grid-template-columns:1fr } }
+  .draft input#draft-q { font:inherit; font-size:14px; padding:5px 8px; width:260px; border:1px solid var(--accent); border-radius:6px }
+  .draft table.dr-avail { border-collapse:collapse; width:100%; font-size:13px } .draft table.dr-avail th { font-size:11px; color:var(--muted); text-align:right; padding:3px 6px; border-bottom:1px solid var(--line); white-space:nowrap } .draft table.dr-avail th.l { text-align:left }
+  .draft table.dr-avail td { padding:3px 6px; border-bottom:1px solid var(--line); text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap } .draft table.dr-avail td.l { text-align:left }
+  .draft table.dr-avail tbody tr { cursor:pointer } .draft table.dr-avail tbody tr:hover td { background:#eef4ff } .draft table.dr-avail tr.nolegal td { color:#aaa } .draft table.dr-avail tr.best td { background:#f0fbf3 } .draft table.dr-avail tr.close td.gap { color:var(--muted) }
+  .draft table.dr-avail td.gone.hi { color:var(--bad); font-weight:600 } .draft table.dr-avail td.gone.lo { color:var(--ok) } .draft .tag { font-size:10px; font-weight:700; padding:0 5px; border-radius:8px; margin-left:4px; background:#eef4ff; color:var(--accent) } .draft .tag.q { background:#fef3c7; color:#92400e }
+  .draft .dr-scroll { max-height:70vh; overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--card) } .draft table.dr-avail thead th { position:sticky; top:0; background:var(--card); z-index:1 }
+  .draft table.dr-mini { border-collapse:collapse; font-size:12px; width:100% } .draft table.dr-mini td, .draft table.dr-mini th { padding:2px 6px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap } .draft table.dr-mini td.n, .draft table.dr-mini th.n { text-align:right; font-variant-numeric:tabular-nums }
+  .draft table.dr-mini tr.open td { color:#bbb } .draft table.dr-mini tr.on td { background:#eef4ff } .draft table.dr-mini tr.gone td { color:var(--bad) }
+  .draft .dr-team { margin-bottom:8px } .draft .dr-team.mine { border-left:3px solid var(--ok); padding-left:8px } .draft .dr-team.clock b.seat { color:var(--accent) } .draft .dr-team .who { font-size:12px }
+  .draft a.dr-link { color:var(--accent); cursor:pointer; text-decoration:none; font-weight:600 }
+</style>
+<div class="draft" id="draft">
+  {% if d.error %}<div class="dr-err"><b class="bad">{{ d.error }}</b></div>{% endif %}
+  <div class="dr-top">
+    <div class="dr-card" style="flex:1 1 520px">
+      <h3 style="margin-top:0">New draft <span class="muted">a Battle Royale draft tied to its DraftKings contest: the field is simulated at that contest's size and payouts</span></h3>
+      <form class="dr-new" hx-post="{{ root }}/draft/new" hx-target="#draft-sec" hx-swap="innerHTML">
+        <label title="my seat in the lobby: seat 1 picks first, the order turns round every round">seat
+          <select name="seat">{% for i in range(1, d.lobby + 1) %}<option value="{{ i }}" {% if d.form.seat == i %}selected{% endif %}>{{ i }}</option>{% endfor %}</select></label>
+        {% if d.listed %}<label title="the Battle Royale contests on file for this slate">contest
+          <select name="contest_pick"><option value="">by id or by hand…</option>{% for c in d.listed %}<option value="{{ c.contest_id }}">{{ c.name }} · ${{ '%g'|format(c.fee) }} · {{ '{:,}'.format(c.entries) }} entries</option>{% endfor %}</select></label>{% endif %}
+        <label title="the contest's id on DraftKings (the number in its address): its size, fee and payouts are fetched">contest id <input name="contest_id" value="{{ d.form.contest_id or '' }}" size="11" inputmode="numeric"></label>
+        <span class="muted">or by hand:</span>
+        <label>entries <input name="entries" value="{{ d.form.entries or '' }}" size="6" inputmode="numeric"></label>
+        <label>fee $ <input name="fee" value="{{ d.form.fee or '' }}" size="4"></label>
+        <label title="rank or rank range : prize, e.g. 1:2500, 2:1000, 3-5:300, 6-20:60">payouts <input name="payouts" value="{{ d.form.payouts or '' }}" size="34" placeholder="1:2500, 2:1000, 3-5:300, 6-20:60"></label>
+        <button class="primary" title="start the draft and open its board (scripts/nba/draft.py new)">Start draft</button>
+      </form>
+      <form class="dr-new" style="margin-top:6px" hx-post="{{ root }}/draft/contests" hx-target="#draft-sec" hx-swap="innerHTML">
+        <button title="read the DraftKings lobby for this slate's Battle Royale contests (name or game type holds '{{ d.cfg.contest_match }}'; scripts/nba/draft.py contests --fetch; free)">Find contests in the lobby</button>
+        <span class="muted">{{ d.listed|length }} on file</span>
+      </form>
+    </div>
+    <div class="dr-card" style="flex:1 1 420px" id="draft-exposure" hx-get="{{ root }}/draft/exposure" hx-trigger="draft-changed from:body" hx-target="#draft-exposure" hx-swap="innerHTML">
+      {% include "_nba_draft_exposure.html" %}
+    </div>
+  </div>
+  <div id="draft-board">{% include "_nba_draft_board.html" %}</div>
+</div>
+<script>
+  // the board's search box: type a few letters, the table narrows; Enter takes the one row left; the box keeps the focus after a pick
+  if (!window.draftInit) {
+    window.draftInit = true;
+    const filter = () => {
+      const q = document.getElementById("draft-q"), t = document.getElementById("draft-avail"); if (!q || !t) return;
+      const s = q.value.toLowerCase().trim();
+      t.querySelectorAll(":scope > tbody > tr").forEach(tr => { tr.style.display = (!s || tr.dataset.q.includes(s)) ? "" : "none"; });
+    };
+    document.body.addEventListener("input", e => { if (e.target.id === "draft-q") filter(); });
+    document.body.addEventListener("keydown", e => {
+      if (e.target.id !== "draft-q" || e.key !== "Enter") return;
+      e.preventDefault();
+      const rows = Array.from(document.querySelectorAll("#draft-avail > tbody > tr")).filter(tr => tr.style.display !== "none");
+      if (rows.length === 1) rows[0].click();
+    });
+    document.body.addEventListener("htmx:afterSwap", e => {
+      const t = e.detail.target; if (!t || (t.id !== "draft-board" && t.id !== "draft-sec")) return;
+      const q = document.getElementById("draft-q"); if (q) { q.value = ""; q.focus(); }
+    });
+  }
+  (() => { const q = document.getElementById("draft-q"); if (q) q.focus(); })();
+</script>
