@@ -22,6 +22,14 @@
   .draft table.dr-mini { border-collapse:collapse; font-size:12px; width:100% } .draft table.dr-mini td, .draft table.dr-mini th { padding:2px 6px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap } .draft table.dr-mini td.n, .draft table.dr-mini th.n { text-align:right; font-variant-numeric:tabular-nums }
   .draft table.dr-mini tr.open td { color:#bbb } .draft table.dr-mini tr.on td { background:#eef4ff } .draft table.dr-mini tr.gone td { color:var(--bad) }
   .draft .dr-team { margin-bottom:8px } .draft .dr-team.mine { border-left:3px solid var(--ok); padding-left:8px } .draft .dr-team.clock b.seat { color:var(--accent) } .draft .dr-team .who { font-size:12px }
+  .draft .dr-gridcard { padding:6px 8px; overflow-x:auto } .draft table.dr-grid { border-collapse:separate; border-spacing:3px; width:100%; table-layout:fixed; font-size:12px }
+  .draft table.dr-grid th { font-size:11px; color:var(--muted); font-weight:600; padding:1px 4px; text-align:left } .draft table.dr-grid th.mine { color:var(--ok) } .draft table.dr-grid th.clock { color:var(--accent) } .draft table.dr-grid th.rd { width:44px; white-space:nowrap }
+  .draft table.dr-grid td { position:relative; height:34px; padding:2px 6px 2px 22px; border:1px solid var(--line); border-radius:5px; background:#fafafa; overflow:hidden; white-space:nowrap; vertical-align:middle }
+  .draft table.dr-grid td.mine { background:#f0fbf3; border-color:#bbf7d0 } .draft table.dr-grid td.filled { cursor:pointer; background:#fff } .draft table.dr-grid td.filled.mine { background:#dcfce7 } .draft table.dr-grid td.filled:hover { border-color:var(--accent) }
+  .draft table.dr-grid td.current { border:2px solid var(--accent); background:#eef4ff } .draft table.dr-grid td.current.mine { border-color:var(--ok); background:#bbf7d0 } .draft table.dr-grid td.fixing { border:2px dashed #eab308; background:#fefce8 } .draft table.dr-grid td.outside .nm { color:var(--bad) }
+  .draft table.dr-grid .pn { position:absolute; left:4px; top:2px; font-size:9px; color:var(--muted); font-variant-numeric:tabular-nums } .draft table.dr-grid .nm { display:block; font-weight:600; overflow:hidden; text-overflow:ellipsis; line-height:15px } .draft table.dr-grid .ps { display:block; font-size:10px; color:var(--muted); line-height:12px }
+  .draft table.dr-grid td.current .nm { color:var(--accent); font-weight:700 } .draft .dr-fix button { margin-left:10px; padding:2px 10px }
+  .draft .dr-night { font-size:12px; margin-top:8px; padding-top:8px; border-top:1px dashed var(--line) }
   .draft a.dr-link { color:var(--accent); cursor:pointer; text-decoration:none; font-weight:600 }
 </style>
 <div class="draft" id="draft">
@@ -45,6 +53,15 @@
         <button title="read the DraftKings lobby for this slate's Battle Royale contests (name or game type holds '{{ d.cfg.contest_match }}'; scripts/nba/draft.py contests --fetch; free)">Find contests in the lobby</button>
         <span class="muted">{{ d.listed|length }} on file</span>
       </form>
+      <div class="dr-night" title="the draft room lists every game of the night; the board's pool is every held slate of the day">
+        <b>Tonight's games:</b> the pool is read from slate{{ '' if d.night.slates|length == 1 else 's' }} {{ d.night.slates|join(', ') }}.
+        {% if d.night.loading %}<span class="warn"><span class="spin"></span> loading the night's other slates (the bar's job strip has the progress; the board picks them up as they arrive)</span>
+        {% elif d.night.missing %}<b class="bad">{{ d.night.missing|length }} slate{{ '' if d.night.missing|length == 1 else 's' }} of tonight not held</b>
+          ({% for m in d.night.missing %}{{ m.lock.strftime('%H:%M') }}{% if m.games %} · {{ m.games }} games{% endif %}{% if m.title %} · {{ m.title }}{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}): their games have no players on the board.
+          <form style="display:inline" hx-post="{{ root }}/draft/night" hx-target="#draft-sec" hx-swap="innerHTML">
+            <button class="primary" title="load every classic slate of tonight this machine does not hold, each into its own directory, projected (scripts/nba/draft.py night; free: no props are fetched, so those players are projected from history until their slate is refreshed with odds)">Load every game tonight</button></form>
+        {% else %}<span class="ok">every classic slate the lobby lists for tonight is held.</span>{% endif %}
+      </div>
     </div>
     <div class="dr-card" style="flex:1 1 420px" id="draft-exposure" hx-get="{{ root }}/draft/exposure" hx-trigger="draft-changed from:body" hx-target="#draft-exposure" hx-swap="innerHTML">
       {% include "_nba_draft_exposure.html" %}

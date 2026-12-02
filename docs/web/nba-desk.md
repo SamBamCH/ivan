@@ -592,20 +592,31 @@ draft action is not an edit for the autopilot. Every button is `ivan.sports.nba.
 | **Start draft** (seat 1-6; the contest from the list, by its DraftKings id, or its entries, fee and payouts typed as `1:2500, 2:1000, 3-5:300`) | `POST /draft/new` | `draft.py new --seat N --contest ID` or `--entries N --fee F --payouts "..."` |
 | **Find contests in the lobby** | `POST /draft/contests` | `draft.py contests --fetch` |
 | a click on a player's row: he goes to the seat on the clock (the snake order says whose pick it is) | `POST /draft/<id>/pick` (`player` as plain JSON `hx-vals`) | `draft.py pick ID "name"` |
+| **not listed** box + **Taken**: a drafted player who is not in the table (his game is on no held slate) | `POST /draft/<id>/pick` with `outside=1` | `draft.py pick ID "name" --outside` |
 | **Undo** | `POST /draft/<id>/undo` | `draft.py undo ID` |
+| a filled cell of the draft grid, then a player: that pick is corrected in place, the others stand | `GET /draft/<id>/board?fix=K`, `POST /draft/<id>/pick` with `at=K` | `draft.py pick ID "name" --at K` |
+| **Load every game tonight** (shown when the lobby lists a classic slate of the day this machine does not hold; a job) | `POST /draft/night` | `draft.py night` (`--odds` fetches their props too) |
 | the board itself | `GET /draft/<id>/board` | `draft.py board ID` |
 | **#n** in Tonight's drafts opens that draft; **✕** removes one with no pick | `GET /draft?draft=<id>`, `POST /draft/<id>/delete` | `draft.py list`, `draft.py delete ID` |
 | Tonight's drafts and Exposure (read again after every pick) | `GET /draft/exposure` | `draft.py exposure` |
 
 - **Status line**: the contest, my seat, the round and pick, who is on the clock (**MY PICK** in green), the last
   pick with Undo, and the projection the board stands on (the store's time, players, worlds).
+- **Games line**: the games the pool covers and the slates they were read from. The draft room holds every game of
+  the night; the pool is every held slate of the day, so a game missing from this line has no projection until its
+  slate is loaded.
 - **The table** (`_nba_draft_board.html`): the available players, the candidates first by **team $** (my finished
   team's expected winnings when he is taken at my next pick), with **gap** to the best and **± 2se** (grey = these
   draws cannot tell them apart), cash and top-1% chances, **ADP** in the simulated lobbies, and the chance he is
   **gone before** my next pick and **gone after** it. Grey rows are players my roster has no seat for (they can
   still be clicked: someone else takes them). The search box narrows the table, Enter takes the one row left, and
   it keeps the focus after a pick. Headers sort.
-- **My team**: seat by seat with the open ones, and its value once the seven are in. **The lobby**: the other five.
+- **The draft grid** (above the table): a row per round, a column per seat, every pick in its cell with its pick number,
+  the arrow at the left the way the round runs; my column is green, the cell on the clock outlined. It is laid out as
+  the draft room's own board, so a pick recorded for the wrong seat or a missed pick shows at a glance. Clicking a
+  filled cell puts the board in correction mode (amber banner, Cancel): the next player clicked, or typed in the not
+  listed box, replaces that pick.
+- **My team**: seat by seat with the open ones, and its value once the seven are in.
 - **Tonight's drafts / Exposure** (`_nba_draft_exposure.html`): fees in, the expected winnings of the finished
   teams, and per player the drafts, the fees and the expected winnings riding on him.
 

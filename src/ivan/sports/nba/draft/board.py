@@ -4,6 +4,7 @@ What the desk's Draft view (ivan.web.nba.draft) and scripts/nba/draft.py both ca
 
     new(session, dg, seat, contest)       start a draft in a contest from seat 1-6 -> its record
     pick(session, dg, draft_id, name)     the player goes to whoever is on the clock (the snake order says who)
+    replace(session, dg, draft_id, k, name)   correct one earlier pick in place
     undo(dg, draft_id)                    take the last pick back
     state(session, dg, rec)               the board: who is on the clock, the available players in the board's order (each
                                           candidate's finished-team value when taken at my next pick), the six teams, my team
@@ -87,10 +88,13 @@ def _record(dg: int, draft_id: int) -> dict:
     return rec
 
 
-def resolve(session, pool: D.Pool, name: str) -> tuple:
+def resolve(session, pool: D.Pool, name: str, dg: Optional[int] = None, outside: bool = False) -> tuple:
     """A typed or clicked name -> (the pool's key, the name as shown, in the pool). The key itself, else the one pool player
-    whose name holds the text, else a slate player outside the pool (ruled out or projected at nothing: he can still be
-    taken by somebody)."""
+    whose name holds the text, else a player of one of the night's held slates outside the pool (ruled out or projected at
+    nothing: he can still be taken by somebody). `outside`: a name found nowhere is recorded as typed (a player of a game
+    no held slate covers); without it that is an error, so a typo is not a pick."""
+    from ivan.sports.nba import slates as S
+    from ivan.sports.nba.draft.pool import night_slates
     key = normalize_name(str(name))
     idx = pool.index()
     if key in idx:
@@ -103,11 +107,22 @@ def resolve(session, pool: D.Pool, name: str) -> tuple:
     for p in session.query(NBAPlayer).all():
         if normalize_name(str(p.name)) == key:
             return key, str(p.name), False
-    raise ValueError(f"'{name}' is not a player on this slate")
+    for other in (night_slates(int(dg))[1:] if dg is not None else []):
+        sess = S.session(other)
+        try:
+            for (nm,) in sess.query(NBAPlayer.name).all():
+                if normalize_name(str(nm)) == key:
+                    return key, str(nm), False
+        finally:
+            sess.close()
+    if outside and key:
+        return key, str(name).strip(), False
+    raise ValueError(f"'{name}' is not a player on tonight's held slates (a player of a game no held slate covers: record him as not listed)")
 
 
-def pick(session, dg: int, draft_id: int, name: str) -> dict:
-    """Give the player to the seat on the clock. Raises ValueError when the draft is over, the player is unknown or taken."""
+def pick(session, dg: int, draft_id: int, name: str, outside: bool = False) -> dict:
+    """Give the player to the seat on the clock. Raises ValueError when the draft is over, the player is unknown or taken.
+    `outside`: record a name no held slate knows (a player of a game without a projection)."""
     with LOCK:
         rec = _record(dg, draft_id)
         sp = _spec()
@@ -115,7 +130,7 @@ def pick(session, dg: int, draft_id: int, name: str) -> dict:
         if k >= sp.n_picks:
             raise ValueError(f"draft {draft_id} is over ({sp.n_picks} picks)")
         pool = load_pool(session, int(dg), sp)
-        key, shown, in_pool = resolve(session, pool, name)
+        key, shown, in_pool = resolve(session, pool, name, dg=int(dg), outside=outside)
         if any(p["player"] == key for p in rec["picks"]):
             raise ValueError(f"{shown} is already taken in draft {draft_id}")
         seat = sp.seat_of_pick(k)
@@ -127,6 +142,23 @@ def pick(session, dg: int, draft_id: int, name: str) -> dict:
             except Exception:   # noqa: BLE001 - the pick is recorded whatever the board could say
                 pass
         rec["picks"].append(dict(k=k, seat=seat + 1, player=key, name=shown, at=datetime.now().isoformat(timespec="seconds")))
+        return R.save(int(dg), rec)
+
+
+def replace(session, dg: int, draft_id: int, k: int, name: str, outside: bool = False) -> dict:
+    """Correct pick k (0-based) in place: the player recorded there becomes `name`, every other pick stands. For a click that
+    went to the wrong row, found a few picks later: no undoing back to it."""
+    with LOCK:
+        rec = _record(dg, draft_id)
+        k = int(k)
+        if not 0 <= k < len(rec["picks"]):
+            raise ValueError(f"draft {draft_id} has no pick {k + 1} yet ({len(rec['picks'])} made)")
+        pool = load_pool(session, int(dg), _spec())
+        key, shown, _ = resolve(session, pool, name, dg=int(dg), outside=outside)
+        if any(p["player"] == key for i, p in enumerate(rec["picks"]) if i != k):
+            raise ValueError(f"{shown} is already taken in draft {draft_id}")
+        was = rec["picks"][k]["name"]
+        rec["picks"][k].update(player=key, name=shown, corrected_from=was, at=datetime.now().isoformat(timespec="seconds"))
         return R.save(int(dg), rec)
 
 
@@ -160,6 +192,7 @@ def state(session, dg: int, rec: dict, pool: Optional[D.Pool] = None, log: Optio
                  within two standard errors), cash, top, first, gone_next, gone_after, legal (my roster can seat him), stack
                  (a player of mine is in his game)
         teams    six teams: seat, mine, players [{name, pos, team, seat_name, k, in_pool}]
+        grid     the draft grid: [{round, forward (the order runs seat 1 -> 6), cells by seat: {k, n, seat, mine, current, name, pos, team}}]
         my       my team's value (roster_value; meaningful once `full`); my_seats: my team seat by seat, the open seats too
         info     the pool: players, worlds, projected_at; field: teams, cash line, first line
         warn     things to know (a pick outside the pool, a roster the config's seats do not fit)
@@ -200,9 +233,23 @@ def state(session, dg: int, rec: dict, pool: Optional[D.Pool] = None, log: Optio
             out["warn"].append(f"seat {seat + 1}'s players do not fit the seats in config battle_royale.seats: check the slot eligibility against DraftKings")
         teams.append(dict(seat=seat + 1, mine=seat == my, players=players, fits=fits))
     out["teams"] = teams
+    # the draft grid: a row per round, a column per seat, every pick in its cell (the room's own board, to keep in step with it)
+    by_k = {int(p["k"]): p for p in rec["picks"]}
+    grid = []
+    for r in range(sp.rounds):
+        cells = [None] * sp.lobby_size
+        for i in range(sp.lobby_size):
+            kk = r * sp.lobby_size + i
+            seat = sp.seat_of_pick(kk)
+            p = by_k.get(kk)
+            m = pool.meta[idx[p["player"]]] if p is not None and p["player"] in idx else {}
+            cells[seat] = dict(k=kk, n=kk + 1, seat=seat + 1, mine=seat == my, current=(kk == k and not over), name=p["name"] if p else None,
+                               pos=m.get("position", ""), team=m.get("team", ""), in_pool=bool(p is not None and p["player"] in idx))
+        grid.append(dict(round=r + 1, forward=r % 2 == 0, cells=cells))
+    out["grid"] = grid
     outside = [p["name"] for p in rec["picks"] if p["player"] not in idx]
     if outside:
-        out["warn"].append(f"taken but not in the pool (ruled out, or projected at nothing): {', '.join(outside)}")
+        out["warn"].append(f"taken but not in the pool (ruled out, projected at nothing, or of a game no held slate covers): {', '.join(outside)}")
     my_idx = [idx[p["player"]] for p in rec["picks"] if int(p["seat"]) - 1 == my and p["player"] in idx]
     out["my"] = dict(D.roster_value(sp, pool, my_idx, fld), n=len(my_idx), fee=float(contest.fee), full=len(my_idx) >= sp.rounds)
     mine_team = teams[my]["players"]

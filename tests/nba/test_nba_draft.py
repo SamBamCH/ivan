@@ -128,6 +128,79 @@ def test_exposure_is_in_money_and_values_finished_teams_only(slate):
     assert st["over"] and st["on_clock"] is None and st["my"]["full"] and all(t["fits"] and len(t["players"]) == 7 for t in st["teams"])
 
 
+def test_the_pool_is_the_whole_night_and_a_player_of_no_held_slate_can_be_recorded(slate, tmp_path):
+    late, other_day = DG + 1, DG + 2                                   # a later slate of the same evening, and one of another day
+    rng = np.random.default_rng(1)
+    for dg, lock, pairs in ((late, datetime(2026, 12, 2, 21, 0), [("EEE", "FFF"), ("FFF", "EEE"), ("AAA", "BBB")]),
+                            (other_day, datetime(2026, 12, 3, 18, 0), [("GGG", "HHH")])):
+        S.create(dg, lock=lock, history=tmp_path / "hist.sqlite")
+        sess = S.session(dg, history=tmp_path / "hist.sqlite")
+        with S.using(dg):
+            for t, (team, opp) in enumerate(pairs):
+                names = [f"{team.lower()} late{j}" for j in range(4)]
+                for j, name in enumerate(names):
+                    sess.add(NBAPlayer(id=1000 * (dg - DG) + 10 * t + j, name=name, team=team, opponent=opp, position=POS[j], roster_slot_id=1, gametime=lock,
+                                       salary=8000, pub_fpts=60.0 - j, draft_group_id=dg))
+                fpts = np.clip(60.0 - np.arange(4) + rng.normal(0, 5, (250, 4)), 0, None).astype(np.float32)
+                store.save(store.record(team, pd.DataFrame(index=names), pd.DataFrame(index=names), {}, dg, n_worlds=250, samples=dict(names=names, pids=[0, 1, 2, 3], fpts=fpts, minutes=fpts * 0)))
+            sess.commit()
+        sess.close()
+    assert P.night_slates(DG) == [DG, late]
+    pool = P.load_pool(slate, DG)
+    teams = {m["team"] for m in pool.meta}
+    assert {"EEE", "FFF"} <= teams and "GGG" not in teams and pool.S.shape[0] == 250          # the night's worlds: the fewest any slate holds
+    assert "eee late0" in pool.names and "aaa late0" not in pool.names and "aaa player0" in pool.names   # AAA is read from this slate, not the later one
+    assert pool.meta[pool.index()["eee late0"]]["slate"] == late
+    info = P.pool_info(DG, pool)
+    assert info["slates"] == [DG, late] and "EEE-FFF" in info["games"] and len(info["games"]) == 3
+    B.new(slate, DG, 1, C.by_hand(4704, 5, PAYOUTS))
+    with pytest.raises(ValueError):
+        B.pick(slate, DG, 1, "Somebody Unlisted")                      # on no held slate: not a pick unless said so
+    rec = B.pick(slate, DG, 1, "Somebody Unlisted", outside=True)
+    assert rec["picks"][0]["name"] == "Somebody Unlisted"
+    rec = B.pick(slate, DG, 1, "eee late0")
+    st = B.state(slate, DG, rec)
+    assert st["k"] == 2 and any("Somebody Unlisted" in w for w in st["warn"]) and all(r["key"] != "eee late0" for r in st["rows"])
+
+
+def test_the_board_template_renders_the_state_and_posts_plain_json(slate):
+    from pathlib import Path
+    from jinja2 import Environment, FileSystemLoader
+    import ivan.web as web
+    rec = B.new(slate, DG, 1, C.by_hand(4704, 5, PAYOUTS))
+    st = B.state(slate, DG, rec)
+    env = Environment(loader=FileSystemLoader(Path(web.__file__).parent / "templates"), autoescape=True)
+    html = env.get_template("_nba_draft_board.html").render(root="/nba/2026-12-02/990001", draft=dict(st=st, error=None, drafts=[1], open_id=1))
+    assert "MY PICK" in html and html.count('hx-post="/nba/2026-12-02/990001/draft/1/pick"') == len(st["rows"]) + 1      # every row, and the not-listed box
+    assert "hx-vals='{\"player\": \"" + st["rows"][0]["key"] + "\"}'" in html and 'hx-target="#draft-board"' in html and "js:" not in html
+    assert f"{len(st['info']['games'])} games" in html and 'name="outside" value="1"' in html
+    # the draft grid: a cell per pick, the one on the clock marked; a filled cell opens the correction mode
+    assert html.count('<span class="pn">') == 42 and html.count("current") >= 1 and "?fix=" not in html
+    rec = B.pick(slate, DG, 1, st["rows"][0]["key"]); rec = B.pick(slate, DG, 1, st["rows"][1]["key"])
+    st = B.state(slate, DG, rec)
+    assert [c["name"] for c in st["grid"][0]["cells"][:3]] == [rec["picks"][0]["name"], rec["picks"][1]["name"], None] and st["grid"][0]["cells"][2]["current"]
+    assert [c["n"] for c in st["grid"][1]["cells"]] == [12, 11, 10, 9, 8, 7] and not st["grid"][1]["forward"]      # the second round runs back
+    html = env.get_template("_nba_draft_board.html").render(root="/r", draft=dict(st=st, error=None, drafts=[1], open_id=1, fix=1))
+    assert "Correcting pick 1" in html and '{"at": 1, "player": ' in html and html.count("?fix=") == 2
+    # correcting pick 1 in place: the others stand, a taken player is refused
+    third = st["rows"][0]["key"]
+    with pytest.raises(ValueError):
+        B.replace(slate, DG, 1, 0, rec["picks"][1]["player"])
+    with pytest.raises(ValueError):
+        B.replace(slate, DG, 1, 5, third)
+    rec2 = B.replace(slate, DG, 1, 0, third)
+    assert rec2["picks"][0]["player"] == third and rec2["picks"][0]["corrected_from"] == rec["picks"][0]["name"] and rec2["picks"][1] == rec["picks"][1] and len(rec2["picks"]) == 2
+    st = B.state(slate, DG, rec2)
+    assert any(r["key"] == rec["picks"][0]["player"] for r in st["rows"]) and all(r["key"] != third for r in st["rows"])
+
+
+def test_the_night_lists_the_lobbys_slates_of_the_day_not_held(slate):
+    from ivan.sports.nba.draft import night as N
+    lobby = [dict(id=DG, lock=datetime(2026, 12, 2, 18, 0), games=2), dict(id=DG + 7, lock=datetime(2026, 12, 2, 21, 0), games=3, title="Night"),
+             dict(id=DG + 8, lock=datetime(2026, 12, 3, 18, 0), games=5), dict(id=DG + 9, lock=None)]
+    assert [(m["id"], m["games"], m["title"]) for m in N.missing(DG, lobby)] == [(DG + 7, 3, "Night")]
+
+
 def test_seating_reports_a_team_the_seats_do_not_fit():
     sp = P.spec({})
     names, fits = D.seating(sp, [sp.mask(["C"]), sp.mask(["PG"]), sp.mask(["PG", "SF"]), sp.mask(["C"]), sp.mask(["C"])])

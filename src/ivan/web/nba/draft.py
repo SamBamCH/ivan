@@ -5,8 +5,11 @@ ivan.sports.nba.draft.board's, the same functions scripts/nba/draft.py calls:
     GET  /draft                  the section: tonight's drafts, the exposure in money, the new-draft form, the open draft's board
     POST /draft/new              start a draft (seat, a contest id or the contest typed by hand)       draft.py new
     POST /draft/contests         read the lobby for the slate's Battle Royale contests                 draft.py contests --fetch
-    GET  /draft/{id}/board       one draft's board                                                     draft.py board ID
+    POST /draft/night            load tonight's classic slates not held, so every game is on the board    draft.py night
+    GET  /draft/{id}/board       one draft's board (fix=K: the next click corrects pick K)             draft.py board ID
     POST /draft/{id}/pick        the player goes to whoever is on the clock                            draft.py pick ID NAME
+                                 (at=K: correct pick K in place)                                       draft.py pick ID NAME --at K
+                                 (outside=1: a name no held slate knows, the not-listed box)         draft.py pick ID NAME --outside
     POST /draft/{id}/undo        take the last pick back                                               draft.py undo ID
     POST /draft/{id}/delete      remove a draft started by mistake                                     draft.py delete ID
     GET  /draft/exposure         the exposure table alone (it follows every pick)                      draft.py exposure
@@ -34,7 +37,26 @@ def _dg(request: Request) -> int:
     return int(dg)
 
 
-def draft_ctx(dg: int, draft_id: Optional[int] = None, error: Optional[str] = None, form: Optional[dict] = None, board: bool = True) -> dict:
+def _night(dg: int) -> dict:
+    """The night for the draft: the held slates the pool is read from, and the lobby's classic slates of the day not held yet
+    (from the desk's cached lobby: no request to DraftKings on a page render)."""
+    from ivan.sports.nba.draft.pool import night_slates
+    from .core import LOBBY, _active
+    day = S.read_meta(dg).get("day")
+    miss = []
+    try:
+        for key, v in LOBBY.lobby_slates().items():
+            lock = v.get("lock")
+            if lock is not None and day and lock.date().isoformat() == str(day)[:10] and not S.holds(int(key)):
+                miss.append(dict(id=int(key), lock=lock, games=v.get("games"), title=v.get("title") or ""))
+    except Exception:   # noqa: BLE001 - the lobby is a hint here
+        pass
+    job = next((j for j in _active(dg) if (j.meta or {}).get("step") == "draft_night"), None)
+    return dict(slates=night_slates(dg), missing=sorted(miss, key=lambda r: r["lock"]), loading=job is not None)
+
+
+def draft_ctx(dg: int, draft_id: Optional[int] = None, error: Optional[str] = None, form: Optional[dict] = None, board: bool = True,
+              fix: Optional[int] = None) -> dict:
     """What the section renders: drafts (the slate's records, newest first), ex (the exposure), listed (the Battle Royale
     contests on file), st (the open draft's board: the one asked for, else the newest still being drafted), cfg."""
     from ivan.sports.nba.draft import board as B
@@ -63,7 +85,7 @@ def draft_ctx(dg: int, draft_id: Optional[int] = None, error: Optional[str] = No
         except Exception:   # noqa: BLE001 - a slate file without the contest table yet
             listed = []
         return dict(draft=dict(drafts=[dict(id=int(r["id"]), seat=int(r["seat"]), picks=len(r["picks"]), over=len(r["picks"]) >= sp.n_picks, contest=r["contest"]) for r in recs],
-                               ex=ex, listed=listed, st=st, open_id=int(rec["id"]) if rec is not None else None, error=error, form=form or {},
+                               ex=ex, listed=listed, st=st, fix=fix, night=_night(dg), open_id=int(rec["id"]) if rec is not None else None, error=error, form=form or {},
                                lobby=sp.lobby_size, n_picks=sp.n_picks, cfg=settings()))
     finally:
         session.close()
@@ -73,8 +95,8 @@ def _section(request: Request, dg: int, draft_id: Optional[int] = None, error: O
     return _render(request, "_nba_draft.html", **draft_ctx(dg, draft_id, error, form))
 
 
-def _board(request: Request, dg: int, draft_id: int, error: Optional[str] = None):
-    resp = _render(request, "_nba_draft_board.html", **draft_ctx(dg, draft_id, error))
+def _board(request: Request, dg: int, draft_id: int, error: Optional[str] = None, fix: Optional[int] = None):
+    resp = _render(request, "_nba_draft_board.html", **draft_ctx(dg, draft_id, error, fix=fix))
     resp.headers["HX-Trigger"] = "draft-changed"                      # the exposure table and the drafts list read again
     return resp
 
@@ -136,18 +158,36 @@ def draft_new(request: Request, seat: int = Form(...), contest_id: str = Form(""
 
 
 @slate.get("/draft/{draft_id}/board", response_class=HTMLResponse)
-def draft_board(request: Request, draft_id: int):
-    return _render(request, "_nba_draft_board.html", **draft_ctx(_dg(request), draft_id))
+def draft_board(request: Request, draft_id: int, fix: Optional[int] = None):
+    """fix=K (a pick number, 1-based): the board in correction mode, the next click replaces that pick."""
+    return _render(request, "_nba_draft_board.html", **draft_ctx(_dg(request), draft_id, fix=fix))
+
+
+@slate.post("/draft/night", response_class=HTMLResponse)
+def draft_night(request: Request):
+    """Load tonight's classic slates this machine does not hold (scripts/nba/draft.py night, a job: its log is the slate page's
+    terminal, its progress the bar's strip), so the board holds every game of the night."""
+    import sys
+    from .core import SCRIPTS, _active, runner
+    dg = _dg(request)
+    if _active(dg):
+        return _section(request, dg, None, "a job is running on this slate; load the night's slates when it is done")
+    runner.submit("draft_night", [sys.executable, str(SCRIPTS / "draft.py"), "night", "--slate", str(dg)], meta=dict(step="draft_night", slate=dg))
+    return _section(request, dg, None)
 
 
 @slate.post("/draft/{draft_id}/pick", response_class=HTMLResponse)
-def draft_pick(request: Request, draft_id: int, player: str = Form(...)):
+def draft_pick(request: Request, draft_id: int, player: str = Form(...), outside: str = Form(""), at: str = Form("")):
+    """at=K (a pick number, 1-based): correct that pick in place instead of giving the player to the seat on the clock."""
     from ivan.sports.nba.draft import board as B
     dg = _dg(request)
     err = None
     session = S.session(dg)
     try:
-        B.pick(session, dg, draft_id, player)
+        if str(at).strip().isdigit():
+            B.replace(session, dg, draft_id, int(at) - 1, player, outside=bool(outside))
+        else:
+            B.pick(session, dg, draft_id, player, outside=bool(outside))
     except ValueError as e:
         err = str(e)
     finally:

@@ -6,7 +6,7 @@ swap after the draft. The board ranks the players still available, during the dr
 team would be worth in that tournament, from the slate's own projection and score draws.
 
 Code: `src/ivan/core/draft.py` (the numerics, no sport and no I/O), `src/ivan/sports/nba/draft/` (`pool.py`,
-`contests.py`, `records.py`, `board.py`), the desk's Draft view `src/ivan/web/nba/draft.py`
+`contests.py`, `records.py`, `board.py`, `night.py`), the desk's Draft view `src/ivan/web/nba/draft.py`
 ([../web/nba-desk.md](../web/nba-desk.md)), the same from a terminal `scripts/nba/draft.py`. Tests:
 `tests/core/test_draft.py`, `tests/nba/test_nba_draft.py`.
 
@@ -23,7 +23,7 @@ the board as an ordered shortlist with the uncertainty it prints, not as a measu
 | eligibility | G = PG, SG; F/C = SF, PF, C; UTIL and the bench take anyone | the same rules |
 | scoring | the best 6 of the 7 count: the lowest scorer that can be left out is the bench that night | decided with the user |
 | pick clock | 30 seconds | the same rules |
-| player pool | a draft group of its own (157730 on 2026-12-02) over the same 9 games as the main classic slate (157582) | the lobby, 2026-12-02 |
+| player pool | **every game of the night**, not the main classic slate's games only (the user, in a live draft room, 2026-12-02); DraftKings' Snake draft group that day (157730) is one of its own | the draft room; the lobby |
 | contests | **not in the public lobby feed**: on 2026-12-02 the feed's 3,458 NBA contests held Snake contests of 3 to 12 entries only, none named or typed Battle Royale | the lobby, 2026-12-02 |
 | payouts, size | per contest: fetched by contest id from the contest detail, or typed by hand | not yet seen for a Battle Royale contest |
 
@@ -31,8 +31,8 @@ The seats are config (`config/nba.json` `battle_royale.seats`), so a correction 
 warns when a team recorded off DraftKings does not fit the configured seats: that is the sign the
 eligibility above is wrong.
 
-Because the format has its own draft group, players are matched to the classic slate's pool by name
-(`names.normalize_name`): the draft is worked on the classic slate's page, on its projection.
+Because the format has its own draft group, players are matched to the classic slates' pools by name
+(`names.normalize_name`): the draft is worked on the main slate's page, and its pool is the whole night (below).
 
 ## Every draft belongs to a contest
 
@@ -49,15 +49,28 @@ payout table. `draft/contests.py`:
 
 The draft's record keeps the contest, so nothing is fetched mid-draft.
 
-## The pool
+## The pool: the whole night
 
-`draft/pool.py` `load_pool`: every team's per-world fantasy points out of the projection store
+The draft room lists every game of the evening; the main classic slate holds only the early ones. So the pool
+is read from **every held slate of the slate's day** (`draft/pool.py` `night_slates`: this slate first, then
+the others by lock; a team on two slates is read from the first that holds it). **A game that no held slate
+covers has no players on the board**: **Load every game tonight** on the Draft view (`draft.py night`,
+`draft/night.py`) loads every classic slate the lobby lists for the day that is not held, each into its own
+directory the way the desk loads a slate, without props (free; `--odds` fetches them, as a refresh of that
+slate does: until then its players are projected from history and their public number is ours x 0.9). They
+are ordinary slates, worked like any other; the board then holds their players, as good as those slates'
+mapping. The board prints the games it covers and the slates they came from, and a player of an uncovered
+game who is drafted is typed into the **not listed** box (`draft.py pick ID "name" --outside`): he is
+recorded as taken and is nobody's candidate.
+
+`load_pool`: every team's per-world fantasy points out of each slate's projection store
 (`slates/<dg>/projection/<TEAM>.pkl`, `samples.fpts`: the World's draw, with the hand pins and the public
-blend in it), joined to `nba_player` for position, status and the public number (`pub_fpts`, else DraftKings'
-average). Both teams of a game share their worlds; games sit side by side. Players ruled out, players the
-draw does not hold and players projected under half a point are left out; the best `pool_size` (120) by the
-higher of our mean and the public number are kept. A player outside the pool can still be recorded as
-taken. The pool is read again on every pick (tens of milliseconds), so the board follows a refresh.
+blend in it), joined to that slate's `nba_player` for position, status and the public number (`pub_fpts`,
+else DraftKings' average). Both teams of a game share their worlds; games sit side by side, cut to the fewest
+worlds any slate holds. Players ruled out, players the draw does not hold and players projected under half a
+point are left out; the best `pool_size` (120) by the higher of our mean and the public number are kept.
+The pool is read again on every pick (tens of milliseconds), so the board follows a refresh or a newly
+loaded slate.
 
 ## The other drafters
 
@@ -127,7 +140,10 @@ venv/bin/python scripts/nba/draft.py contests --fetch
 venv/bin/python scripts/nba/draft.py new --seat 3 --contest 187654321
 venv/bin/python scripts/nba/draft.py new --seat 3 --entries 4704 --fee 5 --payouts "1:2500, 2:1000, 3-5:300"
 venv/bin/python scripts/nba/draft.py pick 2 "jokic"        # to whoever is on the clock
+venv/bin/python scripts/nba/draft.py pick 2 "Some Player" --outside   # a player of a game no held slate covers
+venv/bin/python scripts/nba/draft.py pick 2 "murray" --at 9  # correct pick 9 in place
 venv/bin/python scripts/nba/draft.py undo 2
+venv/bin/python scripts/nba/draft.py night [--odds]        # load tonight's classic slates not held
 venv/bin/python scripts/nba/draft.py board 2
 venv/bin/python scripts/nba/draft.py list
 venv/bin/python scripts/nba/draft.py exposure

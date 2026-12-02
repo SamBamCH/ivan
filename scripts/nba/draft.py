@@ -9,7 +9,10 @@ docs/web/nba-desk.md). Both call ivan.sports.nba.draft.board.
     scripts/nba/draft.py new --seat 3 --contest 187654321         # start a draft from seat 3 in that DraftKings contest
     scripts/nba/draft.py new --seat 3 --entries 4704 --fee 5 --payouts "1:2500, 2:1000, 3-5:300, 6-20:60"   # the contest typed by hand
     scripts/nba/draft.py pick 2 "jokic"                           # in draft 2 the player goes to whoever is on the clock
+    scripts/nba/draft.py pick 2 "Some Player" --outside           # a player of a game no held slate covers: taken, not in the pool
+    scripts/nba/draft.py pick 2 "murray" --at 9                   # correct pick 9 in place (a click that went to the wrong row)
     scripts/nba/draft.py undo 2
+    scripts/nba/draft.py night [--odds]                           # load tonight's classic slates not held: every game of the night on the board
     scripts/nba/draft.py board 2 [--rows 25]                      # the ranked table
     scripts/nba/draft.py list                                     # the slate's drafts
     scripts/nba/draft.py exposure                                 # across the slate's drafts, in money
@@ -58,6 +61,7 @@ def print_board(st: dict, rows: int) -> None:
         + (" · over" if st["over"] else f" · on the clock: seat {st['on_clock']}{' (me)' if st['mine'] else ''}"))
     info = st["info"]
     log(f"pool {info['players']} players, {info['worlds']} worlds, projected {info['projected_at']:%H:%M:%S}" if info.get("projected_at") else "pool empty")
+    log(f"games ({len(info['games'])}) from slate(s) {', '.join(str(x) for x in info['slates'])}: {' '.join(info['games'])}  (a game of the night not listed has no projection: load its slate)")
     if st.get("empty"):
         log(st["empty"]); return
     for w in st["warn"]:
@@ -65,8 +69,9 @@ def print_board(st: dict, rows: int) -> None:
     if st["my"]:
         m = st["my"]
         log(f"my team ({m['n']}): expected {money(m['ev'])} on ${m['fee']:g} · cash {m['cash']:.0%} · mean {m['mean']:.1f}")
-    for t in st["teams"]:
-        log(f"  seat {t['seat']}{'*' if t['mine'] else ' '} " + ", ".join(f"{p['name']} ({p['seat_name'] or '?'})" for p in t["players"]))
+    log("      " + "".join(f"{'seat ' + str(i + 1) + ('*' if i + 1 == st['seat'] else ''):<20}" for i in range(len(st["teams"]))))
+    for g in st["grid"]:
+        log(f"  R{g['round']} {'>' if g['forward'] else '<'} " + "".join(f"{(('[' + str(c['n']) + ']') if c['current'] else (c['name'] or '.'))[:18]:<20}" for c in g["cells"]))
     if st["my_next"] is None:
         return
     log(f"valuing my pick {st['my_next'] + 1}" + ("" if st["mine"] else f" ({st['picks_until']} picks away)") + f"  [{st['seconds']}s]")
@@ -85,8 +90,11 @@ def main() -> int:
     p = sub.add_parser("contests"); p.add_argument("--fetch", action="store_true", help="read the DraftKings lobby first")
     add_contest_args(sub.add_parser("new"))
     p = sub.add_parser("pick"); p.add_argument("draft", type=int); p.add_argument("player")
+    p.add_argument("--at", type=int, default=None, help="correct pick number K in place (1 = the first pick) instead of picking for the seat on the clock")
+    p.add_argument("--outside", action="store_true", help="record a name no held slate knows (a player of a game without a projection)")
     p = sub.add_parser("undo"); p.add_argument("draft", type=int)
     p = sub.add_parser("board"); p.add_argument("draft", type=int); p.add_argument("--rows", type=int, default=25)
+    p = sub.add_parser("night"); p.add_argument("--odds", action="store_true", help="fetch the props for the slates loaded (odds-API credits); default: free, history only")
     sub.add_parser("list")
     sub.add_parser("exposure")
     p = sub.add_parser("delete"); p.add_argument("draft", type=int)
@@ -108,9 +116,18 @@ def main() -> int:
             rec = B.new(session, dg, a.seat, contest_of(session, a))
             log(f"draft {rec['id']} started on slate {dg}: seat {rec['seat']}, {rec['contest']['name']} ({rec['contest']['entries']:,} entries, ${rec['contest']['fee']:g})")
         elif a.cmd == "pick":
-            rec = B.pick(session, dg, a.draft, a.player)
-            last = rec["picks"][-1]
+            if a.at:
+                rec = B.replace(session, dg, a.draft, a.at - 1, a.player, outside=a.outside)
+                last = rec["picks"][a.at - 1]
+            else:
+                rec = B.pick(session, dg, a.draft, a.player, outside=a.outside)
+                last = rec["picks"][-1]
             log(f"draft {rec['id']} pick {last['k'] + 1}: seat {last['seat']} takes {last['name']}")
+        elif a.cmd == "night":
+            from ivan.sports.nba.draft import night as N
+            out = N.load_night(dg, log=log, odds=a.odds)
+            log(f"tonight's held slates: {', '.join(str(x) for x in out['slates'])}" + (f"; failed: {', '.join(str(x) for x in out['failed'])}" if out["failed"] else ""))
+            return 1 if out["failed"] else 0
         elif a.cmd == "undo":
             rec = B.undo(dg, a.draft)
             log(f"draft {rec['id']}: {len(rec['picks'])} picks stand")
