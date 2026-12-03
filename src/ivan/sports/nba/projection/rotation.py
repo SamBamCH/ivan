@@ -533,7 +533,7 @@ REGULAR_LOOKBACK = 5         # ...the team's previous games of the season (this 
 REGULAR_PLAYED = 3           # ...having played at least this many of them
 GARBAGE_SHADE_MIN = 6        # a game is "not close" when garbage time ran this many minutes or more (it began by minute 42)...
                              # ...or the final margin reached BLOWOUT_MARGIN; a lead that only opened in the last minutes left the rotation alone
-GONE_EARLY_SHARE = 0.5       # a regular who left early counts when he played under this share of his season's minutes
+GONE_EARLY_SHARE = LEFT_EARLY_SHARE   # a regular who left early counts when he played under this share of his season's minutes: the share the exit itself is judged by (at 0.5 a 35-minute starter gone after 19 was not shaded: 28 of 77 such games)
 
 
 def _season_of(d) -> int:
@@ -566,6 +566,36 @@ def absent_regulars(box: pd.DataFrame, team: str) -> Dict[str, List[str]]:
                     tally.setdefault(str(n), []).append(m)
             usual = {n: sum(ms) / len(ms) for n, ms in tally.items() if len(ms) >= REGULAR_PLAYED and sum(ms) / len(ms) >= REGULAR_MIN}
             out[gid] = sorted((n for n in usual if n not in mins[gid]), key=lambda n: -usual[n])
+    return out
+
+
+def games_without(box: pd.DataFrame, team: str, names: List[str]) -> List[dict]:
+    """The team's games none of `names` (NBA name keys) played, newest first: [{game_id, date}]. A man counts as not playing
+    when he has no minutes in the game's box score: out, not used, or not on the team yet."""
+    mine = box[box.team == team]
+    hit = set(mine[mine.played & mine.player_name.isin(list(names))].game_id.astype(str))
+    games = mine.drop_duplicates("game_id").sort_values(["game_date", "game_id"], ascending=False)
+    return [dict(game_id=str(g), date=str(d)[:10]) for g, d in zip(games.game_id, games.game_date) if str(g) not in hit]
+
+
+def find_without(box: pd.DataFrame, team: str, names: List[str]) -> dict:
+    """
+    The most recent game the team played without every man named: {names (last names), sel (the keys), found, game_id,
+    date, n (the games that match), relax}. When none matches, found is False, game_id None and `relax` lists, for each
+    man left out of the condition, the most recent game without the others: [{drop, names, game_id, date, n}], newest
+    first; empty when leaving any one man out matches no game either, or one man was named and he has played every game.
+    """
+    last = lambda n: str(n).split()[-1].title()   # noqa: E731
+    games = games_without(box, team, names)
+    out = dict(names=[last(n) for n in names], sel=list(names), found=bool(games), game_id=games[0]["game_id"] if games else None,
+               date=games[0]["date"] if games else None, n=len(games), relax=[])
+    if not games and len(names) > 1:
+        for drop in names:
+            rest = [n for n in names if n != drop]
+            g = games_without(box, team, rest)
+            if g:
+                out["relax"].append(dict(drop=last(drop), names=[last(n) for n in rest], game_id=g[0]["game_id"], date=g[0]["date"], n=len(g)))
+        out["relax"].sort(key=lambda x: x["date"], reverse=True)
     return out
 
 

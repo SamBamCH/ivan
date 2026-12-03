@@ -44,3 +44,24 @@ def test_game_context_shades_a_blowout_and_an_absence():
     assert ctx["g4"]["shade"] == "g-blow" and ctx["g4"]["not_close"] and not ctx["g4"]["injury"] and "+30" in ctx["g4"]["why"]
     assert ctx["g5"]["shade"] == "g-inj" and ctx["g5"]["absent"] == ["a star"] and "Star" in ctx["g5"]["tag"]
     assert ROT.game_context(NoStints(), _box(games), "BBB")["g4"]["shade"] == "g-blow"                                  # the loser's side: not close either
+
+
+def test_games_without_and_the_nearest_smaller_set():
+    """The team page's "without" choice (ROT.games_without / find_without): the games none of the men named played."""
+    full = _team()
+    games = [("g0", 0, {"AAA": full, "BBB": {"x": (30, 100)}}),
+             ("g1", 1, {"AAA": {k: v for k, v in full.items() if k != "a star"}, "BBB": {"x": (30, 100)}}),          # the star in no box score
+             ("g2", 2, {"AAA": dict(full, **{"b wing": (0, 0)}), "BBB": {"x": (30, 100)}}),                           # the wing in it, no minutes
+             ("g3", 3, {"AAA": {k: v for k, v in full.items() if k != "a star"}, "BBB": {"x": (30, 100)}}),
+             ("g4", 4, {"AAA": full, "BBB": {"x": (30, 100)}})]
+    box = _box(games)
+    assert [g["game_id"] for g in ROT.games_without(box, "AAA", ["a star"])] == ["g3", "g1"]                          # newest first
+    assert [g["game_id"] for g in ROT.games_without(box, "AAA", ["b wing"])] == ["g2"]
+    one = ROT.find_without(box, "AAA", ["a star"])
+    assert one["found"] and one["game_id"] == "g3" and one["n"] == 2 and one["relax"] == []
+    both = ROT.find_without(box, "AAA", ["a star", "b wing"])                                                         # never both out
+    assert not both["found"] and both["game_id"] is None
+    assert [(x["drop"], x["game_id"], x["n"]) for x in both["relax"]] == [("Wing", "g3", 2), ("Star", "g2", 1)]       # leave one out: newest first
+    never = ROT.find_without(box, "AAA", ["c big"])
+    assert not never["found"] and never["relax"] == []                                                                # he has played every game
+

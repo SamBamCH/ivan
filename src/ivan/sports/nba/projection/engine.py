@@ -47,6 +47,7 @@ class RosterPlayer:
     position: str | None = None                    # DK eligibility ("PF/C"): the minutes solve's position group
     market_means: dict[str, float] | None = None   # stat -> the books' consensus mean: the solve's book-implied minutes anchor
     play_override: float | None = None             # hand-set chance he plays tonight (0..1): replaces the cut history's (the desk's play box)
+    cap_override: float | None = None              # hand-set ceiling of regulation minutes tonight: the stint draw takes him off for good at it
 
 
 @dataclass
@@ -282,6 +283,7 @@ def project_team(
                "p_sit": p_sit, "sit_ewm": num("sit_ewm"), "sit_games": num("sit_games"),
                # a hand play chance (the desk's play box): the share of the worlds he gets on the floor, whatever his cut history; None = the draw's own
                "p_play": None if play_pin is None else float(play_pin),
+               "min_cap": getattr(by_name[name], "cap_override", None),
                "cut10": own, "fringe_p": 0.0, "fringe_minutes": 0.0,
                "minutes_sd": None if s_row is None or "min_sd20" not in s_row.index or pd.isna(s_row["min_sd20"]) else float(s_row["min_sd20"])}
         for s in STATS:

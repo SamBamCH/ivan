@@ -30,7 +30,7 @@ def team(request: Request, team: str):
 @slate.post("/team/{team}/pin", response_class=HTMLResponse)
 def pin(request: Request, team: str, player: str = Form(...), minutes: str = Form(""), fppm: str = Form(""), low: str = Form(""), high: str = Form(""),
         fpts: str = Form(""), pub: str = Form(""), points: str = Form(""), rebounds: str = Form(""), assists: str = Form(""), fg3m: str = Form(""),
-        steals: str = Form(""), blocks: str = Form(""), turnovers: str = Form(""), play: str = Form("")):
+        steals: str = Form(""), blocks: str = Form(""), turnovers: str = Form(""), play: str = Form(""), cap: str = Form("")):
     """One row's hand values: blank clears that field. Minutes 0 scratches. A stat total (points, rebounds, assists, fg3m, steals,
     blocks, turnovers) pins that stat for the game: its per-minute rate becomes total / minutes, the other stats keep the model's."""
     if (b := _busy(request)) is not None:
@@ -53,11 +53,13 @@ def pin(request: Request, team: str, player: str = Form(...), minutes: str = For
         if desk.priced_total(team, key) and new_fppm is not None and new_fppm != old.get("fppm"):
             desk.flash.append(f"{key}: fppm overridden on a priced player; the books' total no longer holds for him")
         new_fpts, new_pub = _num(fpts, "fpts"), _num(pub, "pub")
-        new_play = _num(play, "play")
+        new_play = _num(play, "play"); new_cap = _num(cap, "cap")
+        if new_cap is not None and not 1 <= new_cap <= 48:
+            desk.flash.append(f"{key}: max {new_cap:g} ignored: minutes, 1 to 48"); new_cap = None
         if new_play is not None and not 0 <= new_play <= 100:
             desk.flash.append(f"{key}: play {new_play:g} ignored: a percent, 0 to 100"); new_play = None
         stat_vals = {k: _num(v, k) for k, v in dict(points=points, rebounds=rebounds, assists=assists, fg3m=fg3m, steals=steals, blocks=blocks, turnovers=turnovers).items()}
-        desk.set_override(key, minutes=new_min, fppm=new_fppm, min_low=lo, min_high=hi, fpts=new_fpts, pub=new_pub, play=new_play, **stat_vals)
+        desk.set_override(key, minutes=new_min, fppm=new_fppm, min_low=lo, min_high=hi, fpts=new_fpts, pub=new_pub, play=new_play, cap=new_cap, **stat_vals)
         desk.reproject(team)                                  # the solve re-balances the team around the edit and the game is drawn again
         if new_pub != old.get("pub"):
             # the public number moved: the stored public projection follows at once; the field built on it waits for the next
@@ -68,6 +70,7 @@ def pin(request: Request, team: str, player: str = Form(...), minutes: str = For
             except Exception as e:   # noqa: BLE001
                 desk.flash.append(f"{key}: public projection saved, but not written to the pool: {type(e).__name__}: {e}")
             desk.rebuild()
+            desk.reproject(team)                              # our own number is pulled toward the public one: drawn again on the number just written
         return _render(request, "_nba_side.html", c=desk.team_card(team, datetime.now()))
 
 
@@ -92,6 +95,7 @@ async def refigure(request: Request, team: str):
             except Exception as e:   # noqa: BLE001
                 msg += f"; the public projection was not written to the pool: {type(e).__name__}: {e}"
             desk.rebuild()
+            desk.reproject(team)                              # our own number is pulled toward the public one: drawn again on the number just written
         desk.flash.append(msg)
         return _render(request, "_nba_side.html", c=desk.team_card(team, datetime.now()))
 
@@ -193,6 +197,23 @@ def history_games(request: Request, team: str, n: int = Form(...)):
         raise HTTPException(status_code=400, detail=f"history games: one of {ROWS.HIST_CHOICES}")
     with LOCK:
         ROWS.HIST["n"] = int(n)
+        return _render(request, "_nba_side.html", c=desk.team_card(team, datetime.now()))
+
+
+@slate.post("/team/{team}/history-without", response_class=HTMLResponse)
+async def history_without(request: Request, team: str):
+    """The team page's "without" choice (scripts/nba/games_without.py lists the same games): the players named (form field `player`,
+    repeated; none = no filter). Every hover's history on the page is then the team's games none of them played, and the played-game
+    panel opens on the most recent of those games (or says there is none and offers the nearest smaller set). A view setting, one
+    for the process (desk.rows.WITHOUT); no number the pipeline reads changes."""
+    from ivan.sports.nba.desk import rows as ROWS
+    form = await request.form()
+    with LOCK:
+        names = [normalize_name(str(x)) for x in form.getlist("player") if str(x).strip()]
+        if names:
+            ROWS.WITHOUT[team] = list(dict.fromkeys(names))
+        else:
+            ROWS.WITHOUT.pop(team, None)
         return _render(request, "_nba_side.html", c=desk.team_card(team, datetime.now()))
 
 

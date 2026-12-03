@@ -376,7 +376,8 @@ def build_game(g: dict, players: List[dict], rates: Dict[str, dict], paces: Dict
             elif in_world(p):
                 mins = min(MINUTES_CAP, _num(p.get("minutes_proj")) * scale) if team_typed else _num(p.get("minutes_proj"))
                 extra = dict(p_out=_num(p.get("p_out")), p_cut=_num(p.get("p_cut")), fringe_p=_num(p.get("fringe_p")), fringe_minutes=_num(p.get("fringe_minutes")),
-                             p_play=None if p.get("p_play") is None else float(p["p_play"]), p_sit=None if p.get("p_sit") is None else float(p["p_sit"]))
+                             p_play=None if p.get("p_play") is None else float(p["p_play"]), p_sit=None if p.get("p_sit") is None else float(p["p_sit"]),
+                             min_cap=None if p.get("min_cap") is None else float(p["min_cap"]))
             else:
                 continue
             out.append(W.PlayerIn(pid=int(p["id"]), name=nm, team=team, minutes=mins, rates=dict(rates.get(str(p["name"])) or rates.get(nm) or W.LEAGUE_RATES), cells=cells,

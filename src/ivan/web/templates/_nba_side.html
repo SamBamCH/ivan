@@ -21,8 +21,6 @@
   <ul>{% for x in c.changes %}<li class="{{ x.kind }}"><span class="ck">{{ x.kind }}</span> {{ x.text }}</li>{% endfor %}</ul></div>{% endif %}
 {% if c.notes %}<div class="notes"><b>notes</b> <span class="muted small">this slate only, until cleared; in its scorecard</span>
   <ul>{% for n in c.notes %}<li><b>{{ n.name }}</b> {{ n.text }} <span class="muted small">{{ n.at.strftime('%m-%d %H:%M') }}</span> <button type="button" class="x" hx-post="{{ root }}/team/{{ c.team }}/note" hx-vals='{"player": "{{ n.key }}", "text": ""}' hx-target="#card-{{ c.team }}" hx-swap="innerHTML" title="clear this note">&times;</button></li>{% endfor %}</ul></div>{% endif %}
-{% if c.considerations %}<div class="consider"><b>special considerations</b> <span class="muted small">tonight's game, from the box scores, statuses, starters and line on file</span>
-  <ul>{% for x in c.considerations %}<li class="{{ x.level }}"><span class="ck">{{ x.kind }}</span> {{ x.text }}</li>{% endfor %}</ul></div>{% endif %}
 <div class="rot-pair">
 {% with rot=c.rotation, info=c.info %}{% include "_nba_rotation.html" %}{% endwith %}
 {% with rot=c.last_game %}{% include "_nba_rotation.html" %}{% endwith %}

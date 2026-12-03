@@ -260,6 +260,7 @@ def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Pat
             p_play=W.priced_play(p.get("p_play"), p.get("status"), prop_targets.get(normalize_name(str(p["name"]))), pp,
                                starter=str(p.get("starter") or "") in ("confirmed", "expected")),
             p_sit=None if p.get("p_sit") is None else float(p["p_sit"]),
+            min_cap=None if p.get("min_cap") is None else float(p["min_cap"]),
             targets=prop_targets.get(normalize_name(str(p["name"])))))
     meta = dict(tip=tip.isoformat(timespec="minutes"), players=len(players), lined=sum(1 for g in games.values() if g.total is not None), games=len(games),
                 record=rec["meta"])

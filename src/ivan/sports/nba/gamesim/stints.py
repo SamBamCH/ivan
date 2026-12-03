@@ -1129,6 +1129,9 @@ class Context:
                      team_pairs(self.moments.get(team, pd.DataFrame(columns=["outs", "ins"])), names, self.groups, self.p["flow"]),
                      [foul_rate.get(nm, LEAGUE_FOULS_36 / 36.0) for nm in names])
         tin.cap = minute_caps(steer, minute_cap)                               # each man's regulation ceiling (None: off)
+        hand = np.array([np.nan if getattr(q, "min_cap", None) is None else float(q.min_cap) for q in players])
+        if np.isfinite(hand).any():                                            # a ceiling typed on the desk is his, whatever the table says (and with the table off)
+            tin.cap = np.where(np.isfinite(hand), np.clip(hand, 1.0, 48.0), 48.0 if tin.cap is None else tin.cap)
         key = (team, tuple(names), tuple(np.round(steer, 1)), tuple(starter), round(float(expected_margin), 1),
                None if tin.cap is None else tuple(np.round(tin.cap, 1)))
         if key not in self._tilts:

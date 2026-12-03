@@ -362,11 +362,23 @@ class RotationMixin:
     def game_grid(self, team: str, game_id: Optional[str] = None, overlay: bool = False) -> dict:
         """A played game's grid for the panel under tonight's: rows in the same order as tonight's panel, then the rest by minutes.
         `overlay`: our grid for that day over it (overlay_ours)."""
+        find = None
+        if game_id is None and self.without_of(team):
+            find = self.find_without(team)
+            game_id = find.get("game_id")
         rot = self.rotation(team, source="last", game_id=game_id, overlay=overlay)
+        if find is not None:
+            rot["without"] = find
         # the game's starters first (struck through when out tonight: those are the minutes to give away), then the bench
         rot["rows"] = self.mark_starter_rule(self.order_rows(rot.get("rows") or [], rot.get("owners") or []))
         rot["lanes"] = self.lanes_of(rot["rows"], rot.get("owners") or [])
         return rot
+
+    def find_without(self, team: str, names: Optional[list] = None) -> dict:
+        """The most recent game the team played without every man named (default: the page's "without" choice), and when there
+        is none the nearest smaller sets (projection.rotation.find_without; scripts/nba/games_without.py prints the same)."""
+        names = [normalize_name(n) for n in (self.without_of(team) if names is None else names)]
+        return ROT.find_without(self.slate.box, team, names)
 
     @staticmethod
     def order_rows(rows: list[dict], owners: list[str]) -> list[dict]:

@@ -172,6 +172,13 @@
   table.rot-grid th.bookh { color:var(--ok) } table.rot-grid td.px.bookmin button.bm { font-size:11px; font-weight:700; height:17px; line-height:15px; padding:0 4px } table.rot-grid td.px.bookmin.warn button.bm { border:1px solid #eab308; background:#fef9c3; color:#854d0e }
   .rot-bar a.out-toggle { font-size:11px; color:var(--muted); text-decoration:underline dotted }
   table.rot-grid input[data-pin].dirty { border-color:var(--warn); background:#fffbeb } .rot-bar button.rot-refigure { margin-right:4px; border-color:var(--warn); color:#92400e }
+  details.without-pick { display:inline-block; position:relative; margin-left:8px; font-size:12px } details.without-pick summary { cursor:pointer; color:var(--muted); list-style:none; border:1px solid var(--line); border-radius:6px; padding:1px 7px; background:#fff }
+  details.without-pick summary.on { border-color:var(--warn); color:#92400e; background:#fffbeb } details.without-pick summary::-webkit-details-marker { display:none }
+  details.without-pick form { position:absolute; z-index:40; top:22px; left:0; background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 10px; box-shadow:0 4px 14px rgba(0,0,0,.14); min-width:220px }
+  .without-list { max-height:300px; overflow:auto; margin-bottom:6px } .without-list label { display:block; white-space:nowrap; padding:1px 0; color:var(--ink) }
+  .without-note { font-size:12px; color:#92400e; background:#fffbeb; border:1px solid var(--warn); border-radius:6px; padding:1px 7px; margin-right:6px } .without-note.none { color:var(--bad); border-color:var(--bad); background:#fef2f2 }
+  .without-note button.relax { font:inherit; font-size:11px; padding:0 6px; margin-left:4px; cursor:pointer }
+  table.rot-grid td.capcell.warn input.min.sm { border-color:var(--warn); background:#fffbeb }
   table.rot-grid td.mintot { text-align:right } table.rot-grid td.mintot.bad { color:var(--bad) }
   table.rot-grid input.min.sm.frompub { border-color:#8fcf9f; background:#f0fbf3; font-weight:600 } .pill.published { background:#e3f2fd; color:#0d47a1 } .pill.own { background:#fff3e0; color:#7a4100 }
   table.rot-grid col.c-rl { width:16px } table.rot-grid col.c-rn { width:222px } table.rot-grid col.c-rm { width:34px } table.rot-grid col.c-rc { width:12px } table.rot-grid th, table.rot-grid td { padding:0; border:0; font-size:11px }

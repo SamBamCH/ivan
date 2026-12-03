@@ -23,6 +23,9 @@ STAT_GAP = 0.15                                                                 
 CHART_BINS = 16            # the stat chart's bars: a stat whose range is wider is binned (points in twos or threes)
 HIST_CHOICES = (5, 10, 20, 0)  # the team page's "history" choice: his last this many games in every hover's chart and table (0 = this season)
 HIST = {"n": 10}             # the choice in force, one for the process (the page's select: ivan.web.nba.team.history_games)
+WITHOUT: dict = {}           # team -> the players (NBA keys) the page's "without" choice names: every hover's history and the played-game
+                             # panel then read only the team's games none of them played (ivan.web.nba.team.history_without). A view
+                             # setting, one for the process; no number the pipeline reads changes
 CHART_MIN_GAMES = 5        # fewer games than this in the season and last season's are added to the history
 CHART_YMAX = 0.5           # the y axis of every stat chart, whatever the stat or the player: 0 to this share, so heights compare from one
                            # hover to the next. A taller bar (blocks at 0 for a guard) is drawn to the top with its share written on it
@@ -95,33 +98,6 @@ from ivan.sports.nba import slates as S
 
 
 class RowsMixin:
-    def considerations(self, team: str) -> list:
-        """What is unusual about the team's game tonight (ivan.sports.nba.slate.considerations; scripts/nba/considerations.py)."""
-        from ivan.sports.nba.slate import considerations as CN
-        ps = self.players(team)
-        opp = next((p.opponent for p in ps if p.opponent), None)
-        try:
-            items = CN.team_considerations(team, ps, self.slate.box, self.slate.state, self.starters_of(team),
-                                           confirmed=self.slate.starters_confirmed.get(team, False), spread=self.slate.spread(team),
-                                           opponent=opp, opp_players=self.players(opp) if opp else [],
-                                           is_rookie=lambda n: self.rookie_of(n) is not None, tip=self.tip(team))
-        except Exception as e:   # noqa: BLE001 - a convenience: never break the card
-            items = [dict(level="info", kind="error", text=f"special considerations failed: {type(e).__name__}: {e}")]
-        return items + self.draw_checks(team)
-
-    def draw_checks(self, team: str) -> list:
-        """Where the team's draw says something about a player the page does not (projection.checks.draw_checks on its store record;
-        scripts/nba/draw_check.py): out of many worlds with a prop posted, scoring over the mapping or the public number when he plays."""
-        try:
-            from ivan.sports.nba.projection import checks as CK, store as PSTORE
-            ps = self.players(team)
-            return CK.draw_checks(PSTORE.load(team), {normalize_name(p.name): float(p.pub_fpts) for p in ps if p.pub_fpts},
-                                  {normalize_name(p.name) for p in ps if getattr(p, "p_play", None) is not None},
-                                  {normalize_name(p.name): str(p.status) for p in ps if p.status},
-                                  {normalize_name(p.name) for p in ps if getattr(p, "pub_source", None) == "history"})
-        except Exception as e:   # noqa: BLE001 - a convenience: never break the card
-            return [dict(level="info", kind="error", text=f"draw check failed: {type(e).__name__}: {e}")]
-
     def starters_of(self, team: str) -> Optional[set]:
         """Rotowire's lineup with the hand starter overrides applied; None when there is no lineup and no override."""
         base = self.slate.starters.get(team)
@@ -150,12 +126,50 @@ class RowsMixin:
             self._recent = recent_minutes(self.slate.box); self._recent_stamp = self.pool_stamp
         return review_team(self.slate, team, self.proj[team], self._recent, market_points(self.session), self.pins())
 
+    def without_of(self, team: str) -> list:
+        """The players the page's "without" choice names for the team (WITHOUT), as NBA keys."""
+        return list(WITHOUT.get(team) or [])
+
+    def games_without(self, team: str, names: Optional[list] = None) -> Optional[list]:
+        """The team's games none of `names` (default: the page's "without" choice) played, newest first: [{game_id, date}]. A man
+        counts as not playing when he has no minutes in the game's box score (out, not used, or not on the team yet). None when
+        no one is named (no filter)."""
+        names = [normalize_name(n) for n in (self.without_of(team) if names is None else names)]
+        if not names:
+            return None
+        from ivan.sports.nba.projection import rotation as PROT
+        return PROT.games_without(self.slate.box, team, names)
+
+    def without_filter(self, name: str, games: list) -> list:
+        """`games` (a player's recent list, newest first) cut to the games the team he is with now played without the men the
+        page names for it (his games with an earlier team go too: other teammates). His own list is left whole when he is one
+        of the men named (he played none of those games)."""
+        if not games:
+            return games
+        team = games[0].get("team")
+        sel = self.without_of(team)
+        if not sel or normalize_name(name) in {normalize_name(x) for x in sel}:
+            return games
+        keep = {x["game_id"] for x in (self.games_without(team) or [])}
+        return [g for g in games if g.get("team") == team and g.get("game_id") in keep]
+
+    def without_card(self, team: str, rows: list) -> dict:
+        """What the "without" picker shows: the team's players to choose from (the ones named first, then by usual minutes) and how
+        many games match."""
+        sel = self.without_of(team)
+        games = self.games_without(team)
+        opts = sorted(({"key": r["key"], "name": r["name"], "on": r["key"] in sel, "hist": r.get("hist_min") or 0.0} for r in rows),
+                      key=lambda x: (not x["on"], -x["hist"]))
+        known = {o["key"] for o in opts}
+        opts = [{"key": k, "name": k.title(), "on": True, "hist": 0.0} for k in sel if k not in known] + opts
+        return dict(names=[o["name"] for o in opts if o["on"]], sel=sel, options=opts, games=None if games is None else len(games))
+
     def recent_shaded(self, name: str) -> list[dict]:
         """The player's recent games (Desk.recent: his team's last games, played or not) with each game's context from his team's side that night (game_context): margin,
         shade ("g-blow" a blowout, "g-inj" a regular absent or a rotation player gone early, his own absence not counted) and why."""
         out = []
         n = HIST["n"]; today = datetime.now().date(); start = datetime(today.year if today.month >= 10 else today.year - 1, 10, 1).date().isoformat()
-        mine = self.recent.get(name, [])
+        mine = self.without_filter(name, self.recent.get(name, []))
         for g in (mine[:n] if n else [g for g in mine if g["date"] >= start]):
             c = self.game_context(g["team"]).get(g.get("game_id")) or {}
             others = [n for n in (c.get("absent") or []) if normalize_name(n) != normalize_name(name)]
@@ -285,7 +299,7 @@ class RowsMixin:
                              fppm_pin=ov.get("fppm"), low_pin=ov.get("min_low"), high_pin=ov.get("min_high"), stats=stats,
                              fpts_pin=ov.get("fpts"), pub_pin=ov.get("pub"), fpts_model=fpts_model, fpts_plan=plan, fpts_played=fpts_played,
                              p10=None if q is None else q[10], p50=None if q is None else q[50], p90=None if q is None else q[90], min_sim=min_sim,
-                             opt=opt.get("share"), opt_mean=bool(opt.get("in_mean")), p_cut=p_cut, **self.sit_of(r), play=play, play_pin=ov.get("play"), p_zero=p_zero, fringe=fringe, fringe_p=fr_p, fringe_minutes=fr_min,
+                             opt=opt.get("share"), opt_mean=bool(opt.get("in_mean")), p_cut=p_cut, **self.sit_of(r), play=play, play_pin=ov.get("play"), cap_pin=ov.get("cap"), cap=self.cap_of(r, ov), p_zero=p_zero, fringe=fringe, fringe_p=fr_p, fringe_minutes=fr_min,
                              minutes_sd=None if r is None or r.get("minutes_sd") is None or pd.isna(r.get("minutes_sd")) else float(r["minutes_sd"]),
                              layer=self._layer_of(name), local=dict(self.local_overrides.get(name, {})), published_pins=self._published_of(name),
                              fpts=fpts, sd=sd,
@@ -339,6 +353,19 @@ class RowsMixin:
         num = lambda k: None if row is None or row.get(k) is None or pd.isna(row.get(k)) else float(row.get(k))   # noqa: E731
         return dict(p_sit=num("p_sit"), sit_ewm=num("sit_ewm"), sit_games=None if num("sit_games") is None else int(num("sit_games")))
 
+    @staticmethod
+    def cap_of(row, ov: dict) -> Optional[float]:
+        """The most regulation minutes the draw lets him play tonight: the number typed in the max box, else the ceiling read from his
+        minutes (gamesim.stints.minute_caps under config gamesim.minute_cap); None when he has no minutes or the ceiling is off."""
+        if ov.get("cap") is not None:
+            return float(ov["cap"])
+        if row is None or pd.isna(row.get("minutes", np.nan)) or float(row["minutes"]) <= 0:
+            return None
+        from ivan.sports.nba.gamesim.stints import minute_caps
+        from ivan.sports.nba.gamesim.world import minute_cap_setting
+        caps = minute_caps([float(row["minutes"])], minute_cap_setting())
+        return None if caps is None else float(caps[0])
+
     def book_minutes_of(self, name: str) -> Optional[dict]:
         """The minutes the books price him for tonight (projection.book_minutes: a minutes market, else his props over his own rates)."""
         st = self.slate.state
@@ -350,9 +377,14 @@ class RowsMixin:
         ("this season"; last season's are added when there are under CHART_MIN_GAMES: "this season and last")."""
         box = self.slate.box
         if HIST["n"]:
-            ids = {g["game_id"] for g in self.recent.get(name, [])[:HIST["n"]] if g.get("played")}      # the table's games (his team's last n), the ones he played
-            return box[(box.player_name == name) & box.game_id.astype(str).isin(ids) & box.played], f"of his team's last {HIST['n']}"
+            mine = self.without_filter(name, self.recent.get(name, []))
+            ids = {g["game_id"] for g in mine[:HIST["n"]] if g.get("played")}      # the table's games (his team's last n), the ones he played
+            cut = len(mine) != len(self.recent.get(name, []))
+            return box[(box.player_name == name) & box.game_id.astype(str).isin(ids) & box.played], f"of his team's last {HIST['n']}" + (" without the men named" if cut else "")
         mine = box[(box.player_name == name) & box.played]
+        kept = self.without_filter(name, self.recent.get(name, []))
+        if len(kept) != len(self.recent.get(name, [])):
+            mine = mine[mine.game_id.astype(str).isin({g["game_id"] for g in kept})]
         today = datetime.now().date(); start = datetime(today.year if today.month >= 10 else today.year - 1, 10, 1).date()
         season = mine[mine.game_date >= start]
         span = "this season"
@@ -450,12 +482,11 @@ class RowsMixin:
                     questions=self.questions(team, now), scenarios=self.scenario_list(team),
                     published=dict(grid=ROT.drawn_source(team), pins=sum(1 for r in rows if "published" in r.get("layer", {}).values()),
                                    own=sum(1 for r in rows if "local" in r.get("layer", {}).values()), consumer=S.published_pins() is not None or (S.is_consumer() and S.published_rotations_dir().is_dir())),
-                    last_game=self.game_grid(team), considerations=self.considerations(team), notes=self.team_notes(team),
+                    last_game=self.game_grid(team), notes=self.team_notes(team),
                     changes=((getattr(self, "changes", None) or {}).get("teams") or {}).get(team, []), changes_at=(getattr(self, "changes", None) or {}).get("at"),
                     locked=bool(mins_to_tip is not None and mins_to_tip < 0), alerts=alerts, score=score,
                     starters="confirmed" if confirmed else ("expected" if starters else "none"),
                     n_out=sum(1 for r in rows if r["out"]), n_pinned=sum(1 for r in rows if r["pinned"]),
                     team_fpts=team_fpts, plan_fpts=plan_fpts, trailing=self.slate.team_fpts.get(team), rows=rows, info={r["key"]: r for r in rows},
                     world=self.world.get(team) or {}, optimal=self.optimal_status(),
-                    stat_totals={st: sum((s["proj"] or 0.0) for x in rows if not x["out"] for s in x["stats"] if s["stat"] == st) for st in STAT_ORDER},
-                    n_book=sum(1 for r in rows if r.get("book_min") is not None), hist_n=HIST["n"], hist_choices=HIST_CHOICES)
+                    n_book=sum(1 for r in rows if r.get("book_min") is not None), hist_n=HIST["n"], hist_choices=HIST_CHOICES, without=self.without_card(team, rows))

@@ -22,7 +22,9 @@ OUT_STATUSES = {"OUT", "O", "IR", "SUSP"}
 
 
 STAT_KEYS = ("points", "rebounds", "assists", "fg3m", "steals", "blocks", "turnovers")      # a stat pin: his total for the game
-OVERRIDE_KEYS = ("minutes", "fppm", "min_low", "min_high", "starter", "fpts", "pub", "play", *STAT_KEYS)
+OVERRIDE_KEYS = ("minutes", "fppm", "min_low", "min_high", "starter", "fpts", "pub", "play", "cap", *STAT_KEYS)
+# cap: the most regulation minutes he may play tonight (the desk's max box): the stint draw takes him off for good at it
+# (gamesim.stints.Stepper), in place of the ceiling it reads from his minutes (gamesim.stints.minute_caps)
 # play: the chance he gets on the floor tonight, in percent (0..100): the World plays him in that share of the worlds whatever his cut history
 # says (a zero-minute man: the chance he gets his few minutes)
 # starter: 1 / 0 overrides the Rotowire lineup for the player; fpts: the fantasy points the sim and the lineups use for him
@@ -178,6 +180,7 @@ class LiveSlate:
                                        fpm_override=ov.get("fppm"), minutes_low=ov.get("min_low"), minutes_high=ov.get("min_high"),
                                        stat_overrides={k: float(ov[k]) for k in STAT_KEYS if ov.get(k) is not None} or None,
                                        play_override=None if ov.get("play") is None else min(1.0, max(0.0, float(ov["play"]) / 100.0)),
+                                       cap_override=None if ov.get("cap") is None else min(48.0, max(1.0, float(ov["cap"]))),
                                        new_team=bool(st is not None and str(st["team"]) != str(p.team)),
                                        games_on_team=int(self.games_team.get((name, p.team), 0)), games_this_season=int(self.games_season.get(name, 0))))
         return roster
@@ -319,6 +322,7 @@ class LiveSlate:
                 p.p_cut = float(r.get("p_cut") or 0.0); p.fringe_p = None; p.fringe_minutes = None
                 ps = r.get("p_sit"); p.p_sit = None if ps is None or pd.isna(ps) else float(ps)
                 pp = r.get("p_play"); p.p_play = None if pp is None or pd.isna(pp) else float(pp)      # the hand play chance only
+                mc = r.get("min_cap"); p.min_cap = None if mc is None or pd.isna(mc) else float(mc)    # the hand ceiling of minutes only
                 p.minutes_sd = None if r.get("minutes_sd") is None or pd.isna(r.get("minutes_sd")) else float(r["minutes_sd"])
             elif name in proj.index:
                 # the fringe: at zero in the plan, available, with the chance the night uses him (the World draws it); not a projection
@@ -328,12 +332,13 @@ class LiveSlate:
                 p.rates = {k: float(v) for k, v in r["rates"].items()} if isinstance(r.get("rates"), dict) else None
                 p.p_cut = None; p.p_sit = None; p.fringe_p = float(r.get("fringe_p") or 0.0); p.fringe_minutes = float(r.get("fringe_minutes") or 0.0); p.minutes_sd = None
                 pp = r.get("p_play"); p.p_play = None if pp is None or pd.isna(pp) else float(pp)      # a hand chance: also his fringe_p
+                p.min_cap = None
                 p.fpts_updated_at = datetime.now()
             else:
                 p.fpts_mean = None; p.fpts_std = None; p.minutes_proj = 0.0; p.fpts_quantiles = None
                 p.minutes_role = None; p.p_out = None; p.rates = None; p.minutes_p10 = None; p.minutes_p90 = None
                 p.rotation_cells = None; p.boundary_sd = None; p.p_cut = None; p.fringe_p = None; p.fringe_minutes = None; p.minutes_sd = None
-                p.p_play = None; p.p_sit = None
+                p.p_play = None; p.p_sit = None; p.min_cap = None
         return n
 
     def write_sim(self, team: str, sim: pd.DataFrame) -> int:

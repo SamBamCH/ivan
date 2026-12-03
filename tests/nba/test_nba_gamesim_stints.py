@@ -237,3 +237,21 @@ def test_a_man_at_his_ceiling_comes_off_and_stays_off():
     over = capped["minutes"] - team.cap[None, :]
     assert (over <= T.STEP / 60.0 + 1e-6).mean() > 0.9995 and over.max() < 3.0   # nobody past his ceiling by more than the step he reached it in (bar a bench with nobody left to send on)
     assert abs(np.median(capped["minutes"][:, 0]) - np.median(free["minutes"][:, 0])) < 1.0     # the middle of his night is where it was
+
+
+def test_a_hand_ceiling_is_the_mans_whatever_the_table_says():
+    """The desk's max box (the pool's min_cap): his ceiling in place of the table's, and a ceiling with the table off."""
+    mins = [34, 32, 30, 28, 26, 22, 20, 18, 16, 8, 6]; n = 400
+    ctx = T.Context(_params(), {}, {})
+    side = lambda cap, setting: ctx.side("AAA", [_man(i, m, min_cap=cap if i == 0 else None) for i, m in enumerate(mins)], n,   # noqa: E731
+                                         np.random.default_rng(0), 0.0, 13.0, {}, minute_cap=setting)
+    assert side(None, None).team.cap is None                                   # table off, nobody typed: no ceiling
+    off = side(30.0, None).team.cap
+    assert off[0] == 30.0 and (off[1:] == 48.0).all()                          # table off: his alone
+    on = side(30.0, True).team.cap; table = side(None, True).team.cap
+    assert on[0] == 30.0 and table[0] > 40.0 and (on[1:] == table[1:]).all()   # table on: his replaced, the others' kept
+    s30 = side(30.0, True); secs = np.zeros((n, len(mins)))
+    for j in range(T.N_STEPS):
+        secs += s30.stepper.step(j, np.zeros(n)) * T.STEP
+    assert secs[:, 0].max() / 60.0 <= 30.0 + T.STEP / 60.0 + 1e-6              # he never passes it by more than the step he reached it in
+

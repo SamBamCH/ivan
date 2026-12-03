@@ -107,6 +107,7 @@ class NBAPlayer(NBABase):
     fringe_minutes  = Column(Float,     nullable=True)   # ... and the minutes he takes when he does
     p_sit           = Column(Float,     nullable=True)   # his own chance of sitting the whole night while available (projection/cuts.sit_probability: his recent rate of it, held to his role's); NULL = not rated (gamesim.sit = table, a zero-minute man)
     p_play          = Column(Float,     nullable=True)   # a hand play chance (the desk's play box): the share of the worlds the World gets him on the floor, whatever his cut history; NULL = the draw's own (a zero-minute man's hand chance is his fringe_p)
+    min_cap         = Column(Float,     nullable=True)   # a hand ceiling of regulation minutes (the desk's max box): the stint draw takes him off for good at it; None = the draw's own (gamesim.stints.minute_caps)
     minutes_sd      = Column(Float,     nullable=True)   # his own spread: sd of his minutes over his last 20 games played (history.min_sd20)
     status_changed_at = Column(DateTime, nullable=True)  # when he was last downgraded (to an out status, out of the five; changes.mark_status_changes): a prop
                                                         # a book posted before it priced his old role and does not count for him (market.fresh_rows cutoffs)
