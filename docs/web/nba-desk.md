@@ -571,11 +571,15 @@ One table: every player's row and his exposure. Every player of the slate, held 
 not, with his row (team, opponent, position, salary, starter call, projected minutes with the books' implied minutes,
 history with the recent-games hover, fppm, projection ± sd with the stat lines on hover, the public projection, value,
 ownership, opt, the review's flags) and his **exposure** in one set of lineups: **in** (lineups holding him), **exp**
-(share of the set), **lev** (exposure less ownership) and, for the chosen entries, **@pick** and **Δ** (our projection
-when he was chosen and what moved since). The **exposure in** switch picks the set: the candidate pool, the sampled
-field of every simmed contest or of one, the chosen entries of every contest or of one. A player the set does not hold
-reads 0. The set is remembered on the slate's desk (until the server restarts); with none picked it is the chosen
-entries when there are picks, else the pool. Rows: the set's players by exposure, then the rest by ownership; a header
+(share of the set), **lev** (exposure less ownership) and, for our entries, **@pick** and **Δ** (our projection
+when the chooser picked him and what moved since). The **exposure in** switch picks the set: the candidate pool, the
+sampled field of every simmed contest or of one, **our entries** of every contest or of one. Our entries are the entries
+as they stand now, before lock and after it (`ivan.sports.nba.desk.entries.latest_entries`; terminal:
+`scripts/nba/entries.py --slate DG`): entry by entry, the newest lineup that the chooser
+(`output/chosen_entries.lineups.<stamp>.csv`), the uploaded entries file (`input/entries.csv`, by the file's time) or a
+late swap (`output/lateswap.<stamp>.json`, the entries it changed) gave it; the option's label says which wrote them and
+when. A player the set does not hold reads 0. The set is remembered on the slate's desk (until the server restarts);
+with none picked it is our entries when any holds a lineup, else the pool. Rows: the set's players by exposure, then the rest by ownership; a header
 click sorts; a name opens his team's page.
 
 Filters: text, team, status, a minimum exposure, **in the set only**, and the page's **show ≥ N fpts** floor (the same

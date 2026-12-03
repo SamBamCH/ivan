@@ -1,6 +1,6 @@
 """
 The players table of pre-lock and post-lock (GET /players): every player of the slate with his row and his exposure in one set of
-lineups (the candidate pool, a simmed contest's field or the chosen entries), and that set's histogram.
+lineups (the candidate pool, a simmed contest's field or our entries as they stand now), and that set's histogram.
 """
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ from .outputs import _slate_contest_ids
 @slate.get("/exposures", response_class=HTMLResponse)                    # the section's address before the two tables were one
 def players_section(request: Request, set: str = "", metric: str = "proj", bins: str = "", hist: str = ""):
     """The players section of pre-lock and post-lock (loaded after the board; its switches reload only the section). `set` picks
-    whose exposure the table counts and is remembered on the slate's desk; blank = the last one picked, else the chosen entries
-    when there are picks, else the candidate pool. hist=1 keeps the histogram open across a switch."""
+    whose exposure the table counts and is remembered on the slate's desk; blank = the last one picked, else our entries
+    when any holds a lineup, else the candidate pool. hist=1 keeps the histogram open across a switch."""
     from .core import _team_url
     with LOCK:
         if desk.busy:
@@ -59,26 +59,21 @@ def _pool_lineups() -> list:
 
 
 def _entries_lineups(contest: Optional[int] = None) -> Optional[dict]:
-    """The chosen entries of the newest run covering this slate: {stamp, when, contests: [(id, name, n)], lineups: [[ids]], frame}."""
-    mine = _slate_contest_ids()
-    for classic in sorted(S.output_dir().glob("chosen_entries.classic.*.csv"), reverse=True):
-        stamp = classic.name.split(".")[2]
-        lu = S.output_dir() / f"chosen_entries.lineups.{stamp}.csv"
-        if not lu.exists():
-            continue
-        try:
-            L = pd.read_csv(lu)
-        except Exception:   # noqa: BLE001
-            continue
-        L = L[L["contest_id"].astype(int).isin(mine)]
-        if not len(L):
-            continue
-        contests = [(int(cid), str(g["contest_name"].iloc[0]), int(g["entry_id"].nunique())) for cid, g in L.groupby("contest_id")]
-        if contest is not None:
-            L = L[L["contest_id"].astype(int) == int(contest)]
-        lineups = [[int(x) for x in g["player_id"].tolist()] for _, g in L.groupby("entry_id")]
-        return dict(stamp=stamp, when=datetime.strptime(stamp, "%Y%m%d-%H%M%S"), contests=contests, lineups=lineups, frame=L)
-    return None
+    """Our entries of this slate as they stand now (ivan.sports.nba.desk.entries.latest_entries: per entry the newest lineup the
+    chooser, the uploaded entries file or a late swap gave it): {when, label, contests: [(id, name, n)], lineups: [[ids]], then}."""
+    from ivan.sports.nba.desk.entries import latest_entries
+    try:
+        le = latest_entries(desk.session, _slate_contest_ids())
+    except Exception:   # noqa: BLE001 - the table still shows the pool and the fields
+        le = None
+    if le is None:
+        return None
+    rows = [r for r in le["entries"].values() if contest is None or r["contest_id"] == int(contest)]
+    then: dict = {}
+    for r in rows:
+        for pid, v in r["then"].items():
+            then.setdefault(pid, v)
+    return dict(when=le["when"], label=le["label"], contests=le["contests"], lineups=[r["ids"] for r in rows], then=then)
 
 
 def _hist(series: dict, step: float, lo: Optional[float] = None, hi: Optional[float] = None) -> dict:
@@ -210,10 +205,10 @@ def _target_line(target: dict, edges: list, scale: float = 1.0) -> Optional[dict
 def _exposures_view(set_key: str = "", metric: str = "proj", bins: Optional[int] = None) -> dict:
     """
     The players table: every player of the slate with the team card's full row, plus his exposure in one set of lineups (the
-    candidate pool, a simmed contest's sampled field, or the chosen entries of one contest or all), his leverage against the
+    candidate pool, a simmed contest's sampled field, or our entries as they stand now, of one contest or all: desk.entries.latest_entries), his leverage against the
     field's ownership (and for entries the projection at pick with the delta). A player the set does not hold has exposure 0
     (in_set False). With it one histogram of a per-lineup metric over the set (projected total under our projection, ownership
-    sum under the field's ownership, or salary used). An unknown or blank set = the chosen entries when there are picks, else
+    sum under the field's ownership, or salary used). An unknown or blank set = our entries when any holds a lineup, else
     the pool. Rows: the set's players by exposure, then the rest by ownership.
     """
     players = {int(p.id): p for p in desk.session.query(NBAPlayer).all()}
@@ -228,9 +223,9 @@ def _exposures_view(set_key: str = "", metric: str = "proj", bins: Optional[int]
     for cid, f in fields.items():
         options.append(dict(key=f"field:{cid}", label=f"sampled field · {f['name'][:46]} · {int(round(f['dupes'].sum()))} entries", group="field"))
     if ent:
-        options.append(dict(key="entries", label=f"chosen entries · all contests · {len(ent['lineups'])} entries", group="entries"))
+        options.append(dict(key="entries", label=f"our entries · all contests · {len(ent['lineups'])} entries · {ent['label']}", group="entries"))
         for cid, name, k in ent["contests"]:
-            options.append(dict(key=f"entries:{cid}", label=f"chosen entries · {name[:46]} · {k} entries", group="entries"))
+            options.append(dict(key=f"entries:{cid}", label=f"our entries · {name[:46]} · {k} entries", group="entries"))
     keys = {o["key"] for o in options}
     if set_key not in keys:
         set_key = "entries" if "entries" in keys else "pool"
@@ -247,7 +242,7 @@ def _exposures_view(set_key: str = "", metric: str = "proj", bins: Optional[int]
         e = _entries_lineups(cid) if cid is not None else ent
         lineups = [np.asarray(x, dtype=int) for x in (e["lineups"] if e else [])]
         if e is not None:
-            then = e["frame"].groupby("player_id")["projection"].first().to_dict()
+            then = e["then"]
     n = len(lineups)
     w = np.ones(n) if weights is None else np.asarray(weights, dtype=float)
     metric = metric if metric in ("proj", "own", "sal") else "proj"
@@ -286,7 +281,7 @@ def _exposures_view(set_key: str = "", metric: str = "proj", bins: Optional[int]
         k = counts.get(pid, 0.0)
         exp = k / tot if n else 0.0
         x = dict(r); x.update(n_in=int(round(k)), exposure=exp, in_set=k > 0, leverage=None if (not n or r.get("own") is None) else exp * 100 - r["own"],
-                             proj_then=None if pid not in then or pd.isna(then[pid]) else float(then[pid]))
+                             proj_then=None if then.get(pid) is None or pd.isna(then[pid]) else float(then[pid]))
         x["delta"] = None if x["proj_then"] is None or r.get("fpts") is None else r["fpts"] - x["proj_then"]
         rows.append(x)
     rows.sort(key=lambda x: (-x["exposure"], -(x["own"] or 0), -(x["fpts"] or 0)))

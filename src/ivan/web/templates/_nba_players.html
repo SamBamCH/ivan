@@ -1,14 +1,15 @@
 {# the players section of pre-lock and post-lock: every player of the slate with his row (minutes, history, fppm, projection, value,
    ownership, opt, flags) and his exposure in one set of lineups: the candidate pool, a simmed contest's sampled field or the
-   chosen entries (the set switch). A player the set does not hold reads 0. The set's histogram is folded under the switches.
+   our entries as they stand now: per entry the newest lineup the chooser, the uploaded entries file or a late swap gave it
+   (ivan.sports.nba.desk.entries; the set switch). A player the set does not hold reads 0. The set's histogram is folded under the switches.
    Loaded after the board (GET /players, ivan.web.nba.exposures._exposures_view); its switches reload only this section. #}
 {% set ex = exposures %}
 {% set q = 'metric=' ~ ex.metric ~ ('&bins=' ~ ex.bins if ex.bins else '') %}
   <div class="exposures">
     <div class="exp-head">
-      <label>exposure in <select class="exp-set" onchange="htmx.ajax('GET', '{{ root }}/players?set=' + encodeURIComponent(this.value) + '&{{ q }}{% if ex.hist_open %}&hist=1{% endif %}', {target: '#exposures-body', swap: 'innerHTML'})" title="which lineups the in / exp / lev columns count: the candidate pool, a simmed contest's sampled field, or the chosen entries (one contest or all); remembered for this slate">
+      <label>exposure in <select class="exp-set" onchange="htmx.ajax('GET', '{{ root }}/players?set=' + encodeURIComponent(this.value) + '&{{ q }}{% if ex.hist_open %}&hist=1{% endif %}', {target: '#exposures-body', swap: 'innerHTML'})" title="which lineups the in / exp / lev columns count: the candidate pool, a simmed contest's sampled field, or our entries as they stand now (per entry the newest lineup the chooser, the uploaded entries file or a late swap gave it; one contest or all); remembered for this slate">
         {% for o in ex.options %}<option value="{{ o.key }}" {% if o.key == ex.set %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></label>
-      <span class="muted small">{% if ex.n %}{{ ex.n }} lineups · {{ ex.n_in }} of {{ ex.rows|length }} players in it{% else %}{{ ex.rows|length }} players · nothing in this set yet: {% if ex.set == 'pool' %}Generate{% elif ex.set.startswith('field') %}run the sim{% else %}Sim, then Choose{% endif %}{% endif %}</span>
+      <span class="muted small">{% if ex.n %}{{ ex.n }} lineups · {{ ex.n_in }} of {{ ex.rows|length }} players in it{% else %}{{ ex.rows|length }} players · nothing in this set yet: {% if ex.set == 'pool' %}Generate{% elif ex.set.startswith('field') %}run the sim{% else %}Sim, then Choose, or upload the entries file{% endif %}{% endif %}</span>
       <span class="spacer"></span>
       {% include "_nba_minfpts.html" %}
     </div>
@@ -19,7 +20,7 @@
     </div>
     <figure class="hist big">
       <figcaption>{{ ex.title }} · <b>{{ ex.label }}</b></figcaption>
-      {% if not ex.hist.edges %}<p class="muted small">nothing to draw: {% if ex.set == 'pool' %}Generate{% elif ex.set.startswith('field') %}run the sim{% else %}Sim, then Choose{% endif %}</p>{% else %}
+      {% if not ex.hist.edges %}<p class="muted small">nothing to draw: {% if ex.set == 'pool' %}Generate{% elif ex.set.startswith('field') %}run the sim{% else %}Sim, then Choose, or upload the entries file{% endif %}</p>{% else %}
       {% set W = 1000 %}{% set H = 220 %}{% set left = 44 %}{% set bottom = 22 %}{% set nb = ex.hist.edges|length - 1 %}{% set bw = (W - left - 12) / nb %}
       <svg viewBox="0 0 {{ W }} {{ H }}" width="100%" role="img" aria-label="{{ ex.title }} for {{ ex.label }}">
         {% for t in (0.25, 0.5, 0.75, 1.0) %}{% set y = H - bottom - (H - bottom - 14) * t %}<line x1="{{ left }}" x2="{{ W - 12 }}" y1="{{ y }}" y2="{{ y }}" class="grid"/><text x="{{ left - 4 }}" y="{{ y }}" text-anchor="end" dominant-baseline="middle" class="hs">{{ '%.0f%%'|format(100 * ex.hist.ymax * t) }}</text>{% endfor %}
@@ -50,7 +51,7 @@
         <th class="n" title="projected minutes (pinned: bold)">min</th><th class="n" title="the books' implied minutes">book</th>
         <th class="n" title="this season's minutes per game (italic = last season's); hover for the recent games">hist</th><th class="n" title="fantasy points per minute (green = from the props)">fppm</th>
         <th class="n" title="our projection ± sd; hover for the stat lines and the props behind it">proj</th><th class="n" title="the public projection: the field's number">pub</th>
-        <th class="n" title="proj per $1k">val</th>{% if ex.is_entries %}<th class="n" title="our projection when he was chosen">@pick</th><th class="n" title="now minus at pick">Δ</th>{% endif %}
+        <th class="n" title="proj per $1k">val</th>{% if ex.is_entries %}<th class="n" title="our projection when the chooser picked him (blank for a lineup the entries file or a late swap wrote)">@pick</th><th class="n" title="now minus at pick">Δ</th>{% endif %}
         <th>flags</th>
       </tr></thead>
       <tbody>{% for r in ex.rows %}

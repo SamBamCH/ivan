@@ -28,7 +28,7 @@
 {% if view == 'lateswap' %}{% include "_nba_lateswap.html" %}{% include "_nba_contests.html" %}{% endif %}
 {% if view in ('games', 'lateswap') %}
   <div class="players-sec" id="players">
-    <h3>Players <span class="muted">every player on the slate: his row and his exposure in the candidate pool, a simmed contest's field or our chosen entries</span></h3>
+    <h3>Players <span class="muted">every player on the slate: his row and his exposure in the candidate pool, a simmed contest's field or our entries as they stand now</span></h3>
     <div id="exposures-body" hx-get="{{ root }}/players" hx-trigger="load" hx-swap="innerHTML"><div class="loading"><span class="spin"></span> loading the players…</div></div>
   </div>
 {% endif %}
