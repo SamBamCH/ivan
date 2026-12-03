@@ -18,6 +18,8 @@ the projection store and the desk hold for every player:
     context(session)                                   the WorldContext (profiles, foul rates, groups) cached per process on the history key
     n_worlds(config=None)                              config projection.n_worlds (default 1000): the one number every path draws at
     apply_fpts_pin(frame, samples, name, value)        a hand fpts pin: the mean becomes the pin, the sd, the quantiles and the samples scale
+    level_ratio(name, fpts, minutes, pins, pubs, w)    the factor that puts a player's draws at his level, the level read as his mean over
+                                                       every world or over the worlds he plays (config gamesim.level_basis); played_mean
     public_weight(config=None)                         config projection.public_weight: the share of the World's gap to the public projection kept
     blended(mean, pub, weight)                         pub + weight x (mean - pub): the level of a player without a pin
     fpts_levels(session, overrides=None)               (hand fpts pins, public projections) by name; level_of(name, mean, pins, pubs, weight) reads them:
@@ -226,6 +228,43 @@ def write_ours_as_public(players: Iterable, frame: pd.DataFrame) -> int:
         if np.isfinite(mean) and mean > 0:
             p.pub_fpts = OURS_AS_PUBLIC_SCALE * mean; n += 1
     return n
+
+
+def level_ratio(name: str, fpts, minutes, pins: Dict[str, float], pubs: Dict[str, float], weight: float, basis: Optional[str] = None) -> float:
+    """
+    The factor on a player's drawn fantasy points (every world of his alike, so the worlds he sits stay 0) that puts him at his
+    level (`level_of`: a hand fpts pin, else the World's mean pulled toward the public projection). What the level is the mean
+    of is config gamesim.level_basis (market.level_basis; `basis` when given):
+
+      played   the worlds he gets on the floor (minutes > 0; fpts > 0 when no minutes are given). The pin and the public number
+               say what he scores WHEN HE PLAYS, and his chance of sitting takes its share off his mean: a man at 20 who sits
+               40% of the worlds averages 12 and never more than his 20 in the worlds he plays.
+      all      every world, the ones he sits counted as 0: the mean is held at the level whatever his chance of sitting, so the
+               worlds he plays carry the points of the worlds he sits (20 at 40% sitting = 33 when he plays).
+
+    1.0 when he never plays or the draw has nothing for him.
+    """
+    from ivan.sports.nba.projection.market import level_basis
+    x = np.asarray(fpts, dtype=float)
+    if not len(x):
+        return 1.0
+    if (basis or level_basis()) == "played":
+        on = (np.asarray(minutes, dtype=float) > 0) if minutes is not None else (x > 0)
+        if not on.any():
+            return 1.0
+        mean = float(x[on].mean())
+    else:
+        mean = float(x.mean())
+    if not np.isfinite(mean) or mean <= 0:
+        return 1.0
+    return float(level_of(name, mean, pins, pubs, weight) / mean)
+
+
+def played_mean(fpts, minutes=None) -> Optional[float]:
+    """The mean of a player's drawn fantasy points over the worlds he gets on the floor; None when he never does."""
+    x = np.asarray(fpts, dtype=float)
+    on = (np.asarray(minutes, dtype=float) > 0) if minutes is not None else (x > 0)
+    return float(x[on].mean()) if len(x) and on.any() else None
 
 
 def level_of(name: str, mean: float, pins: Dict[str, float], pubs: Dict[str, float], weight: float) -> float:

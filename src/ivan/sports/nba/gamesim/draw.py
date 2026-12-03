@@ -5,8 +5,9 @@ generate_player_samples() is the one draw the field, the contest sim and the cho
 minute by minute by the game simulation (ivan.sports.nba.gamesim.world.World: the script's possessions, the rotation under
 fouls and garbage time, the five on the floor sharing them, makes and misses, rebounds, steals and blocks on both sides),
 so every player's fantasy points in world w come from the same game. Each player's samples are scaled to his level
-(projection.worlds.level_of: a hand fpts pin as typed, else the World's mean pulled toward the public projection by config
-projection.public_weight), the numbers the desk shows. Locked players from ProjectionSnapshot are
+(projection.worlds.level_ratio: a hand fpts pin as typed, else the World's mean pulled toward the public projection by config
+projection.public_weight; the level read over the worlds he plays under config gamesim.level_basis = played), the numbers
+the desk shows. Locked players from ProjectionSnapshot are
 independent Normals (they have no game left to simulate).
 """
 from __future__ import annotations
@@ -53,10 +54,9 @@ def generate_player_samples(
         pins, pubs = WS.fpts_levels(session)
         weight = WS.public_weight()
         name_of = dict(zip(world.pids, world.names))
+        mins_of = {int(pid): world.stats["minutes"][:, j] for j, pid in enumerate(world.pids)}
         for pid, x in world.to_player_samples().items():
-            mean = float(x.mean())
-            if mean > 0:
-                x = x * (WS.level_of(name_of.get(pid, ""), mean, pins, pubs, weight) / mean)
+            x = x * WS.level_ratio(name_of.get(pid, ""), x, mins_of.get(int(pid)), pins, pubs, weight)
             x = x[idx]
             if randomness < 1.0:
                 mu = float(x.mean())

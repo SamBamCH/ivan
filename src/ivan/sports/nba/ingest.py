@@ -327,11 +327,15 @@ def _draw_games(session: Session, slate: LiveSlate, pairs: Iterable[tuple], recs
             WS.write_ours_as_public([p for p in slate.players if p.team == t], frame)     # an unpriced starter's public number is the World's
             # each player's level: a hand fpts pin, else the World's mean pulled toward the public projection (projection.public_weight);
             # the same rule the lineups' draw applies (gamesim.draw.generate_player_samples)
+            # (gamesim.level_basis: the level is his mean over every world, or over the worlds he plays: WS.level_ratio)
             for name in list(frame.index):
                 mean = float(frame.loc[name, "fpts_mean"])
-                level = WS.level_of(name, mean, pins, pubs, weight)
-                if abs(level - mean) > 1e-9:
-                    WS.apply_fpts_pin(frame, samples, name, level)
+                j = samples["names"].index(name) if name in samples.get("names", []) else None
+                ratio = WS.level_ratio(name, samples["fpts"][:, j], samples["minutes"][:, j], pins, pubs, weight) if j is not None else 1.0
+                if abs(ratio - 1.0) > 1e-9:
+                    WS.apply_fpts_pin(frame, samples, name, mean * ratio)
+            frame["fpts_played"] = [WS.played_mean(samples["fpts"][:, samples["names"].index(nm)], samples["minutes"][:, samples["names"].index(nm)])
+                                    if nm in samples.get("names", []) else None for nm in frame.index]     # what he scores in the worlds he plays, after the level
             slate.write_sim(t, frame)
             rec = recs.get(t) or PSTORE.load(t)
             if rec is None:

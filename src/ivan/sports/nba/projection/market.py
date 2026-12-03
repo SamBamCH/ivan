@@ -41,10 +41,35 @@ DEFAULT_TARGET = {"points": {"start": [-0.796, 0.989], "bench": [-0.676, 0.899]}
                   "steals": {"start": [-0.078, 0.923], "bench": [-0.071, 0.818]}, "blocks": {"start": [0.004, 0.836], "bench": [0.176, 0.610]}}
 
 
-def target_mean(stat: str, mean: float, cal: dict | None = None, starter: bool | None = None) -> float:
+# the same line fitted on the nights he played alone (a man who did not play left out, not counted as 0): what a priced player does
+# WHEN HE PLAYS, the target under config gamesim.level_basis = played, where the nights he sits are the draw's own (his play
+# chance) and not folded into his level. Fitted 2026-12-03 on 47 slates, 16,824 priced player-stats (scripts/nba/prop_targets.py;
+# "target_played" in the file overrides).
+DEFAULT_TARGET_PLAYED = {"points": {"start": [-0.784, 0.9941], "bench": [-1.0432, 0.9683]}, "rebounds": {"start": [0.0605, 0.9446], "bench": [0.3119, 0.8153]},
+                         "assists": {"start": [0.1037, 0.9335], "bench": [0.1604, 0.7983]}, "fg3m": {"start": [0.0291, 0.9339], "bench": [-0.1169, 0.9477]},
+                         "steals": {"start": [-0.0833, 0.9386], "bench": [0.0075, 0.7628]}, "blocks": {"start": [0.0317, 0.809], "bench": [0.4063, 0.4544]}}
+LEVEL_BASES = ("all", "played")
+
+
+def level_basis(config: dict | None = None) -> str:
+    """config/nba.json gamesim.level_basis: what a player's level (his prop targets, the public projection he is pulled toward, a
+    hand fpts pin) is the mean of. "all": every world, the ones he sits counted as 0 (the level then holds whatever his play
+    chance, so a man the draw sits often scores more in the worlds he plays). "played": the worlds he gets on the floor; his
+    play chance takes its share off his mean. "all" without a config."""
+    try:
+        from ivan.core.config import cfg, load_config
+        b = str(cfg(config if config is not None else load_config("nba"), "gamesim.level_basis", "all"))
+    except Exception:   # noqa: BLE001 - no config file: the default
+        return "all"
+    return b if b in LEVEL_BASES else "all"
+
+
+def target_mean(stat: str, mean: float, cal: dict | None = None, starter: bool | None = None, basis: str = "all") -> float:
     """What a priced player is expected to do in a stat, from his market mean (the fitted line above; never under 5% of the mean).
-    A table fitted by role ({"start": [a, b], "bench": [a, b]} per stat) is read with `starter` (None: the starters' line)."""
-    ab = ((cal if cal is not None else load_calibration()).get("target") or DEFAULT_TARGET).get(stat)
+    A table fitted by role ({"start": [a, b], "bench": [a, b]} per stat) is read with `starter` (None: the starters' line).
+    basis "played": the line fitted on the nights he played (what he does when he plays)."""
+    c = cal if cal is not None else load_calibration()
+    ab = ((c.get("target_played") or DEFAULT_TARGET_PLAYED) if basis == "played" else (c.get("target") or DEFAULT_TARGET)).get(stat)
     if isinstance(ab, dict):
         ab = ab.get("bench" if starter is False else "start") or ab.get("start") or ab.get("bench")
     if not ab:
