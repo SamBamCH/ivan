@@ -187,54 +187,49 @@ nothing is painted.
 
 The **World** line above the grid: worlds drawn, the drawn total and margin beside their lines, how often this team
 wins, how often the game ends 20 or more apart, overtime, the team's fantasy points (the plan's beside it), and
-whether the optimal lineups are solved (`scripts/nba/optimal.py`; the desk has no Solve button).
+whether the optimal lineups are solved (`scripts/nba/optimal.py`; the desk has no Solve button and no column for the result).
 
 Rows: starters first, then the players who are out, then the bench, minutes descending; the available players the plan
 left at zero or you dropped sit as blank rows with `plays 39% · 8 min`, the World's fringe (the + beside a dropped name restores him). Per player:
 status, Rotowire starter mark, history minutes (and the last games), the plan's minutes with the World's drawn band,
-the seven stats as planned, **fpts** (the World's) and **pub** (the public projection the field plays to), DK FPPG,
-salary, value, the optimal share, the rate source (market or history), the ownership, the market-implied minutes for
+**fpts** (the World's) and **pub** (the public projection the field plays to), DK FPPG,
+salary, the rate source (market or history), the ownership, the market-implied minutes for
 priced players, the flags.
 
-The grid's columns, right of the 48 minute cells, are the two layers side by side. Layer 1, what you tell the
-simulation: **min** (his minutes, a pin box; hover for the minutes the World drew over his own games, the same chart
-as a stat's, with the set minutes as a dashed line on it; its head line reads the set minutes and the books', and under the chart one line has the drawn median, the 10-90 band and the share of worlds he plays, a second how often he sits a night he is available; then his recent games with a DNP row in red), **book** (the minutes the books price him for tonight, `projection.book_minutes`: a minutes market where one is posted, else his points, rebounds and assists lines over his own per-minute rates; the best single read of his minutes, mean miss 4.1 against 4.9 for the model. Amber when it sits 3 or more from the min column; the hover says what each stat implies; a click puts it in his min box, to be applied by Refigure like a typed number; blank when fewer than two of the three are priced; `Desk.book_minutes_of`), **play%** (the share of the worlds he gets on the floor tonight: grey = what the last draw gave him, his cut history, his status and the stint draw together; the hover adds his own rate of sitting a game he was available for, [projections.md](../nba/projections.md); type a number to say otherwise, 100 = he plays tonight, and on a zero-minute row the chance he gets his few minutes, 0 to take him out of the draw; `Desk.team_rows`' `play`), then one column per stat, **pts reb ast 3pm stl blk tov** (the plan for the game: the
-row's minutes × his per-minute rate; green when the rate is the books', amber when the plan sits 15%+ from the books'
-mean). Layer 2, what came out: **fpts** (the World's mean ± sd over the worlds the game was drawn in; under it, for a
+The grid's columns, right of the 48 minute cells, are only what the draw reads or what came out of it. Every box moves the
+simulation; a number that did not (the seven per-stat columns, the two per-$1k value columns, the optimal share) is not a
+column. What you tell the simulation: **min** (his minutes, a pin box; for a man with props the box moves his drawn minutes, the
+heatmap and his teammates, and his own fantasy points stay on the props: the box's hover says so; hover for the minutes the World drew over his own games, the same chart
+as a stat's, with the set minutes as a dashed line on it; its head line reads the set minutes and the books', and under the chart one line has the drawn median, the 10-90 band and the share of worlds he plays, a second how often he sits a night he is available; then his recent games with a DNP row in red), **book** (the minutes the books price him for tonight, `projection.book_minutes`: a minutes market where one is posted, else his points, rebounds and assists lines over his own per-minute rates; the best single read of his minutes, mean miss 4.1 against 4.9 for the model. Amber when it sits 3 or more from the min column; the hover says what each stat implies; a click puts it in his min box, to be applied by Refigure like a typed number; blank when fewer than two of the three are priced; `Desk.book_minutes_of`), **max** (the most regulation minutes he may play tonight: the stint draw takes him off for good once he reaches it, overtime is played on top. Grey = the ceiling the draw reads from his minutes, `gamesim.stints.minute_caps`, [../nba/field-and-simulation.md](../nba/field-and-simulation.md); type a number for a minutes restriction and it is his, whatever the table says and with config `gamesim.minute_cap` off. His min stays the middle of his night, so a max at or just over the min has him play almost exactly the max in every world: the box turns amber and the hover says to lower the min a few minutes under it. `Desk.cap_of`, override `cap` → `nba_player.min_cap`), **play%** (the share of the worlds he gets on the floor tonight: grey = what the last draw gave him, his cut history, his status and the stint draw together; the hover adds his own rate of sitting a game he was available for, [projections.md](../nba/projections.md); type a number to say otherwise, 100 = he plays tonight, and on a zero-minute row the chance he gets his few minutes, 0 to take him out of the draw; `Desk.team_rows`' `play`). What came out: **fpts** (the World's mean ± sd over the worlds the game was drawn in; under it, for a
 man the draw sits in 5% or more of the worlds, `N when he plays · sits X%`: his mean over the worlds he gets on the
 floor, which is the number his props, the public number and a typed fpts are set against; hover for each
-stat as planned and as drawn, the books' line and mean, the 10-50-90 of his night, the plan's total), **sim** (the
+of the seven stats as planned and as drawn, the books' line and mean, the 10-50-90 of his night, the plan's total), **sim** (the
 number the generator, the contest sim and the late swap use, greyed in the box: the World's mean pulled toward **pub** by
 config `projection.public_weight`, the hover says from what to what; a number typed here is used as is, never pulled, and is
-what he scores when he plays: his play% takes its share off his mean), **val**, **opt** (the share of
-the solved worlds whose optimal lineup holds him, bold when the mean-projection optimal does; grey once a team was
-projected after the solve, a dash before the first solve), **pub** (the hover says where the number came from: the props, the props with a
-missing market filled, our own projection for an unpriced starter, or history alone) and its **val**, **own**. The foot row adds each
-column up for the team (fpts: the World's, the plan's in the hover; opt: the worlds solved). The **min** total is what the
+what he scores when he plays: his play% takes its share off his mean), **pub** (the hover says where the number came from: the props, the props with a
+missing market filled, our own projection for an unpriced starter, or history alone; a number typed here builds the field and, through `projection.public_weight`, moves **sim** on the same Refigure), **own**. The foot row adds the
+minutes and the fantasy points up for the team (fpts: the World's, the plan's in the hover). The **min** total is what the
 team is asked to play: the rows' minutes, with `+N` beside it for what the zero-minute men are expected to take (each one's
 few minutes x his play%). The two together should be 240; red when they are not, and the hover says the factor the World
 will scale every man's minutes by (rows 240 + 22 from the fringe: every pin x 0.92). Bring it back by lowering minutes or
 typing a zero-minute man's play% down.
 
-Every stat cell is a pin box and a hover. **Hover**: a chart of that stat, **his games** (blue: the share of the games he
+The **min** and **fpts** cells carry a hover. **Hover**: a chart, **his games** (blue: the share of the games he
 played this season at each value; last season's are added when he has under five) against **ours tonight** (orange: the
 share of the World's worlds at each value) as side-by-side bars over the same bins on one axis, the books' consensus
 line dashed across it. **The y axis is the same on every chart**, 0 to 50% (`rows.CHART_YMAX`), so a bar's
 height means the same from one player or stat to the next; a taller bar (blocks at 0 for a guard) stops at the top with
-its share written above it. Whole values, binned in equal steps once the range passes 16 bars (points in twos or threes); the
+its share written above it (the min and fpts charts fit their tallest bar instead, the bins being wide). Whole values, binned in equal steps once the range passes 16 bars; the
 last 1% of our worlds is left off so a far tail does not squeeze the bars. The hover takes no pointer, so the numbers are
 in the legend: how many games, each side's mean and the minutes it came in. A box with a hover carries no tooltip of its
-own (it sat on top of the hover): what the box holds and what typing in it does is the hover's last line, on the
-minutes box (under the recent games) and the stat boxes (under the chart) alike. Above it ours, the books' mean and the
-minutes it was priced over, the line and its prices; under it each book's main line with its over / under in one row
-(`Desk.stat_hover` → `desk.rows.stat_chart`). The **min** and **fpts** cells carry the same chart from the same worlds
+own (it sat on top of the hover): what the box holds and what typing in it does is the hover's last line. The two charts come from the same worlds
 (`GET /team/<TEAM>/props/<player>/minutes` and `.../fpts`, `Desk.draw_hover`): his games' minutes against the drawn
 minutes (the record's `minutes_dist`), his games' fantasy points against the drawn ones (from the record's 101
 quantiles, so a hand **sim** pin moves the chart with it), with the draw's numbers under it (fpts: mean ± sd,
 10-50-90, and the share of worlds at five fantasy points per $1,000 of salary) and no books; their y axis fits the
-tallest bar, the bins being wide. Under every stat's chart and the fantasy points chart, as under the minutes one, are
-his recent games as a table (`Desk.stat_games`: date, team, started, minutes, what he put up in that stat, the
-team's margin) with the shaded lines and their reason (a regular absent, a blowout). The table is **his team's last
+tallest bar, the bins being wide. Under each chart are
+his recent games as a table (`Desk.stat_games`: date, team, started, minutes, what he put up, the
+team's margin) with the shaded lines and their reason: struck through with diagonal lines = a regular absent, or a regular who left the game early (a 24+ minute man whose last exit was 12 or more minutes before the end, before garbage time, at under 60% of his usual minutes: `projection.rotation.game_context`, terminal `scripts/nba/game_context.py`); red = a blowout. The table is **his team's last
 games whether he played them or not** (`Desk.recent_games`): a game he sat reads **OUT** in red (not available: the
 league's list in `nba_sat` with its reason beside it, or he is in no box score of the game) or **DNP** in grey (on the
 active list, not used) where the minutes would be. The games are his own box score rows plus the games of the team he is
@@ -247,9 +242,9 @@ so the card itself and Refigure stay quick. A line the book posted before the pl
 of the starting five) is struck through in the books' row and the header says how many are set aside and when he moved: those lines priced his
 old role and the projection does not read them; an upgrade never sets lines aside and one back out of a downgrade counts them
 again (`changes.mark_status_changes` at the refresh, `touch_status` on a hand starter call; [../nba/projections.md](../nba/projections.md),
-Market rates). **Type a total** (9 rebounds) and that stat is his for the game: its per-minute rate
-becomes total / minutes and the other stats keep the model's, so a pin says "the books are wrong on his boards" without
-touching his points. Blank restores the model's. Turnovers are never priced: that column is history alone.
+Market rates).
+
+The per-stat hover of one stat (`GET /team/<TEAM>/props/<player>/<stat>`, `Desk.stat_hover`: his games against ours with the books' line and each book's price) is still served and no cell of the grid opens it. A stat total pinned earlier (a `points` ... `turnovers` column of the overrides file) is still read by the projection; the grid has no box for it, so clear it in the file or with **Clear**.
 
 What a typed minutes number goes through, in plain words (the code-level version of the same path is in
 [../nba/projections.md](../nba/projections.md#one-edit-traced-through-the-code)):
@@ -258,24 +253,23 @@ What a typed minutes number goes through, in plain words (the code-level version
 
 Inputs on the row:
 
-- **minutes** pins (0 scratches); **play%** (0 to 100); a **stat** total per column; **fpts** (sim) pin; **pub** pin; blank unpins. Saved to
-  `minutes_overrides.csv` at once (columns `minutes, fppm, min_low, min_high, starter, fpts, pub, play, points, rebounds,
-  assists, fg3m, steals, blocks, turnovers`); the team re-projects and is written to the pool (`/team/<TEAM>/pin`;
+- **minutes** pins (0 scratches); **max** (1 to 48); **play%** (0 to 100); **fpts** (sim) pin; **pub** pin; blank unpins. Saved to
+  `minutes_overrides.csv` at once (columns `minutes, fppm, min_low, min_high, starter, fpts, pub, play, cap, points, rebounds,
+  assists, fg3m, steals, blocks, turnovers`; from a terminal, edit the file and run `scripts/nba/project.py --team TEAM`); the team re-projects and is written to the pool (`/team/<TEAM>/pin`;
   **Refigure** and the pipeline buttons send every typed box the same way). The older **fppm** pin (every rate scaled
-  together) is still read from the file and noted in the fpts hover; the stat boxes override it stat by stat.
+  together) and the per-stat totals are still read from the file and noted in the fpts hover; the grid has no box for them.
   A player has one row in the file, under his NBA name key (`ivan.sports.nba.names.normalize_name`: no Jr / III):
   the desk's routes, `Desk.set_override` and `write_overrides` all take a name to that key and fold any other spelling
   into it, so clearing a call clears the player (2026-11-13: `jaime jaquez` and `jaime jaquez jr` were both on file
   and his starter call could not be cleared).
 - **starter** toggle (`/starter`): the hand call; a call that benches him sets his props posted before the click aside, one
   that starts him counts them again (the market rates are rebuilt before the team re-projects; `ingest.refresh_market_rates`).
-- **Refigure** (`/refigure`): re-run the team's projection now with the current pins (the mapping, then the game).
+- **Refigure** (`/refigure`): re-run the team's projection now with the current pins (the mapping, then the game). When a pub box changed, the public projection is written to the pool and the team is drawn once more on it, so **sim** shows the pull at once.
 - **Simulate team** (`POST /team/<TEAM>/simulate`, with the sims box, 250 to 20,000; terminal
   `scripts/nba/project.py --slate DG --team TEAM --worlds N`): draw the team's game in that many worlds from the pins as
   they stand and write it as the team's projection (`Desk.reproject` with `n_worlds`). The grid, the drawn numbers and
   every hover are these worlds until the next draw; a Refigure or any other edit draws at config
   `projection.n_worlds` again. Numbers typed and not yet refigured are not applied by it.
-- The **opt** column fills from `scripts/nba/optimal.py`, run from a terminal (the desk has no button for it).
 - **Clear** (`/clear`): drop the team's pins and grid.
 
 **Minutes open** (the amber line over tonight's grid, and a badge on the row with a stripe at its left edge): the players whose
@@ -295,6 +289,16 @@ every hover on the page shows, the bars of each chart and the rows of the table 
 team; it changes no number the pipeline reads, so it has no script. The card it was changed on redraws at once, another
 card on the page at its next redraw.
 
+**Without** (beside the history select; `POST /team/<TEAM>/history-without`, `desk.rows.WITHOUT`; terminal
+`scripts/nba/games_without.py --team TEAM --out "NAME" [--out ...] [--player NAME]`): tick the players who are out and
+Apply. Every hover on the page (the bars of each chart and the rows of the table under it) then reads only the team's
+games none of them played, the history select counting back through those games (`Desk.without_filter`; a man with no
+minutes in the box score counts as not playing; a named man's own hover is left whole). The played-game panel opens on the
+most recent of those games and says how many there are; when no game matches every man it says so, shows the latest game,
+and offers a button for the nearest smaller set (one man left out of the condition at a time, newest first:
+`projection.rotation.find_without`). Picking a game in the panel's own list still shows that game. A view setting of the
+running desk, per team; no number the pipeline reads changes. Clear unticks everyone.
+
 **Since the last refresh** (top of the card): what the last Refresh moved for the team (`ivan.sports.nba.slate.changes`,
 returned by `ingest.run_ingest` and printed by `ingest.py`; a consumer's Refresh diffs its pull): statuses, players
 into or out of Rotowire's five and a confirmed lineup, players added to or dropped from the pool, projections that
@@ -307,21 +311,10 @@ and day): it shows only while that slate is loaded, a past day restored from its
 cleared. The slate's scorecard lists the notes that stood at lock beside how each player went
 ([../nba/validation-and-backtests.md](../nba/validation-and-backtests.md)). Each machine keeps its own (the table is not in the feed).
 
-**Special considerations** (above the grids; `Desk.considerations` = `ivan.sports.nba.slate.considerations`, terminal
-`scripts/nba/considerations.py [--team XXX]`): what is unusual about tonight's game, warnings first. After them, the
-**draw check** (`Desk.draw_checks` = `ivan.sports.nba.projection.checks.draw_checks` on the team's projection record,
-terminal `scripts/nba/draw_check.py [--team XXX] [--warn]`): every player whose worlds say something the page does
-not. `draw sits`: a man with a points prop out of 10%+ of the worlds, or any rotation man out of 30%+, with his mean
-and what he scores when he plays; `draw status`: a questionable man on the floor in 90%+ of the worlds; `draw level`:
-he scores 25%+ (and 4+ points) more in the worlds he plays than the mapping or the public number says; `draw rate`,
-`draw minutes`: his per-minute rate or his minutes when he plays off the page's. A typed play% silences the first two
-for that man: the number is yours. Rest (back to back,
-3 games in 4 nights, 3+ days off; the opponent's back to back), a regular starter (started most games, 20+ usual
-minutes) OUT or questionable, tonight's five against the last game's (who is new in it, who dropped out; a rookie
-starting), a 15+ minute player back after sitting out the last game(s), a player whose last game was for another
-team, a spread of 10+ (blowout risk) or no line yet, the opponent's regular starters out. From the files on hand: the
-box scores lag until the nightly brings last night's game, so a back to back can read as a day of rest more before it
-runs.
+What is unusual about tonight's game (rest, a regular starter out, a changed five, a blowout spread) and the draw check (a
+player whose worlds say something the page does not) are not on the card; both run from a terminal:
+`scripts/nba/considerations.py [--team XXX]` and `scripts/nba/draw_check.py [--team XXX] [--warn]`
+(`ivan.sports.nba.slate.considerations`, `ivan.sports.nba.projection.checks.draw_checks`).
 
 The **rotation grid** (`_nba_rotation.html`): players × 48 minutes, a heatmap. Each cell is the share of the World's
 worlds the player is on the floor in that minute (the store record's `cover`, `Desk.drawn_of`), drawn as a bar from

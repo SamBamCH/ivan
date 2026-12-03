@@ -89,11 +89,12 @@ team's `nba_player` rows and its record in the slate's projection store, `data/n
 about 0.3 s). A refresh of the slate running meanwhile does not close the page: it keeps reading, its edits wait. There is no publish step after an edit: the slate page, Generate, the sim, the late swap and the other desk
 read what you see. Leaving the page loses nothing.
 
-Start each team at its **special considerations** box (rest, starters out, a new five, players back, big
-spread): the things the history-built rotation does not know. `scripts/nba/considerations.py` prints the same.
+What the history-built rotation does not know about tonight (rest, starters out, a new five, players back, a big
+spread) is printed by `scripts/nba/considerations.py`; the card does not list it.
 Alerts are listed in [../web/nba-desk.md](../web/nba-desk.md). Per team you can:
 
-- **pin** a player's minutes (0 scratches him), any of his seven stat totals, his 10-90 band, or his projection; blank unpins.
+- **pin** a player's minutes (0 scratches him), the most minutes he may play (**max**, for a restriction), his play%, or his projection; blank unpins.
+- read the history **without** the men who are out tonight: the picker beside the history select filters every hover and opens the played-game panel on the most recent such game.
   Written at once to the day's `data/nba/days/<day>/edits/minutes_overrides.csv` (the slates of one day share their edits;
   the next day starts clean); the team re-projects around the pins.
 - **call a starter** (toggle) when Rotowire has not confirmed yet; a call that benches him sets his props posted before the

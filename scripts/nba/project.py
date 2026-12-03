@@ -9,7 +9,8 @@ Starters      starting_lineups rows (Rotowire, fetched by ingest.py) mark the
               confirmed five; a team with no rows gets starters=unknown.
 Late news     the day's edits/minutes_overrides.csv (columns player, minutes
               (0 = scratch), fppm, min_low, min_high, starter, fpts, pub, play (the
-              chance he gets on the floor tonight, percent) and a
+              chance he gets on the floor tonight, percent), cap (the most
+              regulation minutes he may play tonight) and a
               total per stat: points, rebounds, assists, fg3m, steals, blocks,
               turnovers; the desk's pin boxes write the same file) pins minutes
               and stats; the rest of the team is re-allocated around the pins.

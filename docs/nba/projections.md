@@ -155,6 +155,11 @@ off the bench and 15% in the five, pinned or not. Both are applied where the Wor
 row is still the mapping's; the page's play% (grey) and the fpts cell show what the draw did
 ([notes/played_levels_2026-12-03.md](notes/played_levels_2026-12-03.md)).
 
+**A hand ceiling of minutes** (the team page's **max** box; `cap` in `minutes_overrides.csv`, minutes; `RosterPlayer.cap_override` →
+the frame's `min_cap` → `nba_player.min_cap`, the hand value only) is the most regulation minutes the stint draw lets him play: for a
+man on a restriction. The mapping does not read it (his min is still the middle of his night; lower it with the max), the World does:
+[field-and-simulation.md](field-and-simulation.md).
+
 **A hand play chance overrides all of it for one man** (the team page's **play%** box; `play` in `minutes_overrides.csv`, in percent;
 `RosterPlayer.play_override` → the frame's `p_play` → `nba_player.p_play`, the hand value only). It is the share of the worlds
 he gets on the floor, whatever his cut history and his status say: 100 for a man who has been cut lately and plays tonight,

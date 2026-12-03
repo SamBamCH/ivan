@@ -225,7 +225,7 @@ man's regulation minutes** (`config/nba.json → gamesim.minute_cap`, on; `games
 steered to plus the headroom of his band (24 / 20 / 15 / 10.5 / 9 minutes for a man steered to under 16 / 16-24 / 24-30 /
 30-34 / 34+: how far over his last-ten mean players went at the 99.9th percentile of regulation games), 44 at most and
 never less than 3 over his pin. At his ceiling he comes off and stays off, his place drawn from the bench as for a man
-fouled out; overtime is played on top. Without it the draw had a 33-minute man at 58.7. `scripts/nba/minute_cap.py`
+fouled out; overtime is played on top. Without it the draw had a 33-minute man at 58.7. **A hand ceiling** (the team page's max box: override `cap` → `RosterPlayer.cap_override` → `nba_player.min_cap` → `PlayerIn.min_cap`) replaces the table's for that man and holds with the config off (`Context.side`); the tip record keeps it and the reruns read it. `scripts/nba/minute_cap.py`
 prints the box-score table the headroom is from, and with `--draw --slate DG` the slate's draw without and with the
 ceiling; the gate is `scripts/nba/tail_audit.py --minute-cap off | on`. It trims the nights that do not happen and
 leaves the rest of the draw where it was: a 30+ starter's drawn 90th percentile of minutes is still 1.7 over the real one

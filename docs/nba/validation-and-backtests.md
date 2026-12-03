@@ -121,7 +121,7 @@ timer to `data/nba/slates/<dg>/tips/<YYYYMMDD-HHMM>/` (the pool with its project
 as stored; the game lines; the slate's news seen by then; a copy of the day's edits). A model re-run for a game may read
 that tip's record, the box scores and stints dated before the slate's day, and the slate's contests, payouts and
 entries: nothing dated after the tip. From 2026-11-19 the record also carries each player's soft-pool fields (`p_cut`,
-`fringe_p`, `fringe_minutes`, `minutes_sd`; `p_sit` and the hand `p_play` from 2026-11-27), his `p_out`, `boundary_sd` and stored per-minute `rates`; a record written
+`fringe_p`, `fringe_minutes`, `minutes_sd`; `p_sit` and the hand `p_play` from 2026-11-27, the hand `min_cap` from 2026-12-03), his `p_out`, `boundary_sd` and stored per-minute `rates`; a record written
 before that has them empty and the rerun fills the soft pool from the history as of the day (`rerun.soft_pool`). Tips backfilled from the archive captures carry players, props and lines only (no
 edits or news were kept then) and say so in `meta.json`. The layout and what is deliberately not stored are in the
 module's docstring and [data.md](data.md).
