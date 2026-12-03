@@ -82,9 +82,12 @@ every pick (tens of milliseconds), so the board follows a refresh or a newly loa
 ## The room's list (ADP) and the other drafters
 
 DraftKings sorts the draft room by **ADP** (average draft position), and the other drafters pick from the top
-of that list. The list is pasted in: copy the room's player table and paste it into **The room's list (ADP)**
-on the Draft view (`draft.py adp FILE`; `draft/lists.py` reads one player a line, his name and his ADP in any
-order, a line with no number taking its place in the order given). It is kept in
+of that list. The list is DraftKings' rankings download from the draft lobby (a csv): **Upload the ADP csv**
+under **The room's list (ADP)** on the Draft view, or `draft.py adp FILE`. `draft/lists.py` finds the name
+column (headed name or player, or first and last name) and the ADP column (headed adp; else a rank column,
+else the order of the rows) by their headers, and the list's source line says which were read; a player with
+no ADP in the file follows the rest in the file's order. The room's table can also be pasted (one player a
+line, his name and his ADP in any order, a line with no number taking its place in the order given). It is kept in
 `slates/<dg>/draft_list.json` for the night's drafts. A player of the pool who is not on the pasted list is
 placed after it, in the public number's order, and the board names the best of them (a name that did not
 match). **With no list pasted the room is ordered by our public number**, a stand-in the board warns about.
@@ -215,7 +218,7 @@ written) · `bankroll_dollars` null (from our results) · `rank_by` "book".
 venv/bin/python scripts/nba/draft.py contests --fetch
 venv/bin/python scripts/nba/draft.py new --seat 3 --contest 187654321
 venv/bin/python scripts/nba/draft.py new --seat 3 --entries 4704 --fee 5 --payouts "1:2500, 2:1000, 3-5:300"
-venv/bin/python scripts/nba/draft.py adp adp.txt           # the room's list: a player and his ADP a line (--clear drops it)
+venv/bin/python scripts/nba/draft.py adp ~/Downloads/DkPreDraftRankings.csv   # the room's list: DraftKings' csv, or a player and his ADP a line (--clear drops it)
 venv/bin/python scripts/nba/draft.py games 2 BOS-NYK LAL-DEN   # draft 2 is over these games (no keys: all; --show)
 venv/bin/python scripts/nba/draft.py news 2 --before 0.6 --move "barnes=out" --move "quickley=14"
 venv/bin/python scripts/nba/draft.py pick 2 "jokic"        # to whoever is on the clock
@@ -235,5 +238,5 @@ Every command takes `--slate DG` (default: today's main held slate).
 
 ## Not built
 
-Reading the ADP and the picks off DraftKings (the list is pasted, the picks are clicked in by hand), the
+Fetching the ADP and reading the picks off DraftKings (the csv is downloaded and uploaded, the picks are clicked in by hand), the
 contest's filled share read from DraftKings for `before`, an NFL pool adapter, a backtest of the ranking.

@@ -18,7 +18,7 @@ docs/web/nba-desk.md). Both call ivan.sports.nba.draft.board.
     scripts/nba/draft.py exposure                                 # across the slate's drafts, in money
     scripts/nba/draft.py delete 2                                 # a draft started by mistake
     scripts/nba/draft.py sim --seat 3 --contest 187654321         # a mock draft against the pick model; nothing is written
-    scripts/nba/draft.py adp adp.txt                              # the room's list (DraftKings' ADP): a player and his ADP a line ("-": stdin; --clear)
+    scripts/nba/draft.py adp DkPreDraftRankings.csv               # the room's list: DraftKings' rankings csv (or a text file, a player and his ADP a line; "-": stdin; --clear)
     scripts/nba/draft.py games 2 BOS-NYK LAL-DEN                  # draft 2 is over these games only (no keys: every game; --show lists them)
     scripts/nba/draft.py news 2 --before 0.6 --move "barnes=out" --move "quickley=14"   # 60% of the contest's pods drafted before the news;
                                                                   # for the rest Barnes is off the list and Quickley is 14th (--move "barnes=": drop a move)
@@ -187,6 +187,8 @@ def main() -> int:
                 out = B.set_list(dg, text, source=("stdin" if a.file == "-" else a.file))
                 from ivan.sports.nba.draft.pool import load_pool, pool_info
                 lst = pool_info(dg, load_pool(session, dg))["list"]
+                if out.get("columns"):
+                    log(f"csv columns read: player = {out['columns']['names']}, ADP = {out['columns']['adp_name'] or 'none found: the order of the rows'}")
                 log(f"list: {out['n']} players read, {lst['matched']} in the pool" + (f"; on the list but not in the pool: {', '.join(lst['missing'])}" if lst["missing"] else "")
                     + (f"; in the pool but not on the list: {', '.join(lst['unlisted'])}" if lst["unlisted"] else ""))
         elif a.cmd == "games":

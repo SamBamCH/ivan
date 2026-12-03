@@ -203,17 +203,20 @@ def delete(dg: int, draft_id: int) -> bool:
 
 # ----------------------------------------------------------------------------- the list, the games, the news
 def set_list(dg: int, text: str, source: str = "pasted") -> dict:
-    """The room's list pasted in (draft.lists.parse: a player and his ADP a line). Empty text clears it (the public number
-    orders the room again). Returns {n, cleared}."""
+    """The room's list: DraftKings' rankings csv, or the room's table pasted in (draft.lists.parse). Empty text clears it (the
+    public number orders the room again). Returns {n, cleared, columns (the csv columns read, None for pasted lines)}."""
     from ivan.sports.nba.draft import lists as L
     with LOCK:
         adp = L.parse(text)
+        cols = L.columns(text)
+        if cols is not None:
+            source = f"{source}: {cols['names']} / " + (cols["adp_name"] if cols["adp_name"] else "the order of the rows")
         if not adp:
             if str(text or "").strip():
                 raise ValueError("no player read from the list: one player a line, his name and his ADP")
-            return dict(n=0, cleared=L.clear(int(dg)))
+            return dict(n=0, cleared=L.clear(int(dg)), columns=None)
         L.write(int(dg), adp, source)
-        return dict(n=len(adp), cleared=False)
+        return dict(n=len(adp), cleared=False, columns=cols)
 
 
 def night_games(session, dg: int) -> List[dict]:

@@ -13,7 +13,8 @@ ivan.sports.nba.draft.board's, the same functions scripts/nba/draft.py calls:
     POST /draft/{id}/undo        take the last pick back                                               draft.py undo ID
     POST /draft/{id}/delete      remove a draft started by mistake                                     draft.py delete ID
     GET  /draft/exposure         the exposure table alone (it follows every pick)                      draft.py exposure
-    POST /draft/list             the room's list (DraftKings' ADP) pasted in; empty clears it         draft.py adp FILE / --clear
+    POST /draft/list             the room's list (DraftKings' ADP): its csv uploaded, or pasted;      draft.py adp FILE / --clear
+                                 neither clears it
     POST /draft/{id}/games       the games this draft is over (the checked ones)                       draft.py games ID KEYS
     POST /draft/{id}/news        the share of pods that drafted before the news, one list move         draft.py news ID --before S --move P=POS
 
@@ -24,7 +25,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from fastapi import Form, HTTPException, Request
+from fastapi import File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse
 
 from ivan.sports.nba import slates as S
@@ -90,7 +91,7 @@ def draft_ctx(dg: int, draft_id: Optional[int] = None, error: Optional[str] = No
         except Exception:   # noqa: BLE001 - a slate file without the contest table yet
             listed = []
         return dict(draft=dict(drafts=[dict(id=int(r["id"]), seat=int(r["seat"]), picks=len(r["picks"]), over=len(r["picks"]) >= sp.n_picks, contest=r["contest"]) for r in recs],
-                               ex=ex, listed=listed, st=st, fix=fix, lst=dict(n=len(lst["adp"]), at=str(lst.get("at") or "")) if lst else None, night=_night(dg), open_id=int(rec["id"]) if rec is not None else None, error=error, form=form or {},
+                               ex=ex, listed=listed, st=st, fix=fix, lst=dict(n=len(lst["adp"]), at=str(lst.get("at") or ""), source=str(lst.get("source") or "")) if lst else None, night=_night(dg), open_id=int(rec["id"]) if rec is not None else None, error=error, form=form or {},
                                lobby=sp.lobby_size, n_picks=sp.n_picks, cfg=settings()))
     finally:
         session.close()
@@ -201,13 +202,20 @@ def draft_pick(request: Request, draft_id: int, player: str = Form(...), outside
 
 
 @slate.post("/draft/list", response_class=HTMLResponse)
-def draft_list(request: Request, text: str = Form(""), draft: str = Form("")):
-    """The room's list pasted in (one player a line, his name and his ADP); empty text clears it."""
+async def draft_list(request: Request, text: str = Form(""), draft: str = Form(""), file: Optional[UploadFile] = File(None)):
+    """The room's list: DraftKings' rankings csv uploaded, or the room's table pasted (one player a line, his name and his
+    ADP); neither: the list on file is cleared."""
     from ivan.sports.nba.draft import board as B
     dg = _dg(request)
     err = None
+    source = "pasted"
     try:
-        B.set_list(dg, text)
+        if file is not None and file.filename:
+            raw = await file.read()
+            if raw.strip():
+                text = raw.decode("utf-8-sig", errors="replace")
+                source = str(file.filename)
+        B.set_list(dg, text, source=source)
     except ValueError as e:
         err = str(e)
     return _section(request, dg, int(draft) if str(draft).strip().isdigit() else None, err)

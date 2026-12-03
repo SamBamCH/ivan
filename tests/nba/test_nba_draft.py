@@ -213,7 +213,7 @@ def test_seating_reports_a_team_the_seats_do_not_fit():
 
 def test_the_rooms_list_is_pasted_and_a_ruled_out_player_on_it_stays_for_the_earlier_pods(slate):
     from ivan.sports.nba.draft import lists as L
-    got = L.parse("Player\tPos\tTeam\tADP\nBbb Player0\tPG\tBOS\t1.4\n2.2, Aaa Player0\nAaa Player3 PF 6.0\nO.G. Someone SF/PF NYK 31.5\nCcc Player0\n")
+    got = L.parse("Bbb Player0\tPG\tBOS\t1.4\n2.2, Aaa Player0\nAaa Player3 PF 6.0\nO.G. Someone SF/PF NYK 31.5\nCcc Player0\n")
     assert got == {"bbb player0": 1.4, "aaa player0": 2.2, "aaa player3": 6.0, "og someone": 31.5, "ccc player0": 32.5}
     assert B.set_list(DG, "Bbb Player0 1.4\nAaa Player0 2.2\nAaa Player3 6.0\nCcc Player5 3.0")["n"] == 4
     pool = P.load_pool(slate, DG)
@@ -282,3 +282,22 @@ def test_the_board_carries_ownership_the_play_chance_and_the_book(slate):
     from ivan.sports.nba.draft import fit as F
     out = F.fit(write=False, log=lambda m: None)                       # one draft, 35 picks of the others: too few to move tau
     assert out["fitted"] is False and out["picks"] == 35
+
+
+def test_the_rankings_csv_is_read_by_its_headers(slate):
+    from ivan.sports.nba.draft import lists as L
+    dk = '\ufeffRank,Name,Position,Team,ADP,FPPG\n1,"Bbb Player0",PG,BBB,1.4,52.1\n2,Aaa Player0,PG,AAA,2.2,50.0\n3,"Jr., Some Player",SF,NYK,,31.0\n4,Ccc Player5,PG/SG,CCC,3.0,40\n'
+    assert L.columns(dk)["names"] == "name" and L.columns(dk)["adp_name"] == "adp" and L.columns(dk)["by"] == "adp"
+    assert L.parse(dk) == {"bbb player0": 1.4, "aaa player0": 2.2, "ccc player5": 3.0, L.normalize_name("Jr., Some Player"): 4.0}     # no ADP yet: after the rest
+    ranks = "Player Name\tTeam\tPre-Draft Rank\nAaa Player0\tAAA\t2\nBbb Player0\tBBB\t1\n"
+    assert L.columns(ranks)["by"] == "rank" and L.parse(ranks) == {"aaa player0": 2.0, "bbb player0": 1.0}
+    split = "First Name,Last Name,Avg Draft Position (ADP)\nAaa,Player0,5.5\nBbb,Player0,1.5\n"
+    assert L.parse(split) == {"aaa player0": 5.5, "bbb player0": 1.5} and L.columns(split)["names"] == "first name + last name"
+    order = "Name,Team\nBbb Player0,BBB\nAaa Player0,AAA\n"
+    assert L.columns(order)["by"] == "order" and L.parse(order) == {"bbb player0": 1.0, "aaa player0": 2.0}
+    assert L.columns("Bbb Player0 1.4\nAaa Player0 2.2") is None            # pasted lines, not a csv
+    out = B.set_list(DG, dk, source="DkPreDraftRankings.csv")
+    assert out["n"] == 4 and out["columns"]["adp_name"] == "adp" and L.read(DG)["source"] == "DkPreDraftRankings.csv: name / adp"
+    pool = P.load_pool(slate, DG)
+    assert pool.pos[pool.index()["bbb player0"]] == 1.4 and pool.pos[pool.index()["ccc player5"]] == 3.0
+
