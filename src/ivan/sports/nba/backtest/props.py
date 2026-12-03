@@ -132,5 +132,7 @@ def report(d: pd.DataFrame) -> str:
     L += ["", "Points, by the minutes he really played against the pin", pts.groupby("minutes against the pin", observed=True).apply(card, include_groups=False).round(3).to_string()]
     L += ["", "The fit, real = a + b x market mean (a man who did not play counts as 0), a line per role:"]
     L += [f"  {k}: " + ", ".join(f"{role} {ab[0]:+.3f} + {ab[1]:.3f}x" for role, ab in v.items()) for k, v in fit(d).items()]
+    L += ["The same on the nights he played alone (the target under gamesim.level_basis = played):"]
+    L += [f"  {k}: " + ", ".join(f"{role} {ab[0]:+.3f} + {ab[1]:.3f}x" for role, ab in v.items()) for k, v in fit(p).items()]
     L += ["On slates the fit did not see (bias, then MAE): the market mean, one line per stat, a line per role, the main line itself", leave_one_slate_out(d).round(3).to_string(index=False)]
     return "\n".join(L)

@@ -8,7 +8,8 @@ market mean sits from the real mean by stat and role, and the line that corrects
 on slates the fit did not see.
 
     scripts/nba/prop_targets.py [--since 2026-11-01] [--until ...] [--csv rows.csv]
-    scripts/nba/prop_targets.py --write        also keep the fit as "target" in data/nba/models/projection_calibration.json
+    scripts/nba/prop_targets.py --write        also keep the fit as "target", and the fit on the nights he played as "target_played"
+                                               (what gamesim.level_basis = played solves to), in data/nba/models/projection_calibration.json
 
 projection.market.target_mean reads the fit (the code's own numbers when the file has none); the game simulation solves each
 priced player to it with config/nba.json gamesim.prop_targets on.
@@ -35,7 +36,7 @@ def main() -> int:
         d.to_csv(a.csv, index=False)
     if a.write:
         cal = json.loads(M.CALIBRATION_JSON.read_text()) if M.CALIBRATION_JSON.exists() else {"dispersion": dict(M.DEFAULT_DISPERSION)}
-        cal["target"] = PB.fit(d); cal["target_fitted"] = dict(rows=int(len(d)), slates=int(d.slate.nunique()), days=[str(d.day.min()), str(d.day.max())])
+        cal["target"] = PB.fit(d); cal["target_played"] = PB.fit(d[d.minutes > 0]); cal["target_fitted"] = dict(rows=int(len(d)), slates=int(d.slate.nunique()), days=[str(d.day.min()), str(d.day.max())])
         M.CALIBRATION_JSON.write_text(json.dumps(cal, indent=1))
         print(f"written {M.CALIBRATION_JSON}")
     return 0

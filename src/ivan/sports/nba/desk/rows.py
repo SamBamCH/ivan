@@ -117,7 +117,8 @@ class RowsMixin:
             ps = self.players(team)
             return CK.draw_checks(PSTORE.load(team), {normalize_name(p.name): float(p.pub_fpts) for p in ps if p.pub_fpts},
                                   {normalize_name(p.name) for p in ps if getattr(p, "p_play", None) is not None},
-                                  {normalize_name(p.name): str(p.status) for p in ps if p.status})
+                                  {normalize_name(p.name): str(p.status) for p in ps if p.status},
+                                  {normalize_name(p.name) for p in ps if getattr(p, "pub_source", None) == "history"})
         except Exception as e:   # noqa: BLE001 - a convenience: never break the card
             return [dict(level="info", kind="error", text=f"draw check failed: {type(e).__name__}: {e}")]
 

@@ -19,7 +19,8 @@ The count is split over worker processes. Each worker opens its own session, dra
 (`gamesim.draw.generate_player_samples`: the game simulation, `ivan.sports.nba.gamesim.world.World`, up to 2,000
 worlds per call and resampled beyond that, every player's points in a world coming from the same simulated game; each
 player's samples are then scaled to his level, `projection.worlds.level_of`: a hand fpts pin as typed, else the World's mean
-pulled toward the public projection by `projection.public_weight`, the same numbers the desk shows) and
+pulled toward the public projection by `projection.public_weight`, the level read over the worlds he plays
+(`gamesim.level_basis`), the same numbers the desk shows) and
 solves one classic lineup per jittered sample
 (`field.solver.generate_single_classic_lineup`, an ILP under DK's roster PG/SG/SF/PF/C/G/F/UTIL,
 salary cap, min salary, max salary per team). Duplicate compositions are removed at the end. Draws are
@@ -134,6 +135,17 @@ outside the pool; real pools score about 5% under the line), and pushing the tea
 the unpriced. When they add up to more than the line the team is the line, the rest give way down to half their own,
 and past that the priced land under their targets in proportion. A team with no priced player is drawn as without the
 solve. The target holds whatever the minutes pin: a pin changes when he scores, not how much.
+**A target is what he does when he plays** (`config/nba.json → gamesim.level_basis`, `played`): `target_mean` reads the
+line fitted on the nights he played, and the solve wants his mean over every world at the target × the share of the
+worlds he gets on the floor, so the worlds he sits take their part off his mean and the worlds he plays hold the prop.
+Under `all` the target is his mean over every world whatever that share, and a priced man the draw sits often scores
+more than his prop in the rest (2026-12-02: a 19-minute bench man out of 41% of the worlds at 31 fantasy points in the
+others). **Who sits**: a man off the bench with a points prop and no injury status is on the floor in
+`gamesim.priced_play` of the worlds (0.987: 1,245 of 1,261 such players played; it works as a typed play% does and a
+typed one wins), and a man carrying Q or GTD at the tip is scratched with `gamesim.status_scratch` (45% off the bench,
+15% in the five: what questionable men did; the mapping gives a pinned row no scratch chance, so before this he was
+drawn as certain). `gamesim.world.priced_play`, `status_scratch`; the gate and the three measurements are in
+[notes/played_levels_2026-12-03.md](notes/played_levels_2026-12-03.md).
 The one exception is news (`gamesim.world.live_targets`): when a priced teammate the rates were fetched with at 15+
 minutes is now at zero, the team's props are stale until the books repost, and each target moves with the man's
 minutes against those at the fetch (held to 0.6 .. 1.6). The solve costs about 1.5 more draws a game.

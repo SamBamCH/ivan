@@ -30,7 +30,8 @@ def main() -> int:
     typed = {normalize_name(n) for n, _, pp, _ in rows if pp is not None}
     statuses = {normalize_name(n): str(st) for n, _, _, st in rows if st}
     found = 0
-    for team, items in CK.slate_checks(pubs, typed, statuses).items():
+    from ivan.sports.nba.projection import worlds as WS
+    for team, items in CK.slate_checks(pubs, typed, statuses, WS.all_nights_pubs(session)).items():
         if a.team and team != a.team.upper():
             continue
         items = [x for x in items if not a.warn or x["level"] == "warn"]

@@ -365,6 +365,24 @@ worlds): [notes/game_sim_fit_2026-11-07.md](notes/game_sim_fit_2026-11-07.md).
 venv/bin/python scripts/nba/public_blend.py [--since 2026-10-28] [--min-games 3] [-n 300] [--seed 0]
 ```
 
+```bash
+venv/bin/python scripts/nba/played_levels.py --sits                                             # who really sat, by priced / role / status / salary (no draw)
+venv/bin/python scripts/nba/played_levels.py [--since ...] [-n 300] [--csv rows.csv] [--variants now,played]   # the gate; --read rows.csv reports kept rows
+venv/bin/python scripts/nba/draw_check.py [--slate DG] [--team XXX] [--warn]                    # the loaded slate's draw against its desk values
+```
+
+`played_levels.py` (`ivan.sports.nba.backtest.levels`) is the gate behind `gamesim.level_basis`, `gamesim.priced_play`
+and `gamesim.status_scratch`. Every slate with a tip record is rerun from its first tip once per variant (`now`: the
+level as the mean over every world; `played`; `played+priced`; `played+priced+status`), the level applied the way the
+live draw applies it, and each player pinned at 8+ minutes gives a row. Printed by group (starters, priced bench,
+unpriced bench, players with a status): the share of worlds he sat against the share of nights he sat, the mean's bias
+and MAE, his mean over the worlds he plays against what he scored when he played, how often he scored over the drawn
+p90 and p99; then the selected tail (per slate the 5 largest gaps of ours over the public and the 5 cheap players with
+the highest p90 for the price) and, one by one, the players the present draw sits most whose played-worlds mean is
+furthest over the public number. `draw_check.py` (`ivan.sports.nba.projection.checks`) reads a slate's projection
+store and lists every player whose worlds say something the team page does not (the team card shows the same list:
+[../web/nba-desk.md](../web/nba-desk.md)). Results: [notes/played_levels_2026-12-03.md](notes/played_levels_2026-12-03.md).
+
 The gate behind `projection.public_weight`. Every held slate with a tip record is rerun from its first tip (the World's
 own mean: the rerun never applies the blend) and each player with a box score gives one row: ours, the tip record's
 `pub_fpts`, what he scored. Printed: the least-squares slope of `scored - pub` on `ours - pub`, pooled and per slate; the

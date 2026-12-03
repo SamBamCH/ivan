@@ -197,10 +197,13 @@ The grid's columns, right of the 48 minute cells, are the two layers side by sid
 simulation: **min** (his minutes, a pin box; hover for the minutes the World drew over his own games, the same chart
 as a stat's, with the set minutes as a dashed line on it; its head line reads the set minutes and the books', and under the chart one line has the drawn median, the 10-90 band and the share of worlds he plays, a second how often he sits a night he is available; then his recent games with a DNP row in red), **book** (the minutes the books price him for tonight, `projection.book_minutes`: a minutes market where one is posted, else his points, rebounds and assists lines over his own per-minute rates; the best single read of his minutes, mean miss 4.1 against 4.9 for the model. Amber when it sits 3 or more from the min column; the hover says what each stat implies; a click puts it in his min box, to be applied by Refigure like a typed number; blank when fewer than two of the three are priced; `Desk.book_minutes_of`), **play%** (the share of the worlds he gets on the floor tonight: grey = what the last draw gave him, his cut history, his status and the stint draw together; the hover adds his own rate of sitting a game he was available for, [projections.md](../nba/projections.md); type a number to say otherwise, 100 = he plays tonight, and on a zero-minute row the chance he gets his few minutes, 0 to take him out of the draw; `Desk.team_rows`' `play`), then one column per stat, **pts reb ast 3pm stl blk tov** (the plan for the game: the
 row's minutes × his per-minute rate; green when the rate is the books', amber when the plan sits 15%+ from the books'
-mean). Layer 2, what came out: **fpts** (the World's mean ± sd over the worlds the game was drawn in; hover for each
+mean). Layer 2, what came out: **fpts** (the World's mean ± sd over the worlds the game was drawn in; under it, for a
+man the draw sits in 5% or more of the worlds, `N when he plays · sits X%`: his mean over the worlds he gets on the
+floor, which is the number his props, the public number and a typed fpts are set against; hover for each
 stat as planned and as drawn, the books' line and mean, the 10-50-90 of his night, the plan's total), **sim** (the
 number the generator, the contest sim and the late swap use, greyed in the box: the World's mean pulled toward **pub** by
-config `projection.public_weight`, the hover says from what to what; a number typed here is used as is, never pulled), **val**, **opt** (the share of
+config `projection.public_weight`, the hover says from what to what; a number typed here is used as is, never pulled, and is
+what he scores when he plays: his play% takes its share off his mean), **val**, **opt** (the share of
 the solved worlds whose optimal lineup holds him, bold when the mean-projection optimal does; grey once a team was
 projected after the solve, a dash before the first solve), **pub** (the hover says where the number came from: the props, the props with a
 missing market filled, our own projection for an unpriced starter, or history alone) and its **val**, **own**. The foot row adds each
@@ -297,7 +300,14 @@ cleared. The slate's scorecard lists the notes that stood at lock beside how eac
 ([../nba/validation-and-backtests.md](../nba/validation-and-backtests.md)). Each machine keeps its own (the table is not in the feed).
 
 **Special considerations** (above the grids; `Desk.considerations` = `ivan.sports.nba.slate.considerations`, terminal
-`scripts/nba/considerations.py [--team XXX]`): what is unusual about tonight's game, warnings first. Rest (back to back,
+`scripts/nba/considerations.py [--team XXX]`): what is unusual about tonight's game, warnings first. After them, the
+**draw check** (`Desk.draw_checks` = `ivan.sports.nba.projection.checks.draw_checks` on the team's projection record,
+terminal `scripts/nba/draw_check.py [--team XXX] [--warn]`): every player whose worlds say something the page does
+not. `draw sits`: a man with a points prop out of 10%+ of the worlds, or any rotation man out of 30%+, with his mean
+and what he scores when he plays; `draw status`: a questionable man on the floor in 90%+ of the worlds; `draw level`:
+he scores 25%+ (and 4+ points) more in the worlds he plays than the mapping or the public number says; `draw rate`,
+`draw minutes`: his per-minute rate or his minutes when he plays off the page's. A typed play% silences the first two
+for that man: the number is yours. Rest (back to back,
 3 games in 4 nights, 3+ days off; the opponent's back to back), a regular starter (started most games, 20+ usual
 minutes) OUT or questionable, tonight's five against the last game's (who is new in it, who dropped out; a rookie
 starting), a 15+ minute player back after sitting out the last game(s), a player whose last game was for another
