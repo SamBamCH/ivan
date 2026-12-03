@@ -230,7 +230,24 @@ def write_ours_as_public(players: Iterable, frame: pd.DataFrame) -> int:
     return n
 
 
-def level_ratio(name: str, fpts, minutes, pins: Dict[str, float], pubs: Dict[str, float], weight: float, basis: Optional[str] = None) -> float:
+def all_nights_pubs(session: Session) -> set:
+    """The names whose public number is a mean over every night, the ones he sits included (nba_player.pub_source in
+    PUB_ALL_NIGHTS: built from his history, where the nights he did not play are in the average), not what he scores when he
+    plays (a number built from tonight's props). 854 no-status bench players without a points prop on 40 slates: public 9.9,
+    scored 10.1 over every night and 12.5 on the nights they played. `level_ratio` pulls these on the every-world mean."""
+    from ivan.sports.nba.models import NBAPlayer
+    from ivan.sports.nba.names import normalize_name
+    try:
+        return {normalize_name(str(n)) for n, src in session.query(NBAPlayer.name, NBAPlayer.pub_source).all() if src in PUB_ALL_NIGHTS}
+    except Exception:   # noqa: BLE001 - a pool without the column: none known
+        return set()
+
+
+PUB_ALL_NIGHTS = ("history",)
+
+
+def level_ratio(name: str, fpts, minutes, pins: Dict[str, float], pubs: Dict[str, float], weight: float, basis: Optional[str] = None,
+                all_nights: Optional[set] = None) -> float:
     """
     The factor on a player's drawn fantasy points (every world of his alike, so the worlds he sits stay 0) that puts him at his
     level (`level_of`: a hand fpts pin, else the World's mean pulled toward the public projection). What the level is the mean
@@ -242,13 +259,14 @@ def level_ratio(name: str, fpts, minutes, pins: Dict[str, float], pubs: Dict[str
       all      every world, the ones he sits counted as 0: the mean is held at the level whatever his chance of sitting, so the
                worlds he plays carry the points of the worlds he sits (20 at 40% sitting = 33 when he plays).
 
-    1.0 when he never plays or the draw has nothing for him.
+    all_nights: the names whose public number is itself a mean over every night (`all_nights_pubs`): without a pin they are
+    pulled on the every-world mean under either basis. 1.0 when he never plays or the draw has nothing for him.
     """
     from ivan.sports.nba.projection.market import level_basis
     x = np.asarray(fpts, dtype=float)
     if not len(x):
         return 1.0
-    if (basis or level_basis()) == "played":
+    if (basis or level_basis()) == "played" and not (all_nights and name in all_nights and name not in pins):
         on = (np.asarray(minutes, dtype=float) > 0) if minutes is not None else (x > 0)
         if not on.any():
             return 1.0

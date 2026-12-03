@@ -167,6 +167,31 @@ def priced_play_setting() -> Optional[float]:
 NO_STATUS = ("", "NONE", "NAN", "NULL")
 
 
+def status_scratch_setting() -> Optional[dict]:
+    """config/nba.json gamesim.status_scratch: {status: {"start": p, "bench": p}}, the chance a man carrying that injury status at
+    the tip does not play (`status_scratch`). None (off) without a config."""
+    try:
+        from ivan.core.config import cfg, load_config
+        v = cfg(load_config("nba"), "gamesim.status_scratch", None)
+        return dict(v) if isinstance(v, dict) and v else None
+    except Exception:   # noqa: BLE001 - no config file: off
+        return None
+
+
+def status_scratch(p_out: float, status, starter: bool, table: Optional[dict]) -> float:
+    """
+    The scratch chance the draw gives a man: the mapping's (p_out), raised to the table's for his status and role when he carries
+    one. The mapping gives a pinned row or a named starter no scratch chance, and every rotation row is pinned, so a questionable
+    man was drawn as certain to play: of 124 questionable players at the first tip on 47 slates (2026-10-23 to 12-02) the 59 off
+    the bench sat 46% of the time and the 65 in the five 15%, against 4% and 0% drawn. A hand play chance still replaces it
+    (the stint draw ignores p_out for a man with one).
+    """
+    row = (table or {}).get(str(status or "").strip().upper())
+    if not isinstance(row, dict):
+        return float(p_out or 0.0)
+    return float(max(float(p_out or 0.0), float(row.get("start" if starter else "bench", 0.0))))
+
+
 def priced_play(p_play: Optional[float], status, targets: Optional[dict], share: Optional[float], starter: bool = False) -> Optional[float]:
     """
     The play chance the draw gives a man: the hand one when typed (the desk's play% box, always first); else `share` (config
@@ -320,7 +345,8 @@ def slate_inputs(session: Session, teams: Optional[dict] = None) -> List[GameIn]
     games: Dict[tuple, GameIn] = {}
     from ivan.sports.nba.names import normalize_name
     prop_targets = live_targets(session, everyone)          # everyone: a man ruled out is how a team's props are known to be stale
-    pp = priced_play_setting()
+    pp = priced_play_setting(); ss = status_scratch_setting()
+    five = lambda p: bool(isinstance(p.rotation_cells, list) and p.rotation_cells and p.rotation_cells[0])      # noqa: E731 - on the floor at the tip
     for p in players:
         key = tuple(sorted([p.team, p.opponent]))
         if key not in games:
@@ -335,10 +361,10 @@ def slate_inputs(session: Session, teams: Optional[dict] = None) -> List[GameIn]
         games[key].players.setdefault(p.team, []).append(PlayerIn(
             pid=int(p.id), name=normalize_name(p.name), team=p.team, minutes=float(p.minutes_proj or 0.0), rates=_rates_of(p, LEAGUE_RATES),
             cells=[int(x) for x in p.rotation_cells] if isinstance(p.rotation_cells, list) and len(p.rotation_cells) == MINUTES else None,
-            boundary_sd=float(p.boundary_sd) if p.boundary_sd else None, p_out=float(p.p_out or 0.0), fpts_mean=float(p.fpts_mean or 0.0), fpts_std=float(p.fpts_std or 0.0),
+            boundary_sd=float(p.boundary_sd) if p.boundary_sd else None, p_out=status_scratch(p.p_out, p.status, five(p), ss),
+            fpts_mean=float(p.fpts_mean or 0.0), fpts_std=float(p.fpts_std or 0.0),
             p_cut=float(p.p_cut or 0.0), fringe_p=float(p.fringe_p or 0.0), fringe_minutes=float(p.fringe_minutes or 0.0),
-            minutes_sd=float(p.minutes_sd) if p.minutes_sd else None, p_play=priced_play(getattr(p, "p_play", None), p.status, prop_targets.get(normalize_name(p.name)), pp,
-                               starter=bool(isinstance(p.rotation_cells, list) and p.rotation_cells and p.rotation_cells[0])),
+            minutes_sd=float(p.minutes_sd) if p.minutes_sd else None, p_play=priced_play(getattr(p, "p_play", None), p.status, prop_targets.get(normalize_name(p.name)), pp, starter=five(p)),
             p_sit=None if getattr(p, "p_sit", None) is None else float(p.p_sit),
             targets=prop_targets.get(normalize_name(p.name))))
     return list(games.values())

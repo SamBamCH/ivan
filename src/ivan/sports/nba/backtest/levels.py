@@ -21,7 +21,8 @@ no-status bench players with one, 16 did not play.
                                           MAE of the mean, the played mean against what he scored when he played, the drawn top
                                           against the real top, and the selected tail (per slate the largest gaps of ours over the
                                           public, the cheap players with the highest drawn p90 for the price), then one by one
-    VARIANTS                              now (all, no priced play), played, played+priced
+    VARIANTS                              now (all, no priced play), played, played+priced, played+priced+status (and a questionable
+                                          man scratched as often as questionable men sat)
 
 Nothing is written; the rerun reads nothing dated after the tip but the actuals.
 """
@@ -42,8 +43,10 @@ from ivan.sports.nba.projection import worlds as WS
 
 MIN_PIN = 8.0
 PRICED_PLAY = 0.987          # 1,245 of 1,261 no-status bench players with a points prop played (47 slates, 2026-10-23 to 12-02)
-VARIANTS = {"now": dict(level_basis="all", priced_play=None), "played": dict(level_basis="played", priced_play=None),
-            "played+priced": dict(level_basis="played", priced_play=PRICED_PLAY)}
+STATUS_SCRATCH = {"Q": {"start": 0.15, "bench": 0.45}, "GTD": {"start": 0.15, "bench": 0.45}}     # 65 questionable starters sat 15%, 59 off the bench 46% (the same slates)
+VARIANTS = {"now": dict(level_basis="all", priced_play=None, status_scratch=None), "played": dict(level_basis="played", priced_play=None, status_scratch=None),
+            "played+priced": dict(level_basis="played", priced_play=PRICED_PLAY, status_scratch=None),
+            "played+priced+status": dict(level_basis="played", priced_play=PRICED_PLAY, status_scratch=STATUS_SCRATCH)}
 POINTS_MARKETS = ("player_points", "player_points_alternate")
 
 
@@ -106,6 +109,8 @@ def collect(session_of: Callable, dgs: Iterable[int], variants: Optional[Dict[st
         by = {normalize_name(str(p["name"])): p for p in rec["players"]}
         priced = _priced(rec["odds"])
         pubs = {nm: float(p["pub_fpts"]) for nm, p in by.items() if p.get("pub_fpts") and p.get("pub_source") != WS.OURS_AS_PUBLIC}
+        # a public number built from history is a mean over every night (worlds.all_nights_pubs); a record from before pub_source: no points prop
+        nights = {nm for nm, p in by.items() if (p.get("pub_source") in WS.PUB_ALL_NIGHTS if p.get("pub_source") else nm not in priced)}
         k = 0
         for v, params in variants.items():
             sess = session_of(dg)
@@ -124,7 +129,7 @@ def collect(session_of: Callable, dgs: Iterable[int], variants: Optional[Dict[st
                 if p is None or float(p.get("minutes_proj") or 0.0) < MIN_PIN or p.get("team") not in played_teams:
                     continue
                 x = w.fpts[:, j].astype(float); m = mins[:, j]
-                x = x * WS.level_ratio(nm, x, m, {}, pubs, weight, basis=params["level_basis"])
+                x = x * WS.level_ratio(nm, x, m, {}, pubs, weight, basis=params["level_basis"], all_nights=nights)
                 on = m > 0
                 am = float(act.loc[nm, "minutes"] or 0.0) if nm in act.index else 0.0
                 actual = float(act.loc[nm, "dk_fpts"] or 0.0) if am > 0 else 0.0

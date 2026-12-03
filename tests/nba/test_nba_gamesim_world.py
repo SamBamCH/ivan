@@ -178,6 +178,12 @@ def test_priced_play_is_the_hand_chance_then_the_books():
     assert W.priced_play(None, None, tg, None) is None and W.priced_play(None, None, tg, 0.987, starter=True) is None
 
 
+def test_status_scratch_raises_a_questionable_mans_chance_by_role():
+    t = {"Q": {"start": 0.15, "bench": 0.45}}
+    assert W.status_scratch(0.0, "Q", False, t) == 0.45 and W.status_scratch(0.0, "q", True, t) == 0.15 and W.status_scratch(0.6, "Q", False, t) == 0.6
+    assert W.status_scratch(0.1, None, False, t) == 0.1 and W.status_scratch(0.1, "P", False, t) == 0.1 and W.status_scratch(0.2, "Q", False, None) == 0.2
+
+
 def test_live_targets_hold_the_prop_against_a_pin_and_move_only_on_news():
     """The prop is the total whatever the pin; a priced teammate ruled out after the fetch makes the team's props stale, and they move with the minutes."""
     from types import SimpleNamespace as NS

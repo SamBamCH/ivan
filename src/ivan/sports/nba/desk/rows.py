@@ -116,7 +116,8 @@ class RowsMixin:
             from ivan.sports.nba.projection import checks as CK, store as PSTORE
             ps = self.players(team)
             return CK.draw_checks(PSTORE.load(team), {normalize_name(p.name): float(p.pub_fpts) for p in ps if p.pub_fpts},
-                                  {normalize_name(p.name) for p in ps if getattr(p, "p_play", None) is not None})
+                                  {normalize_name(p.name) for p in ps if getattr(p, "p_play", None) is not None},
+                                  {normalize_name(p.name): str(p.status) for p in ps if p.status})
         except Exception as e:   # noqa: BLE001 - a convenience: never break the card
             return [dict(level="info", kind="error", text=f"draw check failed: {type(e).__name__}: {e}")]
 

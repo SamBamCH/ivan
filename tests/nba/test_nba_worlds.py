@@ -149,6 +149,9 @@ def test_level_ratio_reads_the_level_over_every_world_or_over_the_worlds_he_play
     full = np.full(50, 24.0)
     assert WS.level_ratio("b", full, np.full(50, 30.0), {}, {"b": 20.0}, 0.6, basis="played") == WS.level_ratio("b", full, np.full(50, 30.0), {}, {"b": 20.0}, 0.6, basis="all")
     assert WS.level_ratio("b", np.zeros(10), np.zeros(10), {}, {"b": 20.0}, 0.6, basis="played") == 1.0 and WS.level_ratio("b", [], [], {}, {}, 0.6) == 1.0
+    # a public number built from history is a mean over every night: he is pulled on the every-world mean under either basis; a pin is not
+    assert WS.level_ratio("b", fpts, mins, {}, {"b": 20.0}, 0.5, basis="played", all_nights={"b"}) == r_all
+    assert WS.level_ratio("b", fpts, mins, {"b": 30.0}, {}, 0.5, basis="played", all_nights={"b"}) == WS.level_ratio("b", fpts, mins, {"b": 30.0}, {}, 0.5, basis="played")
     assert WS.played_mean(fpts, mins) == 15.0 and WS.played_mean(np.zeros(5), np.zeros(5)) is None
 
 

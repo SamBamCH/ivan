@@ -25,11 +25,12 @@ def main() -> int:
     ap.add_argument("--team", default=None); ap.add_argument("--warn", action="store_true")
     a = ap.parse_args()
     dg, session = S.open(a.slate)
-    rows = session.query(NBAPlayer.name, NBAPlayer.pub_fpts, NBAPlayer.p_play).all()
-    pubs = {normalize_name(n): float(p) for n, p, _ in rows if p}
-    typed = {normalize_name(n) for n, _, pp in rows if pp is not None}
+    rows = session.query(NBAPlayer.name, NBAPlayer.pub_fpts, NBAPlayer.p_play, NBAPlayer.status).all()
+    pubs = {normalize_name(n): float(p) for n, p, _, _ in rows if p}
+    typed = {normalize_name(n) for n, _, pp, _ in rows if pp is not None}
+    statuses = {normalize_name(n): str(st) for n, _, _, st in rows if st}
     found = 0
-    for team, items in CK.slate_checks(pubs, typed).items():
+    for team, items in CK.slate_checks(pubs, typed, statuses).items():
         if a.team and team != a.team.upper():
             continue
         items = [x for x in items if not a.warn or x["level"] == "warn"]

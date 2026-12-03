@@ -315,7 +315,7 @@ def _draw_games(session: Session, slate: LiveSlate, pairs: Iterable[tuple], recs
     n = int(n_worlds or WS.n_worlds())
     inputs = WS.game_inputs(session, ctx)
     pins, pubs = WS.fpts_levels(session, overrides or {})
-    weight = WS.public_weight()
+    weight = WS.public_weight(); nights = WS.all_nights_pubs(session)
     done = []
     for team, opp in pairs:
         g = inputs.get(frozenset((str(team), str(opp))))
@@ -331,7 +331,7 @@ def _draw_games(session: Session, slate: LiveSlate, pairs: Iterable[tuple], recs
             for name in list(frame.index):
                 mean = float(frame.loc[name, "fpts_mean"])
                 j = samples["names"].index(name) if name in samples.get("names", []) else None
-                ratio = WS.level_ratio(name, samples["fpts"][:, j], samples["minutes"][:, j], pins, pubs, weight) if j is not None else 1.0
+                ratio = WS.level_ratio(name, samples["fpts"][:, j], samples["minutes"][:, j], pins, pubs, weight, all_nights=nights) if j is not None else 1.0
                 if abs(ratio - 1.0) > 1e-9:
                     WS.apply_fpts_pin(frame, samples, name, mean * ratio)
             frame["fpts_played"] = [WS.played_mean(samples["fpts"][:, samples["names"].index(nm)], samples["minutes"][:, samples["names"].index(nm)])

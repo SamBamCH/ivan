@@ -11,13 +11,14 @@ every such player, loudest first:
 
   sits      a man with a points prop and no hand play chance out of SIT_PRICED or more of the worlds (the books do not post a
             line on a man who may not be used: 1.3% of them sat), or any rotation man out of SIT_ANY or more
+  status    a questionable man with no hand play chance the draw has on the floor in 90%+ of the worlds
   level     his fantasy points in the worlds he plays against the mapping's (minutes x his per-minute rate) and against the
             public number: LEVEL_RATIO over either
   rate      his fantasy points a minute in the worlds he plays against the mapping's rate
   minutes   his minutes in the worlds he plays against the minutes on the page
 
-    draw_checks(rec, pubs=None, typed_play=None)   [{level, kind, name, text, ...numbers}] for one store record
-    slate_checks(pubs=None, typed_play=None)       team -> list, for every record in the loaded slate's store
+    draw_checks(rec, pubs, typed_play, statuses)   [{level, kind, name, text, ...numbers}] for one store record
+    slate_checks(pubs, typed_play, statuses)       team -> list, for every record in the loaded slate's store
 
 The desk appends them to the team card's special considerations (desk.rows.RowsMixin.considerations);
 scripts/nba/draw_check.py prints them for a slate. Nothing here changes a draw.
@@ -36,6 +37,8 @@ LEVEL_RATIO = 1.25       # played-worlds fantasy points over the mapping's (or t
 LEVEL_MIN_GAP = 4.0      # ... and by at least this many points
 RATE_RATIO = 1.25        # fantasy points a minute when he plays over the mapping's rate
 MINUTES_GAP = 4.0        # minutes when he plays against the page's, either way
+QUESTIONABLE = ("Q", "GTD", "D")
+STATUS_PLAYS = 0.10      # a man with one of those statuses out of fewer of the worlds than this
 
 
 def _num(row, key) -> Optional[float]:
@@ -47,13 +50,13 @@ def _num(row, key) -> Optional[float]:
     return v if np.isfinite(v) else None
 
 
-def draw_checks(rec: Optional[dict], pubs: Optional[Dict[str, float]] = None, typed_play: Optional[set] = None) -> List[dict]:
+def draw_checks(rec: Optional[dict], pubs: Optional[Dict[str, float]] = None, typed_play: Optional[set] = None, statuses: Optional[Dict[str, str]] = None) -> List[dict]:
     """pubs: name -> the public projection (the pool's pub_fpts); typed_play: the names with a hand play chance (their sitting is the
-    user's own number, not a surprise)."""
+    user's own number, not a surprise); statuses: name -> the DK injury status (a questionable man the draw almost always plays)."""
     if not rec or rec.get("samples") is None or rec.get("frame") is None:
         return []
     frame: pd.DataFrame = rec["frame"]; s = rec["samples"]; names = list(s.get("names") or [])
-    pubs = pubs or {}; typed_play = typed_play or set()
+    pubs = pubs or {}; typed_play = typed_play or set(); statuses = statuses or {}
     out: List[tuple] = []
     for name in frame.index:
         row = frame.loc[name]
@@ -73,6 +76,10 @@ def draw_checks(rec: Optional[dict], pubs: Optional[Dict[str, float]] = None, ty
             why = "with a points prop posted" if priced else "of the rotation"
             out.append((sat + (1.0 if priced else 0.0), dict(base, level="warn" if priced else "info", kind="draw sits",
                         text=f"{who} ({why}) is out of {sat:.0%} of the worlds: his mean of {x.mean():.1f} is {fp:.1f} when he plays. Type a play% if you know.")))
+        st = str(statuses.get(name) or "").strip().upper()
+        if st in QUESTIONABLE and name not in typed_play and sat < STATUS_PLAYS:
+            out.append((2.0 - sat, dict(base, level="warn", kind="draw status", text=f"{who} is {st} and in {1 - sat:.0%} of the worlds at {fp:.1f}: questionable men sat 46% of "
+                                                                                    f"the time off the bench and 15% in the five. Type a play%.")))
         ref = [(v, lab) for v, lab in ((mapped, "the mapping"), (pub, "the public number")) if v and v > 0]
         over = [(fp / v, v, lab) for v, lab in ref if fp >= LEVEL_RATIO * v and fp - v >= LEVEL_MIN_GAP]
         if over:
@@ -87,7 +94,7 @@ def draw_checks(rec: Optional[dict], pubs: Optional[Dict[str, float]] = None, ty
     return [d for _, d in sorted(out, key=lambda t: (order[t[1]["level"]], -t[0]))]
 
 
-def slate_checks(pubs: Optional[Dict[str, float]] = None, typed_play: Optional[set] = None) -> Dict[str, List[dict]]:
+def slate_checks(pubs: Optional[Dict[str, float]] = None, typed_play: Optional[set] = None, statuses: Optional[Dict[str, str]] = None) -> Dict[str, List[dict]]:
     """Every team with a record in the loaded slate's projection store."""
     from ivan.sports.nba import slates as S
     from ivan.sports.nba.projection import store as PSTORE
@@ -96,5 +103,5 @@ def slate_checks(pubs: Optional[Dict[str, float]] = None, typed_play: Optional[s
     for f in sorted(d.glob("*.pkl")) if d.exists() else []:
         rec = PSTORE.load(f.stem)
         if rec is not None:
-            out[f.stem] = draw_checks(rec, pubs, typed_play)
+            out[f.stem] = draw_checks(rec, pubs, typed_play, statuses)
     return out
