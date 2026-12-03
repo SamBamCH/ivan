@@ -54,7 +54,8 @@ def generate_player_samples(
         pins, pubs = WS.fpts_levels(session)
         weight = WS.public_weight()
         name_of = dict(zip(world.pids, world.names))
-        mins_of = {int(pid): world.stats["minutes"][:, j] for j, pid in enumerate(world.pids)}
+        mins = (getattr(world, "stats", None) or {}).get("minutes")           # the worlds he plays are the ones with minutes; without them, the ones he scores in
+        mins_of = {int(pid): mins[:, j] for j, pid in enumerate(world.pids)} if mins is not None else {}
         for pid, x in world.to_player_samples().items():
             x = x * WS.level_ratio(name_of.get(pid, ""), x, mins_of.get(int(pid)), pins, pubs, weight)
             x = x[idx]

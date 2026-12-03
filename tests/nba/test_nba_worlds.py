@@ -133,3 +133,44 @@ def test_the_lineups_draw_scales_every_player_to_his_level(monkeypatch):
     monkeypatch.setattr(WS, "public_weight", lambda config=None: 1.0)
     off = D.generate_player_samples(None, n_samples=500, randomness=1.0, seed=3)
     assert np.allclose(off[2], raw[2]) and abs(off[1].mean() - 40.0) < 1e-6                         # weight 1: only the pin moves anything
+
+
+def test_level_ratio_reads_the_level_over_every_world_or_over_the_worlds_he_plays():
+    """gamesim.level_basis: a man at 15 when he plays who sits 40% of the worlds, public number 20, weight 0.5. "all": his mean over every
+    world (9) is pulled to 14.5, so he scores 24.2 when he plays. "played": his 15 is pulled to 17.5 and his mean is 17.5 x 0.6."""
+    fpts = np.array([15.0] * 60 + [0.0] * 40); mins = np.array([20.0] * 60 + [0.0] * 40)
+    r_all = WS.level_ratio("b", fpts, mins, {}, {"b": 20.0}, 0.5, basis="all"); r_on = WS.level_ratio("b", fpts, mins, {}, {"b": 20.0}, 0.5, basis="played")
+    assert abs((fpts * r_all).mean() - 14.5) < 1e-9 and abs((fpts * r_all)[:60].mean() - 14.5 / 0.6) < 1e-9
+    assert abs((fpts * r_on)[:60].mean() - 17.5) < 1e-9 and abs((fpts * r_on).mean() - 17.5 * 0.6) < 1e-9
+    # a hand fpts pin is the same level: what he scores when he plays under "played", his mean under "all"
+    assert abs((fpts * WS.level_ratio("b", fpts, mins, {"b": 30.0}, {}, 0.5, basis="played"))[:60].mean() - 30.0) < 1e-9
+    assert abs((fpts * WS.level_ratio("b", fpts, mins, {"b": 30.0}, {}, 0.5, basis="all")).mean() - 30.0) < 1e-9
+    # a man who always plays: the two are one; nothing drawn or never on the floor: left alone
+    full = np.full(50, 24.0)
+    assert WS.level_ratio("b", full, np.full(50, 30.0), {}, {"b": 20.0}, 0.6, basis="played") == WS.level_ratio("b", full, np.full(50, 30.0), {}, {"b": 20.0}, 0.6, basis="all")
+    assert WS.level_ratio("b", np.zeros(10), np.zeros(10), {}, {"b": 20.0}, 0.6, basis="played") == 1.0 and WS.level_ratio("b", [], [], {}, {}, 0.6) == 1.0
+    assert WS.played_mean(fpts, mins) == 15.0 and WS.played_mean(np.zeros(5), np.zeros(5)) is None
+
+
+def test_target_mean_by_basis_and_the_setting():
+    from ivan.sports.nba.projection import market as M
+    cal = {"target": {"points": {"start": [0.0, 0.9], "bench": [0.0, 0.8]}}, "target_played": {"points": {"start": [0.0, 0.95], "bench": [0.0, 0.9]}}}
+    assert M.target_mean("points", 10.0, cal, starter=False) == 8.0 and M.target_mean("points", 10.0, cal, starter=False, basis="played") == 9.0
+    assert M.target_mean("points", 10.0, {}, starter=False, basis="played") > M.target_mean("points", 10.0, {}, starter=False)     # the nights he sits are not in it
+    assert M.level_basis({"gamesim": {"level_basis": "played"}}) == "played" and M.level_basis({}) == "all" and M.level_basis({"gamesim": {"level_basis": "x"}}) == "all"
+
+
+def test_draw_checks_list_the_players_whose_worlds_the_page_does_not_show():
+    """projection.checks: a priced man out of 40% of the worlds and scoring half again his mapped number when he plays is two warnings;
+    a man drawn as mapped is none; a typed play chance is the user's own number, not a surprise."""
+    from ivan.sports.nba.projection import checks as CK
+    frame = pd.DataFrame({"minutes": [19.0, 30.0, 4.0], "fpm": [1.0, 1.0, 1.0], "fpts_mean": [19.0, 30.0, 4.0], "priced": [True, True, False], "fringe": [False, False, False]},
+                         index=pd.Index(["cheap", "solid", "deep"], name="player_name"))
+    n = 100
+    fp = np.c_[np.r_[np.full(60, 30.0), np.zeros(40)], np.full(n, 30.5), np.full(n, 4.0)]; mn = np.c_[np.r_[np.full(60, 21.0), np.zeros(40)], np.full(n, 30.0), np.full(n, 4.0)]
+    rec = dict(frame=frame, samples=dict(names=["cheap", "solid", "deep"], fpts=fp.astype(np.float32), minutes=mn.astype(np.float32)))
+    out = CK.draw_checks(rec, {"cheap": 20.0})
+    assert [(x["name"], x["kind"]) for x in out] == [("cheap", "draw sits"), ("cheap", "draw level")] or [(x["name"], x["kind"]) for x in out] == [("cheap", "draw level"), ("cheap", "draw sits")]
+    assert all(x["level"] == "warn" for x in out) and "40%" in next(x["text"] for x in out if x["kind"] == "draw sits")
+    assert [x["kind"] for x in CK.draw_checks(rec, {"cheap": 20.0}, typed_play={"cheap"})] == ["draw level"]
+    assert CK.draw_checks(None) == [] and CK.draw_checks(dict(frame=frame, samples=None)) == []

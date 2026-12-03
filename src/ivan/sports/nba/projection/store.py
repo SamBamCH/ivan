@@ -17,7 +17,7 @@ A record (pickle, slates/<dg>/projection/<TEAM>.pkl):
               minutes_p10/p90, minutes_med, minutes_dist (the share of the worlds at each whole minute), cover (the share of the
               worlds he is on the floor in each of the 48 minutes: the card's heatmap), sim_<stat>, stat_dist ({stat: the share
               of the worlds at each whole value}: the hovers' charts); fpts_model beside fpts_mean where a hand fpts pin moved
-              it. None until the game is drawn
+              it, fpts_played (his mean over the worlds he gets on the floor, after his level). None until the game is drawn
     samples   {names, pids, fpts (n, k), minutes (n, k)} float32: the per-world draws the optimal-lineup share is solved on
     game      the game's draw: the attempt factor per side, the lines, the drawn total and margin, the home side's win share, the
               share decided by 20+, overtime and garbage shares
@@ -40,7 +40,7 @@ def path(team: str) -> Path:
     return S.store_dir() / f"{team}.pkl"
 
 
-SIM_COLS = ("fpts_mean", "fpts_std", "quantiles", "fpts_model", "minutes_sim", "minutes_p10", "minutes_p90", "p_zero",
+SIM_COLS = ("fpts_mean", "fpts_std", "quantiles", "fpts_model", "fpts_played", "minutes_sim", "minutes_p10", "minutes_p90", "p_zero",
             "sim_points", "sim_rebounds", "sim_assists", "sim_fg3m", "sim_steals", "sim_blocks", "sim_turnovers", "stat_dist",
             "minutes_med", "minutes_dist", "cover")
 
