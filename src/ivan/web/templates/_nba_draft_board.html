@@ -24,6 +24,32 @@
 {% if st.info.games is defined %}<div class="muted small" style="margin-bottom:6px" title="the pool is every held slate of tonight; the draft covers every game of the night, so a game missing here has no projection: load its slate (the bar's slate picker), then the board holds its players">
   <b>{{ st.info.games|length }} games</b> from slate{{ '' if st.info.slates|length == 1 else 's' }} {{ st.info.slates|join(', ') }}: {{ st.info.games|join(' · ') }}{% if st.info.slates|length > 1 and st.info.oldest_at %} · oldest projection {{ st.info.oldest_at.strftime('%H:%M') }}{% endif %}
   <span class="warn">· a game of the night not listed has no projection: load its slate</span></div>{% endif %}
+{% if st.games is defined %}
+<details class="dr-card dr-setup" {% if st.before or st.moves or (st.games|selectattr('on')|list|length) < (st.games|length) %}open{% endif %}>
+  <summary><b>This draft's contest</b> <span class="muted">games {{ st.games|selectattr('on')|list|length }} of {{ st.games|length }}
+    · other drafters: off {% if st.info.list %}DraftKings' ADP ({{ st.info.list.matched }} of the pool on the pasted list){% else %}<b class="warn">our public number (no ADP list pasted)</b>{% endif %}, looseness {{ '%g'|format(st.info.tau) }}
+    · field {{ '{:,}'.format(st.info.field_teams) }} teams in simulated pods, {{ '{:,}'.format(st.info.field_distinct) }} different
+    {% if st.before_used %} · <b>{{ '%.0f'|format(100 * st.before_used) }}% drafted before the news</b>{% endif %}
+    {% if st.book %} · book: {{ st.book.n }} other finished team{{ '' if st.book.n == 1 else 's' }}, bankroll ${{ '{:,.0f}'.format(st.book.bankroll) }} ({{ st.book.source }}){% endif %}</span></summary>
+  <form class="dr-new" style="margin-top:8px" hx-post="{{ root }}/draft/{{ st.draft }}/games" hx-target="#draft-board" hx-swap="innerHTML"
+        title="the games this draft is over: the pool, the field and the board hold only their players (scripts/nba/draft.py games {{ st.draft }} KEYS)">
+    <b>Games</b>
+    {% for g in st.games %}<label><input type="checkbox" name="games" value="{{ g.key }}" {% if g.on %}checked{% endif %}> {{ g.key }}</label>{% endfor %}
+    <button>Set games</button>
+    <span class="muted">a game not listed is on no held slate: load it (Load every game tonight)</span>
+  </form>
+  <form class="dr-new" style="margin-top:8px" hx-post="{{ root }}/draft/{{ st.draft }}/news" hx-target="#draft-board" hx-swap="innerHTML"
+        title="the contest fills over the day: the pods that drafted before some news went by the list as it was. Give the share of the contest already drafted then, and where the news puts a player on the list for everybody drafting after (scripts/nba/draft.py news {{ st.draft }} --before S --move PLAYER=POSITION)">
+    <b>News</b>
+    <label>drafted before it <input name="before" size="3" value="{{ '%.0f'|format(100 * st.before) if st.before else '' }}" inputmode="numeric" placeholder="0"> %</label>
+    <label>move <input name="player" size="16" placeholder="player" autocomplete="off"></label>
+    <label>to <input name="to" size="5" placeholder="14 or out" autocomplete="off" title="his place on the list for the pods still to draft: a number, or out (nobody takes him now)"></label>
+    <button>Set</button>
+    {% for m in st.moves %}<span class="tag q">{{ m.name }} → {{ m.to }}
+      <button class="x" type="submit" name="drop" value="{{ m.key }}" title="take this move back">×</button></span>{% endfor %}
+    <span class="muted">a player ruled out on his slate is off the list by his status: no move needed</span>
+  </form>
+</details>{% endif %}
 {% if st.empty %}<div class="dr-err">{{ st.empty }}</div>{% else %}
 {% set fixc = namespace(cell=none) %}{% if d.fix %}{% for g in st.grid %}{% for c in g.cells %}{% if c.n == d.fix and c.name %}{% set fixc.cell = c %}{% endif %}{% endfor %}{% endfor %}{% endif %}
 <div class="dr-card dr-gridcard">
@@ -50,9 +76,12 @@
     <div class="dr-scroll"><table class="dr-avail sortable" id="draft-avail"><thead><tr>
       <th class="l">player</th><th class="l">pos</th><th class="l">team</th>
       <th title="our projection: the mean of the World's draws (pins and the public blend in it)">ours</th>
-      <th title="the public number the other drafters are modelled on (pub_fpts)">pub</th>
-      <th title="the mean pick he goes at in the simulated lobbies">ADP</th>
+      <th title="the public projection (pub_fpts)">pub</th>
+      <th title="his place on the room's list: DraftKings' ADP when a list is pasted, else the public number's order. The other drafters pick off this. In amber: where the news puts him for the pods still to draft">list</th>
+      <th title="the share of the contest's teams that hold him: the share of simulated pods he is drafted in, over the 6 teams of a pod (16.7% = taken in every pod)">own</th>
+      <th title="the share of the worlds he is on the floor (the team page's play %, or the draw's own sit chance), and our mean in those worlds; blank when he plays in nearly all">plays</th>
       <th title="what my finished team is expected to win in this contest when I take him at my next pick and the rest of the draft is rolled forward (the others by the pick model, my later picks by our mean)">team $</th>
+      <th title="the same team beside my other finished teams tonight, in certain dollars on the bankroll (log utility): below team $ the more it wins in the worlds my other teams already win in. {% if st.rank_by == 'book' %}The table is ordered by this.{% endif %}">book $</th>
       <th title="his team $ minus the best candidate's; grey when the gap is within two standard errors (these draws cannot tell them apart)">gap</th>
       <th title="two standard errors of the gap, over the worlds">± 2se</th>
       <th title="the finished team's chance to cash">cash</th><th title="the finished team's chance to finish in the top 1%">top 1%</th>
@@ -65,8 +94,11 @@
       <td class="l">{{ r.name }}{% if r.status %}<span class="tag q">{{ r.status }}</span>{% endif %}{% if r.stack %}<span class="tag" title="a player of mine is in his game">game</span>{% endif %}</td>
       <td class="l">{{ r.pos }}</td><td class="l">{{ r.team }} <span class="muted small">{{ r.opp }}</span></td>
       <td data-v="{{ r.ours }}">{{ '%.1f'|format(r.ours) }}</td><td data-v="{{ r.pub }}" {% if r.pub_source %}title="public number from: {{ r.pub_source }}"{% endif %}>{{ '%.1f'|format(r.pub) }}</td>
-      <td data-v="{{ r.adp }}">{{ '%.1f'|format(r.adp) }}</td>
-      <td data-v="{{ r.ev if r.ev is not none else -1 }}">{% if r.ev is not none %}<b>${{ '%.2f'|format(r.ev) }}</b>{% endif %}</td>
+      <td data-v="{{ r.lst }}" title="mean pick in the simulated pods: {{ '%.1f'|format(r.adp) }}">{{ '%.1f'|format(r.lst) }}{% if r.moved %} <b class="warn">→ {{ 'out' if r.now is none else '%g'|format(r.now) }}</b>{% endif %}</td>
+      <td data-v="{{ r.own }}" {% if r.own < 0.15 %}class="{{ 'ok' if r.own < 0.08 else '' }}"{% endif %} title="drafted in {{ '%.0f'|format(100 * r.drafted) }}% of pods">{{ '%.1f'|format(100 * r.own) }}%</td>
+      <td data-v="{{ r.p_on }}">{% if r.p_on < 0.97 %}<span class="warn">{{ '%.0f'|format(100 * r.p_on) }}%</span> <span class="muted small">{{ '%.1f'|format(r.on_mean) }}</span>{% endif %}</td>
+      <td data-v="{{ r.ev if r.ev is not none else -1 }}">{% if r.ev is not none %}{% if st.rank_by != 'book' %}<b>{% endif %}${{ '%.2f'|format(r.ev) }}{% if st.rank_by != 'book' %}</b>{% endif %}{% endif %}</td>
+      <td data-v="{{ r.book if r.book is not none else -1 }}">{% if r.book is not none %}{% if st.rank_by == 'book' %}<b>{% endif %}${{ '%.2f'|format(r.book) }}{% if st.rank_by == 'book' %}</b>{% endif %}{% endif %}</td>
       <td class="gap" data-v="{{ r.gap if r.gap is not none else -9999 }}">{% if r.gap is not none %}{{ '%+.2f'|format(r.gap) }}{% endif %}</td>
       <td class="muted" data-v="{{ 2 * r.gap_se if r.gap_se is not none else -1 }}">{% if r.gap_se is not none %}{{ '%.2f'|format(2 * r.gap_se) }}{% endif %}</td>
       <td data-v="{{ r.cash if r.cash is not none else -1 }}">{% if r.cash is not none %}{{ '%.0f'|format(100 * r.cash) }}%{% endif %}</td>

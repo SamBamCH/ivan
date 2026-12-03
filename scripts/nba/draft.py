@@ -18,6 +18,11 @@ docs/web/nba-desk.md). Both call ivan.sports.nba.draft.board.
     scripts/nba/draft.py exposure                                 # across the slate's drafts, in money
     scripts/nba/draft.py delete 2                                 # a draft started by mistake
     scripts/nba/draft.py sim --seat 3 --contest 187654321         # a mock draft against the pick model; nothing is written
+    scripts/nba/draft.py adp adp.txt                              # the room's list (DraftKings' ADP): a player and his ADP a line ("-": stdin; --clear)
+    scripts/nba/draft.py games 2 BOS-NYK LAL-DEN                  # draft 2 is over these games only (no keys: every game; --show lists them)
+    scripts/nba/draft.py news 2 --before 0.6 --move "barnes=out" --move "quickley=14"   # 60% of the contest's pods drafted before the news;
+                                                                  # for the rest Barnes is off the list and Quickley is 14th (--move "barnes=": drop a move)
+    scripts/nba/draft.py fit [--dry]                              # the pick model's looseness (tau) from the recorded drafts -> data/nba/models/draft_pick.json
 
 Every command takes --slate DG (default: today's main held slate).
 """
@@ -60,6 +65,15 @@ def print_board(st: dict, rows: int) -> None:
     log(f"draft {st['draft']} · {c['name']} · {c['entries']:,} entries · ${c['fee']:g} · seat {st['seat']} · pick {min(st['k'] + 1, st['n_picks'])} of {st['n_picks']}"
         + (" · over" if st["over"] else f" · on the clock: seat {st['on_clock']}{' (me)' if st['mine'] else ''}"))
     info = st["info"]
+    lst = info.get("list")
+    log(("list: " + (f"{lst['n']} players pasted {lst['at']}, {lst['matched']} in the pool" if lst else "none on file (the public number orders the room)"))
+        + (f" · tau {info['tau']:g} · field {info['field_teams']:,} teams, {info['field_distinct']:,} different" if info.get("field_teams") else "")
+        + (f" · {st['before_used']:.0%} of the pods drafted before the news" if st.get("before_used") else ""))
+    for m in st.get("moves") or []:
+        log(f"  news: {m['name']} -> {m['to']}")
+    if st.get("book"):
+        b = st["book"]
+        log(f"book: {b['n']} other finished team(s), fees {money(b['fees'])}, expected {money(b['ev'])}; bankroll {money(b['bankroll'])} ({b['source']}); the board is ordered by {st.get('rank_by')}")
     log(f"pool {info['players']} players, {info['worlds']} worlds, projected {info['projected_at']:%H:%M:%S}" if info.get("projected_at") else "pool empty")
     log(f"games ({len(info['games'])}) from slate(s) {', '.join(str(x) for x in info['slates'])}: {' '.join(info['games'])}  (a game of the night not listed has no projection: load its slate)")
     if st.get("empty"):
@@ -75,12 +89,14 @@ def print_board(st: dict, rows: int) -> None:
     if st["my_next"] is None:
         return
     log(f"valuing my pick {st['my_next'] + 1}" + ("" if st["mine"] else f" ({st['picks_until']} picks away)") + f"  [{st['seconds']}s]")
-    log(f"{'':>3} {'player':<26} {'pos':<6} {'team':<4} {'ours':>5} {'pub':>5} {'adp':>5} {'ev':>8} {'gap':>7} {'±':>5} {'cash':>5} {'gone@next':>9} {'gone after':>10}")
+    log(f"{'':>3} {'player':<26} {'pos':<6} {'team':<4} {'ours':>5} {'pub':>5} {'list':>5} {'own':>6} {'plays':>5} {'ev':>8} {'book':>8} {'gap':>7} {'±':>5} {'cash':>5} {'gone@next':>9} {'gone after':>10}")
     for i, r in enumerate(st["rows"][:rows], 1):
         ev = money(r["ev"]); gap = "" if r["gap"] is None else f"{r['gap']:+.2f}"; se = "" if r["gap_se"] is None else f"{2 * r['gap_se']:.2f}"
         cash = "" if r["cash"] is None else f"{r['cash']:.0%}"
         flag = ("" if r["legal"] else " (no seat)") + (" stack" if r["stack"] else "") + (f" {r['status']}" if r["status"] and r["status"] != "None" else "")
-        log(f"{i:>3} {r['name']:<26} {r['pos']:<6} {r['team']:<4} {r['ours']:>5.1f} {r['pub']:>5.1f} {r['adp']:>5.1f} {ev:>8} {gap:>7} {se:>5} {cash:>5} {r['gone_next']:>9.0%} {r['gone_after']:>10.0%}{flag}")
+        flag += (f" (list now: {'off' if r['now'] is None else format(r['now'], 'g')})" if r.get("moved") else "")
+        plays = "" if r["p_on"] >= 0.97 else f"{r['p_on']:.0%}"
+        log(f"{i:>3} {r['name']:<26} {r['pos']:<6} {r['team']:<4} {r['ours']:>5.1f} {r['pub']:>5.1f} {r['lst']:>5.1f} {r['own']:>6.1%} {plays:>5} {ev:>8} {money(r['book']):>8} {gap:>7} {se:>5} {cash:>5} {r['gone_next']:>9.0%} {r['gone_after']:>10.0%}{flag}")
 
 
 def main() -> int:
@@ -99,6 +115,14 @@ def main() -> int:
     sub.add_parser("exposure")
     p = sub.add_parser("delete"); p.add_argument("draft", type=int)
     p = sub.add_parser("sim"); add_contest_args(p); p.add_argument("--seed", type=int, default=0)
+    p = sub.add_parser("adp"); p.add_argument("file", nargs="?", default=None, help="a text file: one player a line, his name and his ADP ('-': stdin)")
+    p.add_argument("--clear", action="store_true", help="drop the list on file (the public number orders the room)")
+    p = sub.add_parser("games"); p.add_argument("draft", type=int); p.add_argument("keys", nargs="*", help="game keys (BOS-NYK); none: every game of the night")
+    p.add_argument("--show", action="store_true", help="list the night's games and which are in the draft; change nothing")
+    p = sub.add_parser("news"); p.add_argument("draft", type=int)
+    p.add_argument("--before", type=float, default=None, help="the share (0-1) of the contest's pods that drafted before the news")
+    p.add_argument("--move", action="append", default=[], metavar="PLAYER=POSITION", help="his place on the list for the pods still to draft: a number, 'out', or empty to drop the move")
+    p = sub.add_parser("fit"); p.add_argument("--dry", action="store_true", help="print the fit, write nothing")
     for sp in sub.choices.values():
         S.add_arg(sp)
     a = ap.parse_args()
@@ -152,6 +176,40 @@ def main() -> int:
                 log(f"{r['name']:<26} {r['team']:<4} {r['n']:>6} {r['share']:>6.0%} {money(r['fees']):>9} {money(r['ev']):>9}{'' if r['in_pool'] else '  (not in the pool now)'}")
         elif a.cmd == "delete":
             log(f"draft {a.draft} {'deleted' if B.delete(dg, a.draft) else 'was not on file'}")
+        elif a.cmd == "adp":
+            if a.clear:
+                log("list cleared" if B.set_list(dg, "")["cleared"] else "no list was on file")
+            else:
+                if not a.file:
+                    raise ValueError("give the file holding the list (or - for stdin), or --clear")
+                import sys
+                text = sys.stdin.read() if a.file == "-" else open(a.file).read()
+                out = B.set_list(dg, text, source=("stdin" if a.file == "-" else a.file))
+                from ivan.sports.nba.draft.pool import load_pool, pool_info
+                lst = pool_info(dg, load_pool(session, dg))["list"]
+                log(f"list: {out['n']} players read, {lst['matched']} in the pool" + (f"; on the list but not in the pool: {', '.join(lst['missing'])}" if lst["missing"] else "")
+                    + (f"; in the pool but not on the list: {', '.join(lst['unlisted'])}" if lst["unlisted"] else ""))
+        elif a.cmd == "games":
+            if not a.show:
+                B.set_games(session, dg, a.draft, a.keys or None)
+            rec = R.load(dg, a.draft)
+            if rec is None:
+                raise ValueError(f"no draft {a.draft} on slate {dg}")
+            on = set(rec.get("games") or [])
+            for g in B.night_games(session, dg):
+                log(f"  {'x' if (not on or g['key'] in on) else ' '} {g['key']:<9} {g['tip'] or ''}  {g['players']} players")
+        elif a.cmd == "news":
+            moves = {}
+            for m in a.move:
+                if "=" not in m:
+                    raise ValueError(f"--move '{m}': write PLAYER=POSITION (a number, out, or nothing to drop the move)")
+                name, to = m.split("=", 1)
+                moves[name.strip()] = to.strip() or None
+            rec = B.set_news(session, dg, a.draft, before=a.before, moves=moves or None)
+            log(f"draft {rec['id']}: {float(rec.get('before') or 0):.0%} of the pods drafted before the news; moves: {rec.get('moves') or 'none'}")
+        elif a.cmd == "fit":
+            from ivan.sports.nba.draft import fit as F
+            F.fit(write=not a.dry, log=log)
         elif a.cmd == "sim":
             out = B.mock(session, dg, a.seat, contest_of(session, a), seed=a.seed, log=log)
             m = out["my"]; secs = out["seconds"]

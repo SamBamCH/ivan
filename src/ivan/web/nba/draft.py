@@ -13,13 +13,16 @@ ivan.sports.nba.draft.board's, the same functions scripts/nba/draft.py calls:
     POST /draft/{id}/undo        take the last pick back                                               draft.py undo ID
     POST /draft/{id}/delete      remove a draft started by mistake                                     draft.py delete ID
     GET  /draft/exposure         the exposure table alone (it follows every pick)                      draft.py exposure
+    POST /draft/list             the room's list (DraftKings' ADP) pasted in; empty clears it         draft.py adp FILE / --clear
+    POST /draft/{id}/games       the games this draft is over (the checked ones)                       draft.py games ID KEYS
+    POST /draft/{id}/news        the share of pods that drafted before the news, one list move         draft.py news ID --before S --move P=POS
 
 The view is the producer's (the laptop, where the projection is fresh): a consumer desk has no Draft view. Each request
 opens its own session on the slate and works under the board's lock, not the desk's: a draft never waits on a refresh.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -61,9 +64,11 @@ def draft_ctx(dg: int, draft_id: Optional[int] = None, error: Optional[str] = No
     contests on file), st (the open draft's board: the one asked for, else the newest still being drafted), cfg."""
     from ivan.sports.nba.draft import board as B
     from ivan.sports.nba.draft import contests as C
+    from ivan.sports.nba.draft import lists as L
     from ivan.sports.nba.draft import records as R
     from ivan.sports.nba.draft.pool import settings, spec
     sp = spec()
+    lst = L.read(dg)
     session = S.session(dg)
     try:
         recs = sorted(R.all_of(dg), key=lambda r: -int(r["id"]))
@@ -85,7 +90,7 @@ def draft_ctx(dg: int, draft_id: Optional[int] = None, error: Optional[str] = No
         except Exception:   # noqa: BLE001 - a slate file without the contest table yet
             listed = []
         return dict(draft=dict(drafts=[dict(id=int(r["id"]), seat=int(r["seat"]), picks=len(r["picks"]), over=len(r["picks"]) >= sp.n_picks, contest=r["contest"]) for r in recs],
-                               ex=ex, listed=listed, st=st, fix=fix, night=_night(dg), open_id=int(rec["id"]) if rec is not None else None, error=error, form=form or {},
+                               ex=ex, listed=listed, st=st, fix=fix, lst=dict(n=len(lst["adp"]), at=str(lst.get("at") or "")) if lst else None, night=_night(dg), open_id=int(rec["id"]) if rec is not None else None, error=error, form=form or {},
                                lobby=sp.lobby_size, n_picks=sp.n_picks, cfg=settings()))
     finally:
         session.close()
@@ -188,6 +193,65 @@ def draft_pick(request: Request, draft_id: int, player: str = Form(...), outside
             B.replace(session, dg, draft_id, int(at) - 1, player, outside=bool(outside))
         else:
             B.pick(session, dg, draft_id, player, outside=bool(outside))
+    except ValueError as e:
+        err = str(e)
+    finally:
+        session.close()
+    return _board(request, dg, draft_id, err)
+
+
+@slate.post("/draft/list", response_class=HTMLResponse)
+def draft_list(request: Request, text: str = Form(""), draft: str = Form("")):
+    """The room's list pasted in (one player a line, his name and his ADP); empty text clears it."""
+    from ivan.sports.nba.draft import board as B
+    dg = _dg(request)
+    err = None
+    try:
+        B.set_list(dg, text)
+    except ValueError as e:
+        err = str(e)
+    return _section(request, dg, int(draft) if str(draft).strip().isdigit() else None, err)
+
+
+@slate.post("/draft/{draft_id}/games", response_class=HTMLResponse)
+def draft_games(request: Request, draft_id: int, games: List[str] = Form([])):
+    """The checked games are the draft's (all or none checked: every game of the night)."""
+    from ivan.sports.nba.draft import board as B
+    dg = _dg(request)
+    err = None
+    session = S.session(dg)
+    try:
+        B.set_games(session, dg, draft_id, list(games) or None)
+    except ValueError as e:
+        err = str(e)
+    finally:
+        session.close()
+    return _board(request, dg, draft_id, err)
+
+
+@slate.post("/draft/{draft_id}/news", response_class=HTMLResponse)
+def draft_news(request: Request, draft_id: int, before: str = Form(""), player: str = Form(""), to: str = Form(""), drop: str = Form("")):
+    """before: the percent of the contest's pods that drafted before the news. player + to: his place on the list for the
+    pods still to draft (a number or "out"). drop: a moved player's key, to take his move back."""
+    from ivan.sports.nba.draft import board as B
+    dg = _dg(request)
+    err = None
+    session = S.session(dg)
+    try:
+        share = None
+        if str(before).strip():
+            try:
+                share = float(str(before).strip().rstrip("%")) / 100.0
+            except ValueError:
+                raise ValueError(f"drafted before the news: a percent between 0 and 100, not '{before}'") from None
+        moves = {}
+        if player.strip():
+            if not to.strip():
+                raise ValueError("give his place on the list now: a number, or out")
+            moves[player.strip()] = to.strip()
+        if drop.strip():
+            moves[drop.strip()] = None
+        B.set_news(session, dg, draft_id, before=share, moves=moves or None)
     except ValueError as e:
         err = str(e)
     finally:

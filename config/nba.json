@@ -78,7 +78,10 @@
   "_cuts_note": "cuts (2026-11-10): the soft pool (projection/cuts.py, data/nba/models/cuts.json). all = every row but a named starter carries his own chance of being cut tonight (under 8 minutes: his recent cut rate by role); a typed minutes pin or a locked row says how long he plays when he plays, not whether the coach uses him. Every available player the plan left at zero or you dropped carries his chance of playing a few minutes. unpinned = a typed minutes pin is certain too. off = the pool is hard, as before. docs/nba/notes/minutes_distribution_2026-11-10.md."
  },
  "battle_royale": {
-  "_note": "DraftKings Battle Royale (docs/nba/battle-royale.md): a snake draft in a lobby, the teams enter one tournament. seats: narrow to wide; counted false = the bench (the lowest of the seven sits). The drafters' noise is the ownership field's (data/nba/models/field_two_group.json), not set here.",
+  "_note": "DraftKings Battle Royale (docs/nba/battle-royale.md): a snake draft in a lobby, the teams enter one tournament. seats: narrow to wide; counted false = the bench (the lowest of the seven sits). tau: the other drafters' looseness off the room's list (P(take i) ~ list position ^ (-1/tau)) until scripts/nba/draft.py fit has written data/nba/models/draft_pick.json. bankroll_dollars: the book column's bankroll (null: from our results). rank_by: book (the team beside my other teams, in certain dollars) or ev.",
+  "tau": 0.3,
+  "bankroll_dollars": null,
+  "rank_by": "book",
   "lobby_size": 6,
   "seats": [
    {

@@ -59,7 +59,7 @@ def test_simulate_fills_legal_rosters_without_repeats():
 
 def test_public_order_drives_the_other_seats():
     pool = make_pool()
-    _, taken = D.simulate(SPEC, pool, [], 400, np.random.default_rng(2), noise=D.PickNoise(optimizer_share=1.0))
+    _, taken = D.simulate(SPEC, pool, [], 400, np.random.default_rng(2), model=D.PickModel(tau=0.25))
     adp = taken.mean(0)
     top, low = np.argsort(-pool.public)[:10], np.argsort(-pool.public)[60:70]
     assert adp[top].mean() < 10 and adp[low].mean() > 38
@@ -94,10 +94,10 @@ def test_field_value_is_monotone_and_sums_to_the_prizes():
     fld = D.build_field(SPEC, pool, CONTEST, np.random.default_rng(4), n_lobbies=300)
     W = pool.S.shape[0]
     lo, hi = np.full((W, 1), 0.0, dtype=np.float32), np.full((W, 1), 1e6, dtype=np.float32)
-    assert fld.value(lo)["ev"][0] == 0.0 and fld.value(lo)["cash"][0] == 0.0
+    assert fld.value(lo)["ev"][0] < 1e-9 and fld.value(lo)["cash"][0] < 1e-9
     best = fld.value(hi)
-    assert best["cash"][0] == 1.0 and best["top"][0] == 1.0
-    assert 0 < best["ev"][0] <= CONTEST.tiers[0][2]                    # beats every simulated team: the average prize of the ranks finer than the field
+    assert best["cash"][0] > 0.999 and best["top"][0] > 0.999
+    assert CONTEST.tiers[1][2] < best["ev"][0] <= CONTEST.tiers[0][2] and 0.0 < best["first"][0] < 1.0   # beats every simulated team: first unless one of the contest's others does better still
     # the field's own teams, paid by the lookup, take about the prize pool per entry
     rosters, _ = D.simulate(SPEC, pool, [], 300, np.random.default_rng(4))
     ev = fld.value(D.team_scores(SPEC, pool, rosters.reshape(-1, 7)))["ev"].mean()
@@ -121,7 +121,7 @@ def test_rank_puts_a_dominant_player_first_and_is_quick():
     out = D.rank_candidates(SPEC, pool, [], 0, fld, np.random.default_rng(6))
     assert out["cand"][0] == 40 and out["gone_after"][40] > 0.9
     pool.public[40] = pool.public.min()
-    assert out["gone_after"][np.argmax(pool.public)] > 0.6             # the public's next best rarely comes back at pick 12 (the drafters on their own are loose)
+    assert out["gone_after"][np.argmax(pool.public)] > 0.6             # the list's next best rarely comes back at pick 12
     # mid-draft, off the clock: the value is of my next pick, and taken players are not candidates
     picks = [int(i) for i in np.argsort(-pool.public)[:3]]
     out = D.rank_candidates(SPEC, pool, picks, 0, fld, np.random.default_rng(7))
@@ -137,14 +137,94 @@ def test_roster_value_of_a_partial_team():
     assert part["mean"] < full["mean"] and full["ev"] > part["ev"] >= 0.0
 
 
-def test_a_drafter_keeps_one_view_and_providers_are_shared():
+def test_the_pick_model_follows_the_list_and_tau_sets_how_closely():
     pool = make_pool()
-    noise = D.PickNoise(optimizer_share=1.0, sigma_personal=0.0, sigma_provider=0.2, providers=2)
-    rng = np.random.default_rng(9)
-    prov = noise.provider_draw(len(pool), rng)
-    v = noise.views(pool.public, prov, 200, rng)
-    assert len({tuple(np.round(r, 3)) for r in v}) == 2                # no personal noise: every drafter holds one of the two providers' numbers
-    loose = D.PickNoise(optimizer_share=0.0).views(pool.public, prov, 400, rng)
-    rel = loose / pool.public - 1.0
-    assert abs(rel.std() - 0.45) < 0.02 and abs(rel.mean()) < 0.01
-    assert D.PickNoise.from_params({"optimizer_share": 0.3, "providers": 4, "fitted_at": "x"}) == D.PickNoise(optimizer_share=0.3, providers=4)
+    order = np.argsort(-pool.public)
+    np.testing.assert_allclose(D.list_positions(pool.public)[order], np.arange(1, len(pool) + 1))
+    adp = np.full(len(pool), np.nan); adp[order[5]] = 1.0; adp[order[0]] = 2.5       # a list of two: the rest follow it by the public number
+    pos = D.list_positions(pool.public, adp)
+    assert pos[order[5]] == 1.0 and pos[order[0]] == 2.5 and pos[order[1]] == 3.5 and pos[order[2]] == 4.5
+    exact, _ = D.simulate(SPEC, pool, [], 3, np.random.default_rng(0), model=D.PickModel(tau=0.0))
+    assert (exact[:, 0, 0] == order[0]).all() and (exact[:, 1, 0] == order[1]).all() and (exact[0] == exact[1]).all()
+    tight, _ = D.simulate(SPEC, pool, [], 600, np.random.default_rng(1), model=D.PickModel(tau=0.25))
+    loose, _ = D.simulate(SPEC, pool, [], 600, np.random.default_rng(1), model=D.PickModel(tau=0.8))
+    first = lambda r: float((r[:, 0, 0] == order[0]).mean())
+    assert first(tight) > 0.8 > first(loose)                           # the first pick is the top of the list, nearly always when tight
+    same_seat = lambda r: np.mean([len(set(a) & set(b)) for a, b in zip(r[:300, 0].tolist(), r[300:, 0].tolist())])
+    assert same_seat(tight) > same_seat(loose)                         # the same seat of two pods shares more players
+    # a pasted list moves the room: the public's 30th put first on the list goes first
+    pool.adp = np.full(len(pool), np.nan); pool.adp[order[29]] = 0.9
+    moved, _ = D.simulate(SPEC, pool, [], 200, np.random.default_rng(2), model=D.PickModel(tau=0.25))
+    assert (moved[:, 0, 0] == order[29]).mean() > 0.8
+
+
+def test_tau_is_recovered_from_recorded_picks():
+    pool = make_pool()
+    taus = np.round(np.arange(0.06, 1.0, 0.02), 2)
+    for true in (0.2, 0.5):
+        ro, _ = D.simulate(SPEC, pool, [], 12, np.random.default_rng(3), model=D.PickModel(tau=true))
+        ll = np.zeros(len(taus)); n = 0
+        for lobby in ro:
+            picks = [int(lobby[SPEC.seat_of_pick(k), k // SPEC.lobby_size]) for k in range(SPEC.n_picks)]
+            a, m = D.pick_loglik(SPEC, pool, picks, taus, skip_seat=2)
+            ll += a; n += m
+        assert n == 12 * 35 and abs(taus[ll.argmax()] - true) <= 0.08
+
+
+def test_ownership_is_per_team_and_the_field_knows_its_copies():
+    pool = make_pool()
+    fld = D.build_field(SPEC, pool, CONTEST, np.random.default_rng(4), n_lobbies=300, model=D.PickModel(tau=0.2))
+    assert abs(fld.own.sum() - SPEC.rounds) < 1e-9 and fld.own.max() <= 1 / SPEC.lobby_size + 1e-9      # seven players a team; nobody on more than 1 team in 6
+    top = np.argsort(-pool.public)[:6]
+    np.testing.assert_allclose(fld.own[top], 1 / 6, atol=0.01)         # the top of the list goes in every pod
+    edge = (fld.own > 0.01) & (fld.own < 0.15)
+    assert edge.sum() >= 5 and 0 < fld.distinct <= fld.n_teams         # the fringe: drafted in some pods only
+
+
+def test_a_tie_shares_the_places_and_the_rank_is_binomial():
+    pool = make_pool()
+    fld = D.build_field(SPEC, pool, CONTEST, np.random.default_rng(4), n_lobbies=300)
+    t = D.rank_tables(CONTEST, 1800)
+    assert abs(t["pay"].mean() - CONTEST.prizes / CONTEST.entries) / (CONTEST.prizes / CONTEST.entries) < 0.02      # a random team's pay is its share of the prizes
+    assert (np.diff(t["pay"]) <= 1e-9).all() and 0.2 < t["p_first"][0] < 0.5 and t["p_first"][50] < 1e-6     # above all 1,800 simulated teams: about 1,800 / 5,000 to be first
+    # a team level with a simulated one is paid between the place above and the place below
+    w = 0
+    s = np.array([[float(fld.asc[w, -3])]], dtype=np.float32)
+    one = D.Field(**{**fld.__dict__, "asc": fld.asc[w:w + 1]})
+    hi, lo = one.above(s)
+    assert lo[0, 0] - hi[0, 0] >= 1
+    pay = one.payout(s)[0, 0]
+    assert one.pay[lo[0, 0]] - 1e-6 <= pay <= one.pay[hi[0, 0]] + 1e-6 and pay < one.pay[hi[0, 0]]
+
+
+def test_pods_that_drafted_before_the_news_hold_what_nobody_can_take_now():
+    pool = make_pool()
+    order = np.argsort(-pool.public)
+    out, riser = int(order[3]), int(order[45])
+    pos0 = D.list_positions(pool.public)
+    pos = pos0.copy(); pos[out] = np.inf; pos[riser] = 4.0
+    pool.pos, pool.pos_before = pos, pos0
+    assert not D.legal(SPEC, pool, [], 0)[out]
+    m = D.PickModel(tau=0.2)
+    now = D.build_field(SPEC, pool, CONTEST, np.random.default_rng(5), n_lobbies=200, model=m)
+    half = D.build_field(SPEC, pool, CONTEST, np.random.default_rng(5), n_lobbies=200, model=m, before=0.5)
+    assert now.own[out] == 0.0 and now.own[riser] > 0.16
+    assert abs(half.own[out] - 0.5 / 6) < 0.01 and 0.06 < half.own[riser] < 0.125 and half.before == 0.5
+    pool.pos_before = None                                             # no earlier list: the share has nothing to act on
+    assert D.build_field(SPEC, pool, CONTEST, np.random.default_rng(5), n_lobbies=50, model=m, before=0.5).before == 0.0
+
+
+def test_book_value_is_the_expected_pay_for_a_deep_bankroll_and_less_beside_the_same_worlds():
+    rng = np.random.default_rng(6)
+    W = 2000
+    win = rng.random(W) < 0.02
+    same = np.where(win, 1000.0, 0.0)                                  # pays in the worlds the book pays in
+    other = np.where(rng.permutation(win), 1000.0, 0.0)                # the same pay in other worlds
+    pay = np.stack([same, other], axis=1)
+    book = np.where(win, 1000.0, 0.0)
+    deep = D.book_value(pay, book, 20.0, 20.0, 1e9)
+    np.testing.assert_allclose(deep, pay.mean(0), rtol=1e-3)
+    thin = D.book_value(pay, book, 20.0, 20.0, 500.0)
+    assert thin[0] < thin[1] < pay.mean(0)[1] + 1e-9                   # the team that wins with my others adds less
+    alone = D.book_value(pay, None, 0.0, 20.0, 500.0)
+    assert abs(alone[0] - alone[1]) < 1e-6 * pay.mean()                # with no book the two are the same team

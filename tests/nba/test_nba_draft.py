@@ -26,7 +26,8 @@ def slate(tmp_path, monkeypatch):
     monkeypatch.setattr(S, "SLATES_DIR", tmp_path / "slates")
     monkeypatch.setattr(P, "settings", lambda config=None: {**P.DEFAULT, "field_lobbies": 60, "rollouts": 8, "candidates": 10})
     monkeypatch.setattr(B, "settings", P.settings)
-    monkeypatch.setattr(B, "noise", lambda: D.PickNoise())
+    monkeypatch.setattr(B, "model", lambda: D.PickModel(tau=0.3))
+    monkeypatch.setattr(B, "bankroll", lambda: dict(bankroll=400.0, source="test"))
     B._FIELDS.clear()
     hist = tmp_path / "hist.sqlite"
     S.create(DG, lock=datetime(2026, 12, 2, 18, 0), history=hist)
@@ -208,3 +209,76 @@ def test_seating_reports_a_team_the_seats_do_not_fit():
     six_guards = [sp.mask(["PG"])] * 6
     names, fits = D.seating(sp, six_guards)                            # 2 G + 2 UTIL + the bench hold five
     assert not fits and names.count(None) == 1
+
+
+def test_the_rooms_list_is_pasted_and_a_ruled_out_player_on_it_stays_for_the_earlier_pods(slate):
+    from ivan.sports.nba.draft import lists as L
+    got = L.parse("Player\tPos\tTeam\tADP\nBbb Player0\tPG\tBOS\t1.4\n2.2, Aaa Player0\nAaa Player3 PF 6.0\nO.G. Someone SF/PF NYK 31.5\nCcc Player0\n")
+    assert got == {"bbb player0": 1.4, "aaa player0": 2.2, "aaa player3": 6.0, "og someone": 31.5, "ccc player0": 32.5}
+    assert B.set_list(DG, "Bbb Player0 1.4\nAaa Player0 2.2\nAaa Player3 6.0\nCcc Player5 3.0")["n"] == 4
+    pool = P.load_pool(slate, DG)
+    idx = pool.index()
+    assert len(pool) == 48 and "aaa player3" in idx                    # ruled out, but on the list: the earlier pods can hold him
+    i = idx["aaa player3"]
+    assert pool.S[:, i].max() == 0.0 and pool.meta[i]["out"] and np.isinf(pool.pos[i]) and pool.pos_before[i] == 6.0
+    assert pool.pos[idx["bbb player0"]] == 1.4 and pool.pos[idx["ccc player5"]] == 3.0 and pool.pos[idx["ccc player0"]] > 6.0
+    info = P.pool_info(DG, pool)["list"]
+    assert info["n"] == 4 and info["matched"] == 4 and info["unlisted"]
+    c = C.by_hand(1200, 5, PAYOUTS)
+    rec = B.new(slate, DG, 2, c)
+    B.set_news(slate, DG, rec["id"], before=0.5)
+    st = B.state(slate, DG, R.load(DG, rec["id"]))
+    assert st["before_used"] == 0.5 and "aaa player3" not in {r["key"] for r in st["rows"] if r["legal"]}
+    row = {r["key"]: r for r in st["rows"]}
+    assert abs(row["aaa player3"]["own"] - 0.5 / 6) < 0.03 and row["aaa player3"]["now"] is None and row["aaa player3"]["moved"]
+    assert row["ccc player5"]["lst"] == 3.0 and row["ccc player5"]["own"] > 0.15
+    assert B.set_list(DG, "")["cleared"] and P.load_pool(slate, DG).adp is None and len(P.load_pool(slate, DG)) == 47
+    with pytest.raises(ValueError):
+        B.set_list(DG, "1 2 3")
+
+
+def test_a_draft_over_some_games_and_its_news(slate):
+    c = C.by_hand(1200, 5, PAYOUTS)
+    rec = B.new(slate, DG, 1, c)
+    games = B.night_games(slate, DG)
+    assert [g["key"] for g in games] == ["AAA-BBB", "CCC-DDD"] and games[0]["players"] == 23
+    B.set_games(slate, DG, rec["id"], ["ccc-ddd"])
+    rec = R.load(DG, rec["id"])
+    assert rec["games"] == ["CCC-DDD"]
+    st = B.state(slate, DG, rec)
+    assert st["info"]["players"] == 24 and {r["team"] for r in st["rows"]} == {"CCC", "DDD"} and [g["on"] for g in st["games"]] == [False, True]
+    with pytest.raises(ValueError):
+        B.set_games(slate, DG, rec["id"], ["XXX-YYY"])
+    assert B.set_games(slate, DG, rec["id"], None)["games"] is None
+    # the news: a player moved up the list for the pods still to draft, half the contest drafted before
+    base = {r["key"]: r for r in B.state(slate, DG, R.load(DG, rec["id"]))["rows"]}
+    B.set_news(slate, DG, rec["id"], before=0.5, moves={"ddd player9": 1, "aaa player0": "out"})
+    st = B.state(slate, DG, R.load(DG, rec["id"]))
+    row = {r["key"]: r for r in st["rows"]}
+    assert st["before_used"] == 0.5 and {m["key"]: m["to"] for m in st["moves"]} == {"ddd player9": 1.0, "aaa player0": "out"}
+    assert row["ddd player9"]["own"] > base["ddd player9"]["own"] and row["ddd player9"]["now"] == 1.0      # 42 of the 47 are drafted anyway: a small rise
+    assert row["aaa player0"]["own"] < base["aaa player0"]["own"] - 0.04 and not row["aaa player0"]["legal"]
+    B.set_news(slate, DG, rec["id"], moves={"ddd player9": None, "aaa player0": None})
+    assert R.load(DG, rec["id"])["moves"] == {}
+    with pytest.raises(ValueError):
+        B.set_news(slate, DG, rec["id"], before=1.5)
+
+
+def test_the_board_carries_ownership_the_play_chance_and_the_book(slate):
+    c = C.by_hand(1200, 5, PAYOUTS)
+    one = B.new(slate, DG, 1, c)
+    names = [p for p in P.load_pool(slate, DG).names]
+    for k in range(42):                                                # a whole draft: my seat-1 team is finished
+        B.pick(slate, DG, one["id"], names[k])
+    two = B.new(slate, DG, 1, c)
+    st = B.state(slate, DG, R.load(DG, two["id"]))
+    assert st["book"]["n"] == 1 and st["book"]["fees"] == 5.0 and st["book"]["bankroll"] == 400.0 and st["rank_by"] == "book"
+    cand = [r for r in st["rows"] if r["ev"] is not None]
+    assert all(r["book"] is not None and r["book"] <= r["ev"] + 1e-6 for r in cand)          # risk only takes away
+    assert [r["book"] for r in cand] == sorted((r["book"] for r in cand), reverse=True)
+    assert all(0.0 <= r["own"] <= 1 / 6 + 1e-9 and r["p_on"] > 0.9 for r in st["rows"])
+    kept = R.load(DG, one["id"])
+    assert kept["list_source"] == "public number" and len(kept["list"]) == 47
+    from ivan.sports.nba.draft import fit as F
+    out = F.fit(write=False, log=lambda m: None)                       # one draft, 35 picks of the others: too few to move tau
+    assert out["fitted"] is False and out["picks"] == 35

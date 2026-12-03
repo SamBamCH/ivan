@@ -194,10 +194,10 @@ class PickModel:
     How a drafter picks. The room shows one list (DraftKings sorts it by ADP) and a drafter takes from near its top: among
     the players his roster can still seat, P(take i) ~ position_i ^ (-1 / tau). Drawn fresh at every pick (a Gumbel on
     -log(position) / tau). The noise is in the log of the position, so the first picks are nearly fixed (the second on the
-    list against the first: 2 ^ (-1 / tau), 1 in 17 at tau 0.25) and the last rounds are loose (the 40th against the 36th:
-    2 in 3). tau 0: the list exactly.
+    list ahead of the first: odds 2 ^ (-1 / tau), 1 time in 11 at tau 0.3) and the last rounds are loose (the 40th ahead
+    of the 36th: 2 times in 5). tau 0: the list exactly.
     """
-    tau: float = 0.25
+    tau: float = 0.3
 
     def utility(self, pos: np.ndarray) -> np.ndarray:
         pos = np.asarray(pos, dtype=float)
@@ -379,10 +379,15 @@ def rank_tables(contest: Contest, F: int) -> dict:
     rank in the contest is 1 + Binomial(entries - 1, (g + 0.5) / (F + 1))."""
     from scipy.stats import binom
     N = max(1, int(contest.entries))
-    p = (np.arange(F + 1) + 0.5) / (F + 1.0)
+    K = 6                                                              # the share above is somewhere in its cell: averaged over it, so a
+    p = ((np.arange(F + 1)[:, None] + (np.arange(K) + 0.5) / K) / (F + 1.0))       # table coarser than the contest still pays out the prizes
+    seen: dict = {}
 
     def within(rank: float) -> np.ndarray:                              # P(rank in the contest <= rank)
-        return binom.cdf(int(np.floor(rank)) - 1, N - 1, p) if rank >= 1 else np.zeros(F + 1)
+        r = int(np.floor(rank))
+        if r not in seen:
+            seen[r] = binom.cdf(r - 1, N - 1, p).mean(1) if r >= 1 else np.zeros(F + 1)
+        return seen[r]
 
     pay = np.zeros(F + 1)
     for lo, hi, prize in contest.tiers:

@@ -6,13 +6,18 @@ swap after the draft. The board ranks the players still available, during the dr
 team would be worth in that tournament, from the slate's own projection and score draws.
 
 Code: `src/ivan/core/draft.py` (the numerics, no sport and no I/O), `src/ivan/sports/nba/draft/` (`pool.py`,
-`contests.py`, `records.py`, `board.py`, `night.py`), the desk's Draft view `src/ivan/web/nba/draft.py`
+`contests.py`, `records.py`, `board.py`, `night.py`, `lists.py`, `fit.py`), the desk's Draft view `src/ivan/web/nba/draft.py`
 ([../web/nba-desk.md](../web/nba-desk.md)), the same from a terminal `scripts/nba/draft.py`. Tests:
 `tests/core/test_draft.py`, `tests/nba/test_nba_draft.py`.
 
-**The ranking has no backtest and the pick model is unchecked against real drafts.** It is the contest
-sim's logic (a payout by rank against a simulated field, over the same worlds) applied to a draft. Read
-the board as an ordered shortlist with the uncertainty it prints, not as a measured edge.
+**The ranking has no backtest.** It is the contest sim's logic (a payout by rank against a simulated field,
+over the same worlds) applied to a draft; the pick model has one number, fitted to the drafts on file (95
+picks of other drafters on 2026-12-03, against a stand-in list). Read the board as an ordered shortlist with
+the uncertainty it prints, not as a measured edge. What was measured when the field was rebuilt:
+[notes/battle_royale_field_2026-12-03.md](notes/battle_royale_field_2026-12-03.md).
+
+The engine (`core/draft.py`) knows no sport: a format (seats), a pool (players, their seats, the draws, the
+room's list) and a contest. Another sport's Battle Royale is a pool adapter on the same functions.
 
 ## The format, and what is confirmed
 
@@ -49,7 +54,7 @@ payout table. `draft/contests.py`:
 
 The draft's record keeps the contest, so nothing is fetched mid-draft.
 
-## The pool: the whole night
+## The pool: the night, or the games a draft is over
 
 The draft room lists every game of the evening; the main classic slate holds only the early ones. So the pool
 is read from **every held slate of the slate's day** (`draft/pool.py` `night_slates`: this slate first, then
@@ -59,79 +64,150 @@ covers has no players on the board**: **Load every game tonight** on the Draft v
 directory the way the desk loads a slate, without props (free; `--odds` fetches them, as a refresh of that
 slate does: until then its players are projected from history and their public number is ours x 0.9). They
 are ordinary slates, worked like any other; the board then holds their players, as good as those slates'
-mapping. The board prints the games it covers and the slates they came from, and a player of an uncovered
-game who is drafted is typed into the **not listed** box (`draft.py pick ID "name" --outside`): he is
-recorded as taken and is nobody's candidate.
+mapping. A player of an uncovered game who is drafted is typed into the **not listed** box
+(`draft.py pick ID "name" --outside`): he is recorded as taken and is nobody's candidate.
+
+**A draft can be over some of the games only** (a contest on part of the night): the **Games** boxes of the
+draft's panel (`draft.py games ID BOS-NYK LAL-DEN`; the record's `games`). The pool, the field and the board
+of that draft then hold those games' players and nobody else.
 
 `load_pool`: every team's per-world fantasy points out of each slate's projection store
 (`slates/<dg>/projection/<TEAM>.pkl`, `samples.fpts`: the World's draw, with the hand pins and the public
 blend in it), joined to that slate's `nba_player` for position, status and the public number (`pub_fpts`,
 else DraftKings' average). Both teams of a game share their worlds; games sit side by side, cut to the fewest
-worlds any slate holds. Players ruled out, players the draw does not hold and players projected under half a
-point are left out; the best `pool_size` (120) by the higher of our mean and the public number are kept.
-The pool is read again on every pick (tens of milliseconds), so the board follows a refresh or a newly
-loaded slate.
+worlds any slate holds. Players the draw does not hold and players projected under half a point are left out;
+the best `pool_size` (120) by the higher of our mean and the public number are kept. The pool is read again on
+every pick (tens of milliseconds), so the board follows a refresh or a newly loaded slate.
 
-## The other drafters
+## The room's list (ADP) and the other drafters
 
-The same engine as ownership ([field-and-simulation.md](field-and-simulation.md)): the field sampler's two
-groups, with the parameters of `data/nba/models/field_two_group.json` (`draft.board.noise`). Each simulated
-drafter is drawn once and keeps one view of the public number for the whole draft (`core.draft.PickNoise`):
+DraftKings sorts the draft room by **ADP** (average draft position), and the other drafters pick from the top
+of that list. The list is pasted in: copy the room's player table and paste it into **The room's list (ADP)**
+on the Draft view (`draft.py adp FILE`; `draft/lists.py` reads one player a line, his name and his ADP in any
+order, a line with no number taking its place in the order given). It is kept in
+`slates/<dg>/draft_list.json` for the night's drafts. A player of the pool who is not on the pasted list is
+placed after it, in the public number's order, and the board names the best of them (a name that did not
+match). **With no list pasted the room is ordered by our public number**, a stand-in the board warns about.
+Whether DraftKings' public feed carries the ADP has not been checked.
 
-- follows a provider (share `optimizer_share`): `view = public x (1 + provider's lean + sigma_personal x e)`,
-  the provider one of `providers`, its lean per player `N(0, sigma_provider)` and shared by its followers;
-- on his own (the rest): `view = public x (1 + sigma_casual x e)`.
+The pick model (`core.draft.PickModel`): at every pick a drafter takes, among the players his roster can still
+seat (Hall's condition over the seats), player i with chance proportional to `position_i ^ (-1 / tau)`. The
+noise is in the log of the position, so the top of the list is nearly fixed and the end is loose: at tau 0.3
+the second on the list is taken ahead of the first one time in eleven, the 40th ahead of the 36th two times in
+five. That is the convergence of real pods (the same seat of two pods tends to the same players) and the
+ownership it leaves: a player high on the list is on one team in six in every pod (16.7%), a player at the
+edge of the draft is on as many teams as pods he goes in.
 
-At every pick he takes the best available player by his view that his roster can still seat (Hall's
-condition over the seats). The providers' leans are drawn once per field and the rollouts read the same.
-A real drafter's picks so far do not update the view the rollouts give his seat.
+`tau` is fitted to the drafts on file (`draft.py fit`, `draft/fit.py`: the likelihood of the other seats'
+recorded picks, maximised; written to `data/nba/models/draft_pick.json`, read by the board; config
+`battle_royale.tau` 0.3 until a fit is written). Every pick writes the list the draft was made from into its
+record (`list`), which is what a later fit reads that draft against. The fit of 2026-12-03 gave 0.30 (0.28 to
+0.34) on 86 picks, each third of the draft agreeing (0.32, 0.28, 0.30), read against that day's public
+numbers since no list was on file.
 
-That file was fitted to classic lineup fields (duplication and ownership), not to drafts: how loose a
-drafter is in a live draft room, and whether he follows DraftKings' own draft-room ranking rather than a
-projection, is not known. The draft records below are what a check would use.
+What the model does not have: a drafter who follows a projection instead of the list, one who drafts for a
+position he lacks before he must, and any memory within a draft (a drafter who reached once is no likelier to
+reach again).
+
+## The contest: pods, ownership, ties
+
+A contest of N entries is N / 6 pods, each drafted from a full board. `core.draft.build_field` (once per pool,
+list and contest, under a second): `battle_royale.field_lobbies` (2,000) pods are drafted by the pick model
+and their 12,000 teams scored in every world (best legal 6 of 7). They are a sample of the contest's other
+teams, not the contest: a team with g of the 12,000 above it in a world has
+`1 + Binomial(N - 1, share above)` as its rank in the contest, and is paid the prize table averaged over that
+rank (`rank_tables`). So first place is not "beat the 3rd best simulated team" but the chance that none of
+N - 1 teams drawn like the sample is above. A team level with simulated teams (to 0.01 of a point: the same
+seven players) shares the places it covers, as DraftKings splits a tie.
+
+- **own** on the board: the share of the contest's teams holding a player, the share of pods he is drafted in
+  over 6. 16.7% is "in every pod"; the players under it are the fringe, where a team differs from the field.
+- My own pod is not treated apart: its five other teams are 5 of N, and they act on me through who is left
+  when I pick, which the rollouts hold.
+
+## News: the contest fills over the day
+
+Pods draft from the morning to the lock, and a team cannot be changed after its draft. So when news lands,
+the pods that drafted before it hold the old picture and the pods after it the new one. Per draft
+(`draft.py news ID --before S --move PLAYER=POSITION`, the **News** line of the draft's panel; the record's
+`before` and `moves`):
+
+- `before`: the share of the contest's pods that had drafted when the news came (a judgment: the contest's
+  filled share at that time is the natural reading).
+- a **move**: where the news puts a player on the list for the pods still to draft (a number, or `out`:
+  nobody takes him now). The ADP lags news by construction (it is the average of the drafts already made), so
+  a player the news lifted sits low on the room's list while the drafters who read the news reach for him.
+- a player **ruled out** on his slate needs no move: with a list on file he stays in the pool scoring nothing,
+  off the list now, so the earlier pods hold a dead seat and nobody drafting now can take him. (With no list
+  on file he is left out of the pool altogether.)
+
+The field is then `before` pods drafted on the list as it was and the rest on the list as it is; the rollouts
+of my own pod use the list as it is. With no move and nobody ruled out the two lists are the same and
+`before` does nothing (the board says so).
+
+## A questionable player
+
+His chance to play is the team page's **play %** box (`nba_player.p_play`,
+[projections.md](projections.md)): the World puts him on the floor in that share of the worlds and gives his
+minutes to his teammates in the rest, and the draft's pool is those worlds. So a team holding him, or the
+teammate who gains when he sits, is valued over both outcomes at once, and the same worlds score the field.
+The board shows **plays** for anyone on the floor in under 97% of the worlds (the share, and our mean when he
+plays), and **warns when a player near the top of the list is questionable with no play % set**: he is then
+drawn as certain to play.
 
 ## What the board computes
 
-1. **The field** (`core.draft.build_field`, once per pool and contest, about half a second):
-   `battle_royale.field_lobbies` (2,000) lobbies are drafted by the pick model, the 12,000 teams are scored in
-   every world (best legal 6 of 7), and the scores are read at the contest's size: a payout tier that ends at
-   rank r is reached by beating the simulated team at rank r x teams / entries. A tier finer than the
-   simulated field is credited in proportion. A team's expected payout is then a lookup per world.
-2. **The candidates** (`rank_candidates`, every pick, about 0.1 to 0.5 s): the best `candidates` (24) legal
-   players by our mean plus the best few by the public number. Each is taken at my next pick and the rest of
-   the draft is rolled forward `rollouts` (48) times, the same rollouts for every candidate: the other seats
-   by the pick model, my later picks the best available by our mean. My finished team is valued against the
-   field. The board's order is that expected payout (**team $**).
-3. **gap, ± 2se**: a candidate's team $ minus the best one's, and two standard errors of that gap, paired
+1. **The candidates** (`rank_candidates`, every pick, about 0.3 s): the best `candidates` (24) legal players
+   by our mean plus the next few off the room's list. Each is taken at my next pick and the rest of the draft
+   is rolled forward `rollouts` (48) times, the same rollouts for every candidate: the other seats by the
+   pick model, my later picks the best available by our mean. My finished team is valued against the field:
+   **team $**, its expected payout.
+2. **gap, ± 2se**: a candidate's team $ minus the best one's, and two standard errors of that gap, paired
    world by world. The payouts are top-heavy and the store holds 1,000 worlds, so a handful of worlds carry
    most of a team's dollars: a gap inside ± 2se (greyed) is not a difference these draws can tell.
+3. **book $** (`core.draft.book_value`): the same team beside my other finished teams of the slate's drafts,
+   in certain dollars. Expected dollars add up whatever the teams share, so they cannot see exposure; the cost
+   of holding the same player on every team is that the teams win and lose in the same worlds. The book is
+   log utility on a bankroll (config `battle_royale.bankroll_dollars`, else our results through
+   `ivan.core.bankroll`): the mean over the worlds of `log(bankroll + what the night nets)`, and a team's
+   book $ is the certain amount worth as much as adding it, with its fee back so it reads beside team $.
+   It is equal to team $ for a bankroll far above the prizes and falls below it the more of the team's pay
+   comes in worlds my other teams already win in. **The board is ordered by book $** (`rank_by: "book"`;
+   `"ev"` for team $, which is also the order when no bankroll is known).
 4. **gone before / gone after**: the share of 256 rolled drafts in which somebody takes him before my next
    pick, and before my pick after that one if I pass.
 
 The value already holds the chance that a player comes back: taking A now and finding B at the next turn is
-inside A's rollouts.
+inside A's rollouts. It also holds the seats: a third guard sits at UTIL and counts, a fifth can only be the
+bench, and a build that leaves both F/C seats to the last rounds takes what is left there.
 
 Known limits: our projection sits above the public number for the players we like, and selecting on that
 gap inflates the claimed dollars (the chooser replay's finding, [notes/](notes/)); the worlds of different
-games are independent draws; the field is all public-number drafters.
+games are independent draws; nobody in the field drafts on a projection like ours; my later picks in the
+rollouts do not plan for the seats.
 
 ## Exposure, in money
 
 `board.exposure(session, dg)` over the slate's drafts: fees in, and per player the drafts I hold him in, the
 fees of those teams, and the expected winnings of those teams once they are finished (what rides on him).
-A team still being drafted has no value yet.
+A team still being drafted has no value yet. The board's **book $** is where that exposure acts on a pick.
 
 ## Files
 
 `data/nba/slates/<draft group>/drafts/<n>.json`, one per draft, written on every pick (a restarted desk
 resumes the draft): `id`, `seat` (1-based), `contest` (id, name, entries, fee, tiers), `picks` in order
 (`k`, `seat`, `player` the pool's key, `name`, `at`), `boards` (the board's top rows at each of my picks),
-`created_at`, `updated_at`.
+`games` (the draft's games; absent: all), `before` and `moves` (its news), `list` and `list_source` (the
+room's list at its last pick), `created_at`, `updated_at`.
+
+`data/nba/slates/<draft group>/draft_list.json`: the pasted list (`at`, `source`, `adp` by player key).
+`data/nba/models/draft_pick.json`: the fitted `tau` with its range, the picks and drafts behind it.
 
 ## Config (`config/nba.json` `battle_royale`)
 
 `lobby_size` 6 · `seats` (name, count, positions, `counted: false` for the bench) · `pool_size` 120 ·
-`field_lobbies` 2000 · `rollouts` 48 · `candidates` 24 · `contest_match` "royale".
+`field_lobbies` 2000 · `rollouts` 48 · `candidates` 24 · `contest_match` "royale" · `tau` 0.3 (until a fit is
+written) · `bankroll_dollars` null (from our results) · `rank_by` "book".
 
 ## Commands
 
@@ -139,6 +215,9 @@ resumes the draft): `id`, `seat` (1-based), `contest` (id, name, entries, fee, t
 venv/bin/python scripts/nba/draft.py contests --fetch
 venv/bin/python scripts/nba/draft.py new --seat 3 --contest 187654321
 venv/bin/python scripts/nba/draft.py new --seat 3 --entries 4704 --fee 5 --payouts "1:2500, 2:1000, 3-5:300"
+venv/bin/python scripts/nba/draft.py adp adp.txt           # the room's list: a player and his ADP a line (--clear drops it)
+venv/bin/python scripts/nba/draft.py games 2 BOS-NYK LAL-DEN   # draft 2 is over these games (no keys: all; --show)
+venv/bin/python scripts/nba/draft.py news 2 --before 0.6 --move "barnes=out" --move "quickley=14"
 venv/bin/python scripts/nba/draft.py pick 2 "jokic"        # to whoever is on the clock
 venv/bin/python scripts/nba/draft.py pick 2 "Some Player" --outside   # a player of a game no held slate covers
 venv/bin/python scripts/nba/draft.py pick 2 "murray" --at 9  # correct pick 9 in place
@@ -148,6 +227,7 @@ venv/bin/python scripts/nba/draft.py board 2
 venv/bin/python scripts/nba/draft.py list
 venv/bin/python scripts/nba/draft.py exposure
 venv/bin/python scripts/nba/draft.py delete 2
+venv/bin/python scripts/nba/draft.py fit [--dry]           # tau from the recorded drafts
 venv/bin/python scripts/nba/draft.py sim --seat 3 --entries 4704 --fee 5 --payouts "1:2500, 2:1000, 3-5:300"   # a mock draft, nothing written
 ```
 
@@ -155,5 +235,5 @@ Every command takes `--slate DG` (default: today's main held slate).
 
 ## Not built
 
-Reading the picks off the DraftKings draft page (they are clicked in by hand), an NFL adapter, a fit of the
-pick model on recorded drafts, a backtest of the ranking.
+Reading the ADP and the picks off DraftKings (the list is pasted, the picks are clicked in by hand), the
+contest's filled share read from DraftKings for `before`, an NFL pool adapter, a backtest of the ranking.

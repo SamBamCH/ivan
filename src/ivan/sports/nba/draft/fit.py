@@ -37,7 +37,7 @@ def tau(path: Optional[Path] = None) -> float:
     try:
         return float(json.loads(Path(path or PATH).read_text())["tau"])
     except (OSError, ValueError, KeyError, TypeError):
-        return float(settings().get("tau") or 0.25)
+        return float(settings().get("tau") or 0.3)
 
 
 def fit(write: bool = True, log: Log = print, path: Optional[Path] = None) -> dict:

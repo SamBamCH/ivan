@@ -30,6 +30,7 @@
   .draft table.dr-grid .pn { position:absolute; left:4px; top:2px; font-size:9px; color:var(--muted); font-variant-numeric:tabular-nums } .draft table.dr-grid .nm { display:block; font-weight:600; overflow:hidden; text-overflow:ellipsis; line-height:15px } .draft table.dr-grid .ps { display:block; font-size:10px; color:var(--muted); line-height:12px }
   .draft table.dr-grid td.current .nm { color:var(--accent); font-weight:700 } .draft .dr-fix button { margin-left:10px; padding:2px 10px }
   .draft .dr-night { font-size:12px; margin-top:8px; padding-top:8px; border-top:1px dashed var(--line) }
+  .draft details.dr-setup { font-size:12px; padding:6px 12px } .draft details.dr-setup summary, .draft details.dr-night summary { cursor:pointer } .draft td.ok { color:var(--ok); font-weight:600 }
   .draft a.dr-link { color:var(--accent); cursor:pointer; text-decoration:none; font-weight:600 }
 </style>
 <div class="draft" id="draft">
@@ -53,6 +54,14 @@
         <button title="read the DraftKings lobby for this slate's Battle Royale contests (name or game type holds '{{ d.cfg.contest_match }}'; scripts/nba/draft.py contests --fetch; free)">Find contests in the lobby</button>
         <span class="muted">{{ d.listed|length }} on file</span>
       </form>
+      <details class="dr-night" title="DraftKings sorts the draft room by ADP, and that list is what the other drafters are simulated picking from. Copy the room's player table (name and ADP columns) and paste it here; with nothing pasted they pick off our public number">
+        <summary><b>The room's list (ADP):</b> {% if d.lst %}<span class="ok">{{ d.lst.n }} players pasted {{ d.lst.at[11:16] }}</span>{% else %}<b class="warn">none pasted: the other drafters pick off our public number</b>{% endif %}</summary>
+        <form class="dr-new" style="margin-top:6px;align-items:flex-start" hx-post="{{ root }}/draft/list" hx-target="#draft-sec" hx-swap="innerHTML">
+          {% if d.open_id %}<input type="hidden" name="draft" value="{{ d.open_id }}">{% endif %}
+          <textarea name="text" rows="6" cols="60" placeholder="one player a line, his name and his ADP in any order:&#10;Victor Wembanyama  C  SAS  1.2&#10;Nikola Jokic  C  DEN  1.9&#10;(names only, top first, also works)" style="font:12px ui-monospace,monospace"></textarea>
+          <button class="primary" title="store the list for tonight's drafts (scripts/nba/draft.py adp FILE); an empty box clears it (scripts/nba/draft.py adp --clear)">Save list</button>
+        </form>
+      </details>
       <div class="dr-night" title="the draft room lists every game of the night; the board's pool is every held slate of the day">
         <b>Tonight's games:</b> the pool is read from slate{{ '' if d.night.slates|length == 1 else 's' }} {{ d.night.slates|join(', ') }}.
         {% if d.night.loading %}<span class="warn"><span class="spin"></span> loading the night's other slates (the bar's job strip has the progress; the board picks them up as they arrive)</span>

@@ -599,15 +599,27 @@ draft action is not an edit for the autopilot. Every button is `ivan.sports.nba.
 | the board itself | `GET /draft/<id>/board` | `draft.py board ID` |
 | **#n** in Tonight's drafts opens that draft; **✕** removes one with no pick | `GET /draft?draft=<id>`, `POST /draft/<id>/delete` | `draft.py list`, `draft.py delete ID` |
 | Tonight's drafts and Exposure (read again after every pick) | `GET /draft/exposure` | `draft.py exposure` |
+| **The room's list (ADP)** + **Save list**: DraftKings' ADP pasted in, a player and his ADP a line (an empty box clears it) | `POST /draft/list` | `draft.py adp FILE` (`--clear`) |
+| **Games** boxes + **Set games** (the draft's panel): the games this draft is over | `POST /draft/<id>/games` (`games` repeated) | `draft.py games ID KEYS` |
+| **News** + **Set** (the draft's panel): the percent of the contest's pods that drafted before the news, and one player's place on the list for the pods still to draft (a number or `out`); **×** on a move takes it back | `POST /draft/<id>/news` (`before`, `player`, `to`, `drop`) | `draft.py news ID --before S --move PLAYER=POSITION` |
+| (no button) the pick model's looseness from the recorded drafts | | `draft.py fit` |
 
 - **Status line**: the contest, my seat, the round and pick, who is on the clock (**MY PICK** in green), the last
   pick with Undo, and the projection the board stands on (the store's time, players, worlds).
 - **Games line**: the games the pool covers and the slates they were read from. The draft room holds every game of
   the night; the pool is every held slate of the day, so a game missing from this line has no projection until its
   slate is loaded.
-- **The table** (`_nba_draft_board.html`): the available players, the candidates first by **team $** (my finished
-  team's expected winnings when he is taken at my next pick), with **gap** to the best and **± 2se** (grey = these
-  draws cannot tell them apart), cash and top-1% chances, **ADP** in the simulated lobbies, and the chance he is
+- **This draft's contest** (a folded panel under the warnings; open when the draft has news or a game set): its games,
+  what the other drafters pick from (DraftKings' ADP, or our public number when no list is pasted) and how loosely,
+  the simulated field's size and how many of its teams differ, the share drafted before the news, and the book (my
+  other finished teams and the bankroll). The Games and News forms are in it.
+- **The table** (`_nba_draft_board.html`): the available players, the candidates first by **book $** (the finished
+  team beside my other finished teams, in certain dollars on the bankroll: what exposure costs is in it) with
+  **team $** beside it (the team's expected winnings when he is taken at my next pick; the order when no bankroll
+  is known), **gap** to the best team $ and **± 2se** (grey = these draws cannot tell them apart), cash and top-1%
+  chances, his place on the room's **list** (amber: where the news puts him now), **own** (the share of the contest's
+  teams that hold him; 16.7% = taken in every pod, green under 8%), **plays** (the share of the worlds he is on the
+  floor and our mean in them, shown under 97%), and the chance he is
   **gone before** my next pick and **gone after** it. Grey rows are players my roster has no seat for (they can
   still be clicked: someone else takes them). The search box narrows the table, Enter takes the one row left, and
   it keeps the focus after a pick. Headers sort.
@@ -621,7 +633,10 @@ draft action is not an edit for the autopilot. Every button is `ivan.sports.nba.
   teams, and per player the drafts, the fees and the expected winnings riding on him.
 
 A yellow line under the status says when a recorded team does not fit the configured seats (the slot
-eligibility in `config/nba.json` `battle_royale.seats` is then wrong) or when a taken player is not in the pool.
+eligibility in `config/nba.json` `battle_royale.seats` is then wrong), when a taken player is not in the pool, when
+no ADP list is pasted (the others then pick off our public number), when good players of the pool are missing from
+the pasted list, and when a player near the top of the list is questionable with no play % set (he is drawn as
+certain to play).
 The drafts are files (`slates/<dg>/drafts/<n>.json`): a restarted desk shows them as they were.
 
 ## Late swap (post-lock, view `lateswap`, `_nba_lateswap.html`)

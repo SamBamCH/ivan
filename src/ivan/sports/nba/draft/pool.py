@@ -34,7 +34,7 @@ DEFAULT = {
     "seats": [{"name": "G", "count": 2, "positions": ["PG", "SG"]}, {"name": "F/C", "count": 2, "positions": ["SF", "PF", "C"]},
               {"name": "UTIL", "count": 2}, {"name": "BENCH", "count": 1, "counted": False}],
     "pool_size": 120, "field_lobbies": 2000, "rollouts": 48, "candidates": 24, "contest_match": "royale",
-    "tau": 0.25,                      # the pick model's looseness until draft/fit.py has written data/nba/models/draft_pick.json
+    "tau": 0.3,                       # the pick model's looseness until draft/fit.py has written data/nba/models/draft_pick.json
     "bankroll_dollars": None,         # the book column's bankroll; None: read from our results (ivan.core.bankroll)
     "questionable": ["Q", "D", "GTD", "DTD"],
 }
