@@ -231,7 +231,12 @@ quantiles, so a hand **sim** pin moves the chart with it), with the draw's numbe
 10-50-90, and the share of worlds at five fantasy points per $1,000 of salary) and no books; their y axis fits the
 tallest bar, the bins being wide. Under every stat's chart and the fantasy points chart, as under the minutes one, are
 his recent games as a table (`Desk.stat_games`: date, team, started, minutes, what he put up in that stat, the
-team's margin) with the shaded lines and their reason (a regular absent, a blowout). Our distribution is recorded when the game is drawn
+team's margin) with the shaded lines and their reason (a regular absent, a blowout). The table is **his team's last
+games whether he played them or not** (`Desk.recent_games`): a game he sat reads **OUT** in red (not available: the
+league's list in `nba_sat` with its reason beside it, or he is in no box score of the game) or **DNP** in grey (on the
+active list, not used) where the minutes would be. The games are his own box score rows plus the games of the team he is
+with now that he is in none of, from his first game with that team on, so a man hurt for three weeks shows the games he
+missed and a man traded in does not show the team's games before him. The chart draws the games he played among them. Our distribution is recorded when the game is drawn
 (`projection.worlds.stat_shares`, the store record's `stat_dist`); a team projected before this was recorded shows his
 games alone and says so until any edit or refresh projects it again. The hover is fetched the first time the cell is
 hovered (`GET /team/<TEAM>/props/<player>/<stat>`, `_nba_props.html`; about a second the first time after the odds moved, then at once),
@@ -340,7 +345,10 @@ cell is that player's n-th foul in that minute. A played game's **min** column i
 included: his stints added up in seconds, the box score's number and the one in the minutes hover
 (`projection.rotation.last_game_grid`); the cells only approximate it, each stint edge being rounded to a whole minute
 and overtime having no column (the cell's tooltip says how much of it was overtime). Under the players who played, past a
-dashed line, the played game lists **who sat it**: first the men who were available and not used (a grey **DNP**), then
+dashed line, the played game lists **who sat it**: first the **usual starters** among them (a filled red **STARTER OUT**
+or **STARTER DNP**, the name in bold on a red wash; the bar above the grid names them too, "starters out: ..."; a usual
+starter started half or more of the games he had played for the team that season before this one, two at least:
+`projection.rotation.usual_starters`), then the men who were available and not used (a grey **DNP**), then
 the men who were out (a red **OUT** with the reason: the injury as the league listed it, "two-way, not active", "on G
 League assignment"; two-way and assigned players last), as blank rows with no minutes; a long reason is cut short in the row and whole on hover. They come from the league's box
 score feed (`nba_sat`, `data_fetch.sat.game_sat`; terminal `scripts/nba/sat.py show --game-id ID --team XXX`, filled by the

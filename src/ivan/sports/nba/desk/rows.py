@@ -151,7 +151,7 @@ class RowsMixin:
         return review_team(self.slate, team, self.proj[team], self._recent, market_points(self.session), self.pins())
 
     def recent_shaded(self, name: str) -> list[dict]:
-        """The player's recent games (Desk.recent) with each game's context from his team's side that night (game_context): margin,
+        """The player's recent games (Desk.recent: his team's last games, played or not) with each game's context from his team's side that night (game_context): margin,
         shade ("g-blow" a blowout, "g-inj" a regular absent or a rotation player gone early, his own absence not counted) and why."""
         out = []
         n = HIST["n"]; today = datetime.now().date(); start = datetime(today.year if today.month >= 10 else today.year - 1, 10, 1).date().isoformat()
@@ -345,13 +345,13 @@ class RowsMixin:
         return book_minutes({k: v.get("mean") for k, v in self.market_rows.get(name, {}).items()}, st.loc[name] if name in st.index else None, self.slate.hist.league_rates)
 
     def season_games(self, name: str) -> tuple:
-        """The history the hovers' charts draw: the games he played among his last HIST["n"] box score rows ("last 10": the same games
-        as the table under the chart, his DNPs left out of the bars), or with the choice at 0 the games he played this season
+        """The history the hovers' charts draw: the games he played among his team's last HIST["n"] ("last 10": the same games
+        as the table under the chart, the ones he sat left out of the bars), or with the choice at 0 the games he played this season
         ("this season"; last season's are added when there are under CHART_MIN_GAMES: "this season and last")."""
         box = self.slate.box
         if HIST["n"]:
-            last = box[box.player_name == name].tail(HIST["n"])
-            return last[last.played], f"of his last {HIST['n']}"
+            ids = {g["game_id"] for g in self.recent.get(name, [])[:HIST["n"]] if g.get("played")}      # the table's games (his team's last n), the ones he played
+            return box[(box.player_name == name) & box.game_id.astype(str).isin(ids) & box.played], f"of his team's last {HIST['n']}"
         mine = box[(box.player_name == name) & box.played]
         today = datetime.now().date(); start = datetime(today.year if today.month >= 10 else today.year - 1, 10, 1).date()
         season = mine[mine.game_date >= start]

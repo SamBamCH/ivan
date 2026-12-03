@@ -206,9 +206,14 @@ class RotationMixin:
                                  hist=hist, cells=cells, marks=marks, pf=pf, spots=[int(x) for x in spots.loc[n].values], tips=cell_tips, played=played, ot=ot,
                                  group=SK_group(names[n].position) if n in names else "wing", rank=ROT._spot_rank(names[n].position if n in names else None, None),
                                  foul_short=bool(pf >= FOUL_SHORT_PF and hist and mins < FOUL_SHORT_SHARE * hist), heir_of=""))
-            # under them, who sat: the men who were out, and the ones available and not used (nba_sat, the league's feed)
+            # under them, who sat: the men who were out, and the ones available and not used (nba_sat, the league's feed). A usual
+            # starter among them (ROT.usual_starters: started half or more of the games he had played before this one) is said so
             from ivan.sports.nba.data_fetch import sat as SAT
             have = set(grid.index)
+            try:
+                usual_five = ROT.usual_starters(self.session, team, last["game_date"])
+            except Exception:   # noqa: BLE001 - the mark only: the rows stand without it
+                usual_five = {}
             for s in SAT.game_sat(self.session, last["game_id"], team):
                 n = s["player_name"]
                 if n in have:
@@ -219,10 +224,12 @@ class RotationMixin:
                                  starter=False, new_starter=False, out=bool(is_out.get(n, False)), gone=p is None, vacated=False, locked=False, minutes=0, target=None,
                                  hist=None if curve is None or n not in curve.index else float(curve.loc[n, "minutes"]), cells=[False] * 48, marks=[None] * 48, pf=0,
                                  spots=[-1] * 48, tips=[None] * 48, played=None, ot=0.0, group=SK_group(p.position) if p else "wing", rank=ROT._spot_rank(p.position if p else None, None),
-                                 foul_short=False, heir_of="", sat=s["kind"], sat_why=s["why"], sat_minor=str(s["reason"] or "").startswith("INACTIVE_GLEAGUE")))
+                                 foul_short=False, heir_of="", sat=s["kind"], sat_why=s["why"], sat_minor=str(s["reason"] or "").startswith("INACTIVE_GLEAGUE"),
+                                 sat_starter=usual_five.get(n)))
             shown = ctx.get(str(last["game_id"])) or {}
             return {**base, "kind": "last", "rows": rows, "counts": ROT.column_counts(grid), "game_id": last["game_id"], "last_game": last["game_date"], "fouls": True,
                     "shade": shown.get("shade", ""), "why": shown.get("why", ""),
+                    "starters_sat": [dict(name=r["name"], kind=r["sat"], why=r.get("sat_why") or "", **r["sat_starter"]) for r in rows if r.get("sat") and r.get("sat_starter")],
                     "score": self.score_strip(team, last["game_id"]), "owners": owners, "games": games}
 
         grid = rot.get("grid")
@@ -366,9 +373,10 @@ class RotationMixin:
         """
         Starters in spot order 1-5 (guards to bigs, the lanes' order). The bench in spot order too when every bench player
         fills one spot all game; when any of them fills several, the bench is by minutes instead. Vacated slots last. Under a
-        played game, who sat it: the men available and not used, then the men who were out (two-way and assigned players last).
+        played game, who sat it: the usual starters first (sat_starter), then the men available and not used, then the men who were out
+        (two-way and assigned players last).
         """
-        sat = sorted((r for r in rows if r.get("sat")), key=lambda r: (r["sat"] != "dnp", bool(r.get("sat_minor")), -(r.get("hist") or 0.0), -(r.get("salary") or 0)))
+        sat = sorted((r for r in rows if r.get("sat")), key=lambda r: (not r.get("sat_starter"), r["sat"] != "dnp", bool(r.get("sat_minor")), -(r.get("hist") or 0.0), -(r.get("salary") or 0)))
         rows = [r for r in rows if not r.get("sat")]
         spot_of_owner = {o: k for k, o in enumerate(owners)}
         def spots_filled(r):

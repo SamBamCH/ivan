@@ -404,6 +404,32 @@ def new_starters(session: Session, team: str, game_id: str, game_date) -> set:
     return (cur - prev) if cur and prev else set()
 
 
+USUAL_STARTER_SHARE = 0.5     # a usual starter started this share of the games he played that season before the game
+USUAL_STARTER_STARTS = 2      # and at least this many of them
+
+
+def usual_starters(session: Session, team: str, game_date) -> Dict[str, dict]:
+    """
+    {player: {starts, played}} for the team's usual starters as things stood before `game_date`: a player who started
+    USUAL_STARTER_SHARE or more of the games he played for the team that season before the day, USUAL_STARTER_STARTS at
+    least (the stints' starter flag). A starter who has been out for weeks is still one: his share is over the games he
+    played. What the desk's past-game grid reads to say which of the men who sat a game were starters. Empty when the day
+    cannot be read or the season has no games before it.
+    """
+    try:
+        d = date.fromisoformat(str(game_date)[:10])
+    except (ValueError, TypeError):
+        return {}
+    since = date(d.year if d.month >= 10 else d.year - 1, 10, 1)
+    q = text("select player_name, count(distinct game_id) as played, count(distinct case when starter = 1 then game_id end) as starts"
+             " from nba_stint where team = :t and game_date < :d and game_date >= :s group by player_name")
+    out: Dict[str, dict] = {}
+    for n, played, starts in session.execute(q.bindparams(t=team, d=d.isoformat(), s=since.isoformat())).all():
+        if starts >= USUAL_STARTER_STARTS and starts >= USUAL_STARTER_SHARE * played:
+            out[str(n)] = dict(starts=int(starts), played=int(played))
+    return out
+
+
 def starter_changes(session: Session, team: str, games: List[dict]) -> Dict[str, Optional[int]]:
     """
     {game_id: how many of the game's starters had not started the team's previous game} for `games` (team_games rows,

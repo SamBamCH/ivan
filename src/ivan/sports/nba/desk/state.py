@@ -292,7 +292,7 @@ class DeskBase:
                 self.fouls = PBP.fouls_per_game(self.session)
             except Exception:   # noqa: BLE001 - no foul table yet
                 self.fouls = {}
-            self.recent = self.recent_games(self.slate.box, n=RECENT_MAX, fouls=self.fouls)    # the hovers show the last rows.HIST["n"] of them
+            self.recent = self.recent_games(self.slate.box, n=RECENT_MAX, fouls=self.fouls, sat=self.sat_reasons())    # the hovers show the last rows.HIST["n"] of them
             self._season_key = hist_key
         self.load_market_rows()
         self.load_frames()
@@ -442,13 +442,36 @@ class DeskBase:
                 out[(name, stat)] = " / ".join(parts)
         return out
 
+    def sat_reasons(self) -> dict:
+        """{(game_id, player): {kind, why, team, date}} for every player the league's feed lists as with a team for a game and not
+        playing it (nba_sat, data_fetch.sat): "out" or "dnp" and the reason in words. Empty when the table is not there yet."""
+        from sqlalchemy import text
+        from ivan.sports.nba.data_fetch.sat import reason_text
+        try:
+            got = self.session.execute(text("select game_id, game_date, team, player_name, kind, reason, note from nba_sat")).all()
+        except Exception:   # noqa: BLE001 - a consumer before its first pull
+            self.session.rollback()
+            return {}
+        return {(str(g), str(n)): dict(kind=k, why=reason_text(r, note), team=t, date=str(d)[:10] if d else "") for g, d, t, n, k, r, note in got}
+
     @staticmethod
-    def recent_games(box: pd.DataFrame, n: int = 10, fouls: Optional[dict] = None) -> dict:
-        """player -> his last n games in a box score, played or not (a DNP row shows the risk), newest first: (game_id, date, team, played,
-        started, minutes, fppm, pf, foul_short). foul_short marks a game with FOUL_SHORT_PF fouls or more and minutes under
-        FOUL_SHORT_SHARE of his average over the games he played: the minutes were probably cut by fouls, not by the coach's plan."""
-        out = {}; fouls = fouls or {}
+    def recent_games(box: pd.DataFrame, n: int = 10, fouls: Optional[dict] = None, sat: Optional[dict] = None) -> dict:
+        """player -> his team's last n games, whether he played them or not, newest first: (game_id, date, team, played, kind, why,
+        started, minutes, fppm, pf, foul_short). `kind` says what he did: "played"; "dnp" = available and not used (a zero-minute
+        box score row); "out" = not available (the league's feed lists him out, `sat` = Desk.sat_reasons, or he is in no box
+        score of his team's game), with `why` the reason. The games are his own box score rows plus the games of the team he
+        is with now that he is in no box score of, from his first game with the team (in a box score or the feed's list) on: a
+        man hurt for three weeks shows the team's games he missed, a man traded in does not show the team's games before
+        him. foul_short marks a game with FOUL_SHORT_PF fouls or more and minutes under FOUL_SHORT_SHARE of his average over
+        the games he played: the minutes were probably cut by fouls, not by the coach's plan."""
+        out = {}; fouls = fouls or {}; sat = sat or {}
         sub = box.sort_values(["game_date", "game_id"])
+        team_games = {str(t): [(str(d)[:10], str(g)) for d, g in zip(x.game_date, x.game_id)] for t, x in sub.drop_duplicates(["team", "game_id"]).groupby("team")}
+        sat_first: dict = {}
+        for (gid, name), v in sat.items():
+            k = (name, v.get("team"))
+            if v.get("date") and (k not in sat_first or v["date"] < sat_first[k]):
+                sat_first[k] = v["date"]
         for name, g in sub.groupby("player_name"):
             tail = g.tail(n)
             played = tail[tail.played]
@@ -456,11 +479,26 @@ class DeskBase:
             rows = []
             for r in tail.itertuples():
                 pf = fouls.get((str(r.game_id), name))
+                sr = sat.get((str(r.game_id), name)) or {}
                 rows.append(dict(game_id=str(r.game_id), date=str(r.game_date), team=r.team, played=bool(r.played), started=bool(float(getattr(r, "starter", 0) or 0) > 0),
+                                 kind="played" if r.played else (sr.get("kind") or "dnp"), why="" if r.played else (sr.get("why") or ""),
                                  minutes=float(r.minutes), fpts=float(r.dk_fpts),
                                  fpm=float(r.dk_fpts) / float(r.minutes) if r.minutes > 0 else None, pf=pf,
                                  foul_short=bool(pf is not None and pf >= FOUL_SHORT_PF and avg > 0 and float(r.minutes) < FOUL_SHORT_SHARE * avg)))
-            out[name] = rows[::-1]
+            # the games of the team he is with now that he is in no box score of
+            team = str(g.team.iloc[-1])
+            mine = set(str(x) for x in g.game_id)
+            other = g[g.team != team]
+            after = str(other.game_date.max())[:10] if len(other) else ""
+            start = min(x for x in (str(g[g.team == team].game_date.min())[:10], sat_first.get((name, team))) if x)
+            for d, gid in (team_games.get(team) or [])[-n:]:
+                if gid in mine or d <= after or d < start:
+                    continue
+                sr = sat.get((gid, name)) or {}
+                rows.append(dict(game_id=gid, date=d, team=team, played=False, started=False, kind=sr.get("kind") or "out",
+                                 why=sr.get("why") or "in no box score of this game", minutes=0.0, fpts=0.0, fpm=None, pf=None, foul_short=False))
+            rows.sort(key=lambda x: (x["date"][:10], x["game_id"]))
+            out[name] = rows[-n:][::-1]
         return out
 
     def maybe_reload(self):

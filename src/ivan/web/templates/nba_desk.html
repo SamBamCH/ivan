@@ -65,6 +65,10 @@
   /* a player who played that game and is OUT tonight: the whole row struck through in red (name, minutes, every cell) */
   table.rot-grid tr.tout td.rn { text-decoration:line-through; text-decoration-color:var(--bad); text-decoration-thickness:2px; color:var(--bad) } table.rot-grid tr.tout td.rn .status { color:var(--bad); font-weight:700 }
   table.rot-grid tr.satrow td.rn { color:var(--muted) } table.rot-grid tr.satfirst > td { border-top:1px dashed #c4c9d1 }
+  /* a usual starter who sat a played game: his row first under the dashed line, the name in ink on a red wash, a filled badge; the bar names him */
+  table.rot-grid tr.satrow.sat-starter td.rn { color:var(--ink); background:#fde8e8 } table.rot-grid tr.satrow.sat-starter td.rl { background:var(--bad) }
+  table.rot-grid td.rn .status.sat-starter { background:var(--bad); color:#fff; font-weight:700; padding:0 5px; border-radius:3px }
+  .starters-sat { font-size:12px; padding:1px 8px; border-radius:4px; margin-right:6px; background:#fde8e8; color:var(--bad); border:1px solid var(--bad) } .starters-sat b { color:var(--ink) } .starters-sat .why { color:var(--muted); font-size:11px }
   table.rot-grid td.rn .status.sat-dnp { color:#6b7280 } table.rot-grid td.rn .satwhy { font-size:10px; color:var(--muted); font-weight:400; display:inline-block; max-width:84px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom }
   table.rot-grid tr.tout td.rm { text-decoration:line-through; text-decoration-color:var(--bad); color:var(--bad) }
   table.rot-grid tbody.rows tr.tout > td.cell, table.rot-grid tbody.rows tr.tout > td.cell.on { opacity:.55; background-image:linear-gradient(to bottom, transparent calc(50% - 1px), var(--bad) calc(50% - 1px), var(--bad) calc(50% + 1px), transparent calc(50% + 1px)) !important }
@@ -360,6 +364,9 @@
      on every recent-games hover. A regular out (absent or gone early) = struck through with diagonal lines and greyed: still readable, not
      something the eye goes to. A blowout = the whole line filled red. Both = red under the lines. A select's options take a colour but no
      pattern, so there the struck game is greyed and its line starts with a slash */
+  /* a game he sat in a recent-games table: OUT (not available) in red, DNP (available, not used) in grey, the reason beside it */
+  table.mini.recent td.sat-out { color:var(--bad); font-weight:700 } table.mini.recent td.sat-dnp { color:#6b7280; font-weight:600 }
+  table.mini.recent td.satwhy { font-size:10px; color:var(--muted); text-align:left; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
   table.mini tr.g-blow td, option.g-blow, select.rot-game-pick.g-blow, .gnote.g-blow, i.sw.g-blow { background-color:#fca5a5 }
   table.mini tr.g-inj td, .gnote.g-inj, i.sw.g-inj, select.rot-game-pick.g-inj { background-image:repeating-linear-gradient(135deg, rgba(0,0,0,0) 0 5px, rgba(0,0,0,.28) 5px 6.2px); background-attachment:fixed }
   table.mini tr.g-inj td.gwhy { background-image:none }      /* the reason stays plain to read */
