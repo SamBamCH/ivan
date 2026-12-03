@@ -8,6 +8,12 @@ rows for position, the public number and status.
 Both teams of a game share their worlds (one draw of the game); two games do not (each game is drawn on its own seed), so
 the columns of different games are simply set side by side. Players the draw does not hold, players ruled out and players
 projected at nothing are not in the pool; the board can still record one of them as taken (he is nobody's candidate).
+
+The room's list (draft.lists: DraftKings' ADP, pasted in) gives every player his position on it (core.draft.Pool.adp, pos).
+With a list on file a player ruled out stays in the pool, scoring nothing and off the list now: the pods that drafted
+before he was ruled out can hold him (pos_before, the list as it was), nobody drafting now can. `moves` are a draft's hand
+moves of the list for the drafters still to come ({player key: a position, or "out"}): where the news puts a player the
+ADP has not caught up with. `games` narrows the pool to a draft's games.
 """
 from __future__ import annotations
 
@@ -28,6 +34,9 @@ DEFAULT = {
     "seats": [{"name": "G", "count": 2, "positions": ["PG", "SG"]}, {"name": "F/C", "count": 2, "positions": ["SF", "PF", "C"]},
               {"name": "UTIL", "count": 2}, {"name": "BENCH", "count": 1, "counted": False}],
     "pool_size": 120, "field_lobbies": 2000, "rollouts": 48, "candidates": 24, "contest_match": "royale",
+    "tau": 0.25,                      # the pick model's looseness until draft/fit.py has written data/nba/models/draft_pick.json
+    "bankroll_dollars": None,         # the book column's bankroll; None: read from our results (ivan.core.bankroll)
+    "questionable": ["Q", "D", "GTD", "DTD"],
 }
 OUT = ("O", "OUT", "IR", "INJ", "SUSP")
 
@@ -62,13 +71,23 @@ def stamp(dg: int) -> float:
         return float(store.stamp()[0] or 0.0)
 
 
-def load_pool(session, dg: int, sp: Optional[D.DraftSpec] = None, size: Optional[int] = None) -> D.Pool:
+def game_key(team: str, opponent: str) -> str:
+    return "-".join(sorted([str(team or "").upper(), str(opponent or "").upper()]))
+
+
+def load_pool(session, dg: int, sp: Optional[D.DraftSpec] = None, size: Optional[int] = None, games: Optional[list] = None,
+              moves: Optional[dict] = None) -> D.Pool:
     """The night's pool: every team of every held slate of the day (night_slates; a team on two slates is read from the first
     that holds it, this slate first), the best `size` players by the higher of our mean and the public's number. meta per
     player: name (as the pool spells it), team, opponent, position, status, tip, pub_source, salary, slate (the draft group
-    his draws came from). A game no held slate covers has no players here: load its slate to project it."""
+    his draws came from), p_play (the hand play chance), out (ruled out: in the pool only for the pods that drafted before).
+    A game no held slate covers has no players here: load its slate to project it. `games`: only these games ("BOS-NYK"
+    keys; None: all). `moves`: the list now for these players ({key: position or "out"})."""
+    from ivan.sports.nba.draft import lists as L
     sp = sp or spec()
     size = int(size or settings()["pool_size"])
+    listed = (L.read(int(dg)) or {}).get("adp") or {}
+    only = {str(g).upper() for g in games} if games else None
     parts = []                                                        # (slate, its records, its pool rows by name)
     for other in night_slates(dg):
         with S.using(other):
@@ -97,25 +116,48 @@ def load_pool(session, dg: int, sp: Optional[D.DraftSpec] = None, size: Optional
             for j, raw in enumerate(sm["names"]):
                 key = normalize_name(str(raw))
                 p = rows.get(key)
-                if p is None or key in seen_names or str(p.status or "").upper() in OUT:
+                if p is None or key in seen_names:
                     continue
+                if only is not None and game_key(p.team, p.opponent) not in only:
+                    continue
+                out = str(p.status or "").upper() in OUT
                 col = fpts[:, j]
-                if not float(col.mean()) > 0.5:
+                if out:
+                    if key not in listed:                             # ruled out and on no list: nobody holds him
+                        continue
+                    col = np.zeros_like(col)
+                elif not float(col.mean()) > 0.5:
                     continue
                 seen_names.add(key)
                 cols.append(col); names.append(key)
                 pub.append(float(p.pub_fpts or p.dk_avg_fpts or 0.0))
                 meta.append(dict(name=str(p.name), team=str(p.team), opponent=str(p.opponent or ""), position=str(p.position or ""),
                                  status=str(p.status or "") if str(p.status or "") != "None" else "", tip=p.gametime, pub_source=p.pub_source, salary=p.salary,
-                                 slate=int(other)))
+                                 slate=int(other), out=out, p_play=None if getattr(p, "p_play", None) is None else float(p.p_play)))
     if not cols:
         return D.Pool(names=[], mask=np.zeros(0, dtype=np.int64), ours=np.zeros(0), public=np.zeros(0), S=np.zeros((0, 0), dtype=np.float32), meta=[])
     Smat = np.stack(cols, axis=1)
     ours = Smat.mean(0).astype(float)
     pub = np.asarray(pub, dtype=float)
-    keep = np.argsort(-np.maximum(ours, pub))[:size]
+    adp = np.array([float(listed.get(k, np.nan)) for k in names], dtype=float)
+    gone = np.array([bool(m["out"]) for m in meta])
+    score = np.maximum(ours, pub)
+    score[gone] = np.inf                                              # a ruled-out player on the list is kept: earlier pods hold him
+    keep = np.argsort(-score, kind="stable")[:size]
+    adp = adp[keep] if listed else None
+    pos0 = D.list_positions(pub[keep], adp)                           # the list as the room has it
+    pos = pos0.copy()
+    pos[gone[keep]] = np.inf
+    idx = {names[i]: j for j, i in enumerate(keep)}
+    for key, v in (moves or {}).items():
+        j = idx.get(str(key))
+        if j is None:
+            continue
+        pos[j] = np.inf if str(v).strip().lower() in ("out", "inf", "") else float(v)
+    changed = bool((pos != pos0).any())
     return D.Pool(names=[names[i] for i in keep], mask=np.array([sp.mask(meta[i]["position"].split("/")) for i in keep], dtype=np.int64),
-                  ours=ours[keep], public=pub[keep], S=np.ascontiguousarray(Smat[:, keep]), meta=[meta[i] for i in keep])
+                  ours=ours[keep], public=pub[keep], S=np.ascontiguousarray(Smat[:, keep]), meta=[meta[i] for i in keep],
+                  adp=adp, pos=pos, pos_before=pos0 if changed else None)
 
 
 def pool_info(dg: int, pool: D.Pool) -> dict:
@@ -123,6 +165,15 @@ def pool_info(dg: int, pool: D.Pool) -> dict:
     (a game of the night that is not listed has no projection: its slate is not held)."""
     slates = night_slates(dg)
     stamps = [t for t in (stamp(o) for o in slates) if t]
-    games = sorted({"-".join(sorted([str(m["team"]), str(m["opponent"])])) for m in pool.meta if m.get("opponent")})
-    return dict(players=len(pool), worlds=int(pool.S.shape[0]) if len(pool) else 0, projected_at=datetime.fromtimestamp(max(stamps)) if stamps else None,
+    from ivan.sports.nba.draft import lists as L
+    games = sorted({game_key(m["team"], m["opponent"]) for m in pool.meta if m.get("opponent")})
+    lst = L.read(int(dg))
+    if lst:
+        idx = pool.index()
+        on = [k for k in lst["adp"] if k in idx]
+        missing = sorted((k for k in lst["adp"] if k not in idx), key=lambda k: lst["adp"][k])
+        # the best of ours with no place on the list: a name that did not match, or a player the room does not have
+        unlisted = [pool.meta[i]["name"] for i in np.argsort(-pool.public) if pool.names[i] not in lst["adp"]][:6] if len(on) < len(pool) else []
+        lst = dict(at=lst.get("at"), source=lst.get("source"), n=len(lst["adp"]), matched=len(on), missing=missing[:8], unlisted=unlisted)
+    return dict(list=lst, players=len(pool), worlds=int(pool.S.shape[0]) if len(pool) else 0, projected_at=datetime.fromtimestamp(max(stamps)) if stamps else None,
                 oldest_at=datetime.fromtimestamp(min(stamps)) if stamps else None, teams=sorted({m["team"] for m in pool.meta}), games=games, slates=slates)

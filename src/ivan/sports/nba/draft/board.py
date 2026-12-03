@@ -11,10 +11,16 @@ What the desk's Draft view (ivan.web.nba.draft) and scripts/nba/draft.py both ca
     exposure(session, dg)                 across the slate's drafts: per player the drafts I hold him in, the fees in on those
                                           teams and the expected winnings riding on them
     mock(session, dg, seat, contest)      a whole draft against the pick model, my seat taking the board's first every time
+    set_list(dg, text)                    the room's list (DraftKings' ADP) pasted in: what the other drafters pick from
+    set_games(dg, draft_id, games)        the games this draft is over (None: every game of the night)
+    set_news(dg, draft_id, before, moves) the share of the contest's pods that drafted before the news, and where the news
+                                          puts a player on the list for the pods still to draft
+    fit (draft.fit)                       the pick model's looseness from the drafts on file
 
 The pool is read from the projection store on every call (some tens of milliseconds), so the board is on the projection as
-it stands; the field (the simulated lobbies of the contest) is kept in memory by what it was built on and rebuilt when the
-projection, the public numbers or the contest change. The drafters are the ownership field's (field.public_field.field_params).
+it stands; the field (the simulated pods of the contest) is kept in memory by what it was built on and rebuilt when the
+projection, the list, the news or the contest change. The drafters pick off the room's list (core.draft.PickModel, its tau
+from draft.fit).
 """
 from __future__ import annotations
 
@@ -41,37 +47,52 @@ FIELDS_KEEP = 6
 BOARD_KEEP = 12                           # rows of the board kept in the record at each of my picks
 
 
-def noise() -> D.PickNoise:
-    """The drafters: the ownership field's fitted noise (data/nba/models/field_two_group.json)."""
-    from ivan.sports.nba.field.public_field import field_params
-    return D.PickNoise.from_params(field_params())
+def model() -> D.PickModel:
+    """The drafters: off the room's list, as loose as the drafts on file say (draft.fit; config battle_royale.tau before a fit)."""
+    from ivan.sports.nba.draft import fit as F
+    return D.PickModel(tau=F.tau())
+
+
+def pool_of(session, dg: int, rec: Optional[dict] = None, sp: Optional[D.DraftSpec] = None) -> D.Pool:
+    """A draft's pool: the night's, narrowed to the draft's games, the list moved by the draft's news."""
+    rec = rec or {}
+    return load_pool(session, int(dg), sp or _spec(), games=rec.get("games") or None, moves=rec.get("moves") or None)
+
+
+def room_list(pool: D.Pool) -> np.ndarray:
+    """[P] the list as the room shows it (before any hand move)."""
+    return D.pool_pos(pool, before=True)
 
 
 def _pool_key(pool: D.Pool) -> str:
     h = hashlib.sha1()
     h.update("|".join(pool.names).encode())
     h.update(np.round(pool.public, 1).tobytes()); h.update(np.round(pool.ours, 1).tobytes()); h.update(np.asarray(pool.mask).tobytes())
+    h.update(np.round(D.pool_pos(pool), 2).tobytes()); h.update(np.round(D.pool_pos(pool, before=True), 2).tobytes())
     h.update(str(pool.S.shape).encode())
     return h.hexdigest()[:16]
 
 
-def field_of(dg: int, pool: D.Pool, contest: D.Contest, sp: Optional[D.DraftSpec] = None, log: Optional[Log] = None) -> D.Field:
-    """The contest's simulated field on this pool (battle_royale.field_lobbies lobbies of the pick model), cached in memory."""
+def field_of(dg: int, pool: D.Pool, contest: D.Contest, sp: Optional[D.DraftSpec] = None, log: Optional[Log] = None, before: float = 0.0) -> D.Field:
+    """The contest's simulated field on this pool (battle_royale.field_lobbies pods of the pick model, the share `before` of
+    them on the list as it was before the news), cached in memory."""
     sp = sp or _spec()
     st = settings()
-    nz = noise()
-    key = (int(dg), _pool_key(pool), C.key(contest), nz, int(st["field_lobbies"]), sp)
+    nz = model()
+    before = round(float(before or 0.0), 3)
+    key = (int(dg), _pool_key(pool), C.key(contest), nz, int(st["field_lobbies"]), sp, before)
     with LOCK:
         fld = _FIELDS.get(key)
         if fld is None:
             t0 = time.time()
             rng = np.random.default_rng(seed_for(f"draft/field/{dg}", default=int(dg)))
-            fld = D.build_field(sp, pool, contest, rng, n_lobbies=int(st["field_lobbies"]), noise=nz)
+            fld = D.build_field(sp, pool, contest, rng, n_lobbies=int(st["field_lobbies"]), model=nz, before=before)
             _FIELDS[key] = fld
             for old in list(_FIELDS)[:-FIELDS_KEEP]:
                 _FIELDS.pop(old, None)
             if log:
-                log(f"field: {fld.n_teams:,} teams drafted in {int(st['field_lobbies']):,} lobbies, read at {contest.entries:,} entries ({time.time() - t0:.1f}s)")
+                log(f"field: {fld.n_teams:,} teams ({fld.distinct:,} different) drafted in {int(st['field_lobbies']):,} pods at tau {nz.tau:g}"
+                    + (f", {fld.before:.0%} of them before the news" if fld.before else "") + f", read at {contest.entries:,} entries ({time.time() - t0:.1f}s)")
         return fld
 
 
@@ -129,7 +150,7 @@ def pick(session, dg: int, draft_id: int, name: str, outside: bool = False) -> d
         k = len(rec["picks"])
         if k >= sp.n_picks:
             raise ValueError(f"draft {draft_id} is over ({sp.n_picks} picks)")
-        pool = load_pool(session, int(dg), sp)
+        pool = pool_of(session, int(dg), rec, sp)
         key, shown, in_pool = resolve(session, pool, name, dg=int(dg), outside=outside)
         if any(p["player"] == key for p in rec["picks"]):
             raise ValueError(f"{shown} is already taken in draft {draft_id}")
@@ -142,6 +163,9 @@ def pick(session, dg: int, draft_id: int, name: str, outside: bool = False) -> d
             except Exception:   # noqa: BLE001 - the pick is recorded whatever the board could say
                 pass
         rec["picks"].append(dict(k=k, seat=seat + 1, player=key, name=shown, at=datetime.now().isoformat(timespec="seconds")))
+        if len(pool):                                                 # the list this draft was made from: what draft.fit reads it against
+            rec["list"] = {n: round(float(v), 2) for n, v in zip(pool.names, room_list(pool)) if np.isfinite(v)}
+            rec["list_source"] = "adp" if pool.adp is not None else "public number"
         return R.save(int(dg), rec)
 
 
@@ -153,7 +177,7 @@ def replace(session, dg: int, draft_id: int, k: int, name: str, outside: bool = 
         k = int(k)
         if not 0 <= k < len(rec["picks"]):
             raise ValueError(f"draft {draft_id} has no pick {k + 1} yet ({len(rec['picks'])} made)")
-        pool = load_pool(session, int(dg), _spec())
+        pool = pool_of(session, int(dg), rec)
         key, shown, _ = resolve(session, pool, name, dg=int(dg), outside=outside)
         if any(p["player"] == key for i, p in enumerate(rec["picks"]) if i != k):
             raise ValueError(f"{shown} is already taken in draft {draft_id}")
@@ -177,6 +201,120 @@ def delete(dg: int, draft_id: int) -> bool:
         return R.delete(int(dg), int(draft_id))
 
 
+# ----------------------------------------------------------------------------- the list, the games, the news
+def set_list(dg: int, text: str, source: str = "pasted") -> dict:
+    """The room's list pasted in (draft.lists.parse: a player and his ADP a line). Empty text clears it (the public number
+    orders the room again). Returns {n, cleared}."""
+    from ivan.sports.nba.draft import lists as L
+    with LOCK:
+        adp = L.parse(text)
+        if not adp:
+            if str(text or "").strip():
+                raise ValueError("no player read from the list: one player a line, his name and his ADP")
+            return dict(n=0, cleared=L.clear(int(dg)))
+        L.write(int(dg), adp, source)
+        return dict(n=len(adp), cleared=False)
+
+
+def night_games(session, dg: int) -> List[dict]:
+    """Every game the night's held slates project: [{key, tip, players}] by tip."""
+    pool = load_pool(session, int(dg), _spec(), size=10 ** 6)
+    by: Dict[str, dict] = {}
+    for m in pool.meta:
+        if not m.get("opponent"):
+            continue
+        g = by.setdefault(_game(m), dict(key=_game(m), tip=m.get("tip"), players=0))
+        g["players"] += 1
+    return sorted(by.values(), key=lambda g: (str(g["tip"] or ""), g["key"]))
+
+
+def set_games(session, dg: int, draft_id: int, games: Optional[List[str]]) -> dict:
+    """The games this draft is over: keys as night_games gives them ("BOS-NYK"); None or all of them: every game."""
+    with LOCK:
+        rec = _record(dg, draft_id)
+        have = [g["key"] for g in night_games(session, dg)]
+        want = [str(g).strip().upper() for g in (games or []) if str(g).strip()]
+        unknown = [g for g in want if g not in have]
+        if unknown:
+            raise ValueError(f"no held slate projects {', '.join(unknown)} (the night's games: {' '.join(have) or 'none'})")
+        rec["games"] = None if not want or set(want) == set(have) else [g for g in have if g in want]
+        return R.save(int(dg), rec)
+
+
+def set_news(session, dg: int, draft_id: int, before: Optional[float] = None, moves: Optional[Dict[str, object]] = None) -> dict:
+    """before: the share (0-1) of the contest's pods that had drafted before the news. moves: {a player's name: his position
+    on the list for the pods still to draft, "out" (nobody takes him now), or None to drop his move}. A player ruled out
+    in the pool needs no move: he is off the list now by his status."""
+    with LOCK:
+        rec = _record(dg, draft_id)
+        if before is not None:
+            if not 0.0 <= float(before) <= 1.0:
+                raise ValueError("before: a share between 0 and 1")
+            rec["before"] = float(before)
+        if moves:
+            pool = pool_of(session, int(dg), dict(games=rec.get("games")))
+            cur = dict(rec.get("moves") or {})
+            for name, v in moves.items():
+                key, _, in_pool = resolve(session, pool, str(name), dg=int(dg))
+                if not in_pool:
+                    raise ValueError(f"{name} is not in this draft's pool")
+                if v is None or str(v).strip() == "":
+                    cur.pop(key, None)
+                elif str(v).strip().lower() == "out":
+                    cur[key] = "out"
+                else:
+                    cur[key] = float(v)
+            rec["moves"] = cur
+        return R.save(int(dg), rec)
+
+
+_BANK: Dict[str, object] = {}
+
+
+def bankroll() -> Optional[dict]:
+    """The bankroll the book column is read on: config battle_royale.bankroll_dollars, else our results (ivan.core.bankroll),
+    read at most every ten minutes. None when neither gives a positive figure."""
+    given = settings().get("bankroll_dollars")
+    if given:
+        return dict(bankroll=float(given), source="config")
+    if _BANK.get("at") and time.time() - float(_BANK["at"]) < 600:
+        return _BANK.get("info")                                       # type: ignore[return-value]
+    info = None
+    try:
+        from ivan.core import bankroll as BK
+        cur = BK.current()
+        if float(cur.get("bankroll") or 0) > 0:
+            info = dict(bankroll=float(cur["bankroll"]), source="results")
+    except Exception:   # noqa: BLE001 - no ledger: no book column
+        info = None
+    _BANK.update(at=time.time(), info=info)
+    return info
+
+
+def book_of(session, dg: int, rec: dict, sp: D.DraftSpec, worlds: int, pool: Optional[D.Pool] = None) -> dict:
+    """My finished teams of the slate's other drafts as one book: pay [W] what they are paid in each world together (each
+    against its own contest's field), fees, n."""
+    pay = np.zeros(int(worlds)); fees = 0.0; n = 0
+    for other in R.all_of(int(dg)):
+        if int(other["id"]) == int(rec["id"]):
+            continue
+        my = int(other["seat"]) - 1
+        mine = [p for p in other["picks"] if int(p["seat"]) - 1 == my]
+        if len(mine) < sp.rounds:
+            continue
+        same = (other.get("games") or None) == (rec.get("games") or None) and (other.get("moves") or None) == (rec.get("moves") or None)
+        po = pool if (same and pool is not None) else pool_of(session, int(dg), other, sp)
+        idx = po.index()
+        ridx = [idx[p["player"]] for p in mine if p["player"] in idx]
+        if not ridx or not len(po):
+            continue
+        w = D.roster_pay(sp, po, ridx, field_of(int(dg), po, C.from_dict(other["contest"]), sp, before=float(other.get("before") or 0.0)))
+        m = min(len(w), len(pay))
+        pay = pay[:m] + w[:m]
+        fees += float(other["contest"].get("fee") or 0.0); n += 1
+    return dict(pay=pay, fees=fees, n=n)
+
+
 # ----------------------------------------------------------------------------- the board
 def _game(m: dict) -> str:
     return "-".join(sorted([str(m.get("team") or "").upper(), str(m.get("opponent") or "").upper()]))
@@ -188,9 +326,15 @@ def state(session, dg: int, rec: dict, pool: Optional[D.Pool] = None, log: Optio
         draft, contest, seat (1-based), k (picks made), n_picks, round, over, on_clock (1-based seat or None), mine (I am on it),
         my_next (the pick I am valuing, 0-based; None when my team is full), picks_until (picks before it),
         rows     the available players, the board's order: candidates by the finished team's expected payout, then the rest by
-                 our mean. key, name, team, opp, pos, status, pub_source, ours, pub, adp, drafted, ev, gap, gap_se, close (gap
-                 within two standard errors), cash, top, first, gone_next, gone_after, legal (my roster can seat him), stack
-                 (a player of mine is in his game)
+                 our mean. key, name, team, opp, pos, status, pub_source, ours, pub, lst (his place on the room's list), now
+                 (his place for the pods still to draft, when the news moved it; None: off it), adp (the mean pick in the
+                 simulated pods), drafted (the share of pods he goes in), own (the share of the contest's teams that hold
+                 him: drafted / 6), p_on (the share of the worlds he is on the floor), on_mean (our mean in those), ev, gap,
+                 gap_se, close (gap within two standard errors), book (the team's worth beside my other teams, in certain
+                 dollars: core.draft.book_value), cash, top, first, gone_next, gone_after, legal (my roster can seat him),
+                 stack (a player of mine is in his game)
+        book     {n (my other finished teams), fees, ev (their expected pay), bankroll, source} or None (no bankroll known)
+        games    the night's games, each with on (in this draft's pool); before, moves: the draft's news
         teams    six teams: seat, mine, players [{name, pos, team, seat_name, k, in_pool}]
         grid     the draft grid: [{round, forward (the order runs seat 1 -> 6), cells by seat: {k, n, seat, mine, current, name, pos, team}}]
         my       my team's value (roster_value; meaningful once `full`); my_seats: my team seat by seat, the open seats too
@@ -200,7 +344,7 @@ def state(session, dg: int, rec: dict, pool: Optional[D.Pool] = None, log: Optio
     t0 = time.time()
     sp = _spec()
     st = settings()
-    pool = pool if pool is not None else load_pool(session, int(dg), sp)
+    pool = pool if pool is not None else pool_of(session, int(dg), rec, sp)
     contest = C.from_dict(rec["contest"])
     my = int(rec["seat"]) - 1
     idx = pool.index()
@@ -215,8 +359,30 @@ def state(session, dg: int, rec: dict, pool: Optional[D.Pool] = None, log: Optio
     if not len(pool):
         out.update(teams=[], my=None, my_next=None, picks_until=None, empty="the projection store holds no draws for this slate yet (refresh or project it first)")
         return out
-    fld = field_of(int(dg), pool, contest, sp, log=log)
-    info.update(field_teams=fld.n_teams, cash_line=float(np.median(fld.cash)), first_line=float(np.median(fld.first)))
+    before = float(rec.get("before") or 0.0)
+    fld = field_of(int(dg), pool, contest, sp, log=log, before=before)
+    info.update(field_teams=fld.n_teams, field_distinct=fld.distinct, tau=float(fld.model.tau), cash_line=float(np.median(fld.cash)), first_line=float(np.median(fld.first)))
+    lst = room_list(pool); now = D.pool_pos(pool)
+    try:
+        games_all = night_games(session, int(dg))
+    except Exception:   # noqa: BLE001 - the picker is a convenience
+        games_all = []
+    on_games = set(rec.get("games") or [g["key"] for g in games_all])
+    out["games"] = [dict(g, on=g["key"] in on_games) for g in games_all]
+    out["before"] = before
+    out["before_used"] = float(fld.before)
+    out["moves"] = [dict(key=k, name=pool.meta[idx[k]]["name"] if k in idx else k, to=v) for k, v in (rec.get("moves") or {}).items()]
+    if before and not fld.before:
+        out["warn"].append("a share of the pods drafted before the news is set, but the list is the same before and after: move a player on the list (or wait for a status) for it to matter")
+    if info.get("list") is None:
+        out["warn"].append("no list on file: the other drafters are picking off our public number, not DraftKings' ADP (paste the room's list)")
+    elif info["list"].get("unlisted"):
+        out["warn"].append(f"not on the pasted list (placed after it): {', '.join(info['list']['unlisted'])}")
+    zero = (pool.S <= 0).mean(0)
+    quest = {str(q).upper() for q in st.get("questionable") or []}
+    sure = [pool.meta[i]["name"] for i in np.argsort(lst)[:72] if str(pool.meta[i].get("status") or "").upper() in quest and pool.meta[i].get("p_play") is None and zero[i] < 0.02]
+    if sure:
+        out["warn"].append(f"questionable and drawn as certain to play (no play % set on the team page): {', '.join(sure)}")
 
     # the teams
     teams = []
@@ -262,6 +428,14 @@ def state(session, dg: int, rec: dict, pool: Optional[D.Pool] = None, log: Optio
     # the board's order
     seed = seed_for(f"draft/rank/{dg}/{rec['id']}/{k}", default=(int(dg) * 1000 + int(rec["id"])) * 100 + k)
     rank = D.rank_candidates(sp, pool, picks, my, fld, np.random.default_rng(seed), n_cand=int(st["candidates"]), rollouts=int(st["rollouts"]))
+    bank = bankroll()
+    book_val = None
+    out["book"] = None
+    if bank is not None:
+        bk = book_of(session, int(dg), rec, sp, pool.S.shape[0], pool=pool)
+        out["book"] = dict(n=bk["n"], fees=bk["fees"], ev=float(bk["pay"].mean()) if bk["n"] else 0.0, bankroll=bank["bankroll"], source=bank["source"])
+        if len(rank["cand"]):
+            book_val = D.book_value(rank["pay"][:len(bk["pay"])], bk["pay"], bk["fees"], float(contest.fee), bank["bankroll"])
     out["my_next"] = rank["at"]
     out["picks_until"] = None if rank["at"] is None else rank["at"] - k
     cand = {int(c): j for j, c in enumerate(rank["cand"])}
@@ -279,10 +453,16 @@ def state(session, dg: int, rec: dict, pool: Optional[D.Pool] = None, log: Optio
         gap, se = val("gap"), val("gap_se")
         rows.append(dict(key=pool.names[i], name=m["name"], team=m["team"], opp=m["opponent"], pos=m["position"], status=m["status"], pub_source=m.get("pub_source"),
                          tip=m.get("tip"), ours=float(pool.ours[i]), pub=float(pool.public[i]), adp=float(fld.adp[i]), drafted=float(fld.drafted[i]),
+                         own=float(fld.own[i]), lst=float(lst[i]), now=(None if not np.isfinite(now[i]) else float(now[i])) if now[i] != lst[i] else float(lst[i]),
+                         moved=bool(now[i] != lst[i]), p_on=float(1.0 - zero[i]),
+                         on_mean=float(pool.S[:, i][pool.S[:, i] > 0].mean()) if zero[i] < 1.0 else 0.0,
+                         book=None if (j is None or book_val is None) else float(book_val[j]),
                          ev=val("ev"), gap=gap, gap_se=se, close=bool(j is not None and gap is not None and abs(gap) <= 2.0 * (se or 0.0) + 1e-9),
                          cash=val("cash"), top=val("top"), first=val("first"), mean=val("mean"),
                          gone_next=float(rank["gone_next"][i]), gone_after=float(rank["gone_after"][i]), legal=bool(can[i]), stack=_game(m) in my_games))
-    rows.sort(key=lambda r: (0, -r["ev"]) if r["ev"] is not None else (1, -r["ours"]))
+    by = "book" if (book_val is not None and str(st.get("rank_by") or "book") == "book") else "ev"
+    out["rank_by"] = by
+    rows.sort(key=lambda r: (0, -r[by]) if r["ev"] is not None else (1, -r["ours"]))
     out["rows"] = rows
     out["seconds"] = round(time.time() - t0, 2)
     return out
@@ -303,16 +483,17 @@ def exposure(session, dg: int, pool: Optional[D.Pool] = None) -> dict:
     out = dict(drafts=[], players=[], fees=0.0, ev=0.0, n_drafts=len(recs), valued=0)
     if not recs:
         return out
-    pool = pool if pool is not None else load_pool(session, int(dg), sp)
-    idx = pool.index()
+    night = pool if pool is not None else load_pool(session, int(dg), sp)
     per: Dict[str, dict] = {}
     for rec in recs:
+        pool = night if not (rec.get("games") or rec.get("moves")) else pool_of(session, int(dg), rec, sp)      # the draft's own games and news
+        idx = pool.index()
         my = int(rec["seat"]) - 1
         contest = C.from_dict(rec["contest"])
         mine = [p for p in rec["picks"] if int(p["seat"]) - 1 == my]
         ridx = [idx[p["player"]] for p in mine if p["player"] in idx]
         full = len(mine) >= sp.rounds                                 # a team still being drafted has no value yet (its open seats score nothing)
-        v = D.roster_value(sp, pool, ridx, field_of(int(dg), pool, contest, sp)) if full and len(pool) and ridx else None
+        v = D.roster_value(sp, pool, ridx, field_of(int(dg), pool, contest, sp, before=float(rec.get("before") or 0.0))) if full and len(pool) and ridx else None
         out["drafts"].append(dict(id=int(rec["id"]), contest=rec["contest"], seat=my + 1, picks=len(rec["picks"]), n=len(mine), over=len(rec["picks"]) >= sp.n_picks,
                                   full=full, fee=float(contest.fee), ev=v["ev"] if v else None, cash=v["cash"] if v else None, first=v["first"] if v else None,
                                   mean=v["mean"] if v else None))
@@ -330,8 +511,8 @@ def exposure(session, dg: int, pool: Optional[D.Pool] = None) -> dict:
 
 # ----------------------------------------------------------------------------- a mock draft, for checking
 def mock(session, dg: int, seat: int, contest: D.Contest, seed: int = 0, log: Log = print) -> dict:
-    """A whole draft with nothing written: the other seats are drafters of the pick model (one view each), my seat takes the
-    board's first at every pick. Returns {picks: [(k, seat, name, mine)], my: roster_value, seconds: [per my pick]}."""
+    """A whole draft with nothing written: the other seats are drafters of the pick model, my seat takes the board's first
+    (by expected pay) at every pick. Returns {picks: [(k, seat, name, mine)], my: roster_value, seconds: [per my pick]}."""
     sp = _spec()
     st = settings()
     pool = load_pool(session, int(dg), sp)
@@ -339,7 +520,6 @@ def mock(session, dg: int, seat: int, contest: D.Contest, seed: int = 0, log: Lo
         raise ValueError("the projection store holds no draws for this slate")
     fld = field_of(int(dg), pool, contest, sp, log=log)
     rng = np.random.default_rng(seed)
-    views = fld.noise.views(pool.public, fld.prov, sp.lobby_size, rng)
     my = int(seat) - 1
     picks: List[int] = []
     rows, secs = [], []
@@ -352,8 +532,7 @@ def mock(session, dg: int, seat: int, contest: D.Contest, seed: int = 0, log: Lo
             i = int(rank["cand"][0])
             note = f"ev ${rank['ev'][0]:.2f}" + (f", next ${rank['ev'][1]:.2f} ({pool.meta[int(rank['cand'][1])]['name']})" if len(rank["cand"]) > 1 else "")
         else:
-            ok = D.legal(sp, pool, picks, s)
-            i = int(np.where(ok, views[s], D.NEG).argmax()); note = ""
+            i = D.pick_one(sp, pool, picks, s, fld.model, rng); note = ""
         picks.append(i)
         rows.append((k, s + 1, pool.meta[i]["name"], s == my))
         m = pool.meta[i]
