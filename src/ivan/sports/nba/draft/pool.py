@@ -50,8 +50,34 @@ def settings(config: Optional[dict] = None) -> dict:
     return {**DEFAULT, **{k: v for k, v in got.items() if not str(k).startswith("_")}}
 
 
-def spec(config: Optional[dict] = None) -> D.DraftSpec:
-    return D.DraftSpec.from_config(settings(config))
+LOBBY_MIN, LOBBY_MAX = 2, 12
+
+
+def spec(config: Optional[dict] = None, lobby: Optional[int] = None) -> D.DraftSpec:
+    """The format: config battle_royale's seats, in a lobby of `lobby` teams (None or 0: battle_royale.lobby_size)."""
+    return D.DraftSpec.from_config(settings(config)).sized(lobby)
+
+
+def lobby_of(contest) -> int:
+    """The teams in each draft of a contest (a core.draft.Contest, or a draft record's contest dict): its own `lobby`, else
+    battle_royale.lobby_size (the drafts and saved contests written before a contest carried it)."""
+    n = contest.get("lobby") if isinstance(contest, dict) else getattr(contest, "lobby", 0)
+    return int(n or 0) or int(settings()["lobby_size"])
+
+
+def spec_of(contest) -> D.DraftSpec:
+    """The format of one draft: the seats of the config in a lobby of its contest's size."""
+    return spec(lobby=lobby_of(contest))
+
+
+def check_lobby(n) -> int:
+    try:
+        n = int(str(n).strip())
+    except (TypeError, ValueError):
+        raise ValueError(f"teams: '{n}' is not a number of teams") from None
+    if not LOBBY_MIN <= n <= LOBBY_MAX:
+        raise ValueError(f"teams: a draft has {LOBBY_MIN} to {LOBBY_MAX} teams, not {n}")
+    return n
 
 
 def night_slates(dg: int) -> list:

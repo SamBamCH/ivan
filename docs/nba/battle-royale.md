@@ -1,6 +1,7 @@
 # Battle Royale: the draft board
 
-DraftKings Battle Royale is a live snake draft: a lobby of 6, 30 seconds a pick, each drafting 7 players from
+DraftKings Battle Royale is a live snake draft: a lobby of a few teams (6, or 4 on some nights: set per
+draft), 30 seconds a pick, each drafting 7 players from
 one slate with no salary cap. The drafted teams of every lobby then play one large tournament; there is no
 swap after the draft. The board ranks the players still available, during the draft, by what my finished
 team would be worth in that tournament, from the slate's own projection and score draws.
@@ -23,7 +24,7 @@ room's list) and a contest. Another sport's Battle Royale is a pool adapter on t
 
 | Fact | Value | Source |
 |---|---|---|
-| lobby | 6 drafters, snake order (the order turns round every round) | decided with the user; not found in DraftKings' data |
+| lobby | **set per draft** (the **teams** box, `--teams N`; 2 to 12): 6 on 2026-12-02, 4 on 2026-12-03. Snake order (the order turns round every round) | the user, from the draft room; not found in DraftKings' data |
 | roster | 7 picks: 2 G, 2 F/C, 2 UTIL, 1 bench | DraftKings' Snake game type rules (game type 188), read 2026-12-02 |
 | eligibility | G = PG, SG; F/C = SF, PF, C; UTIL and the bench take anyone | the same rules |
 | scoring | the best 6 of the 7 count: the lowest scorer that can be left out is the bench that night | decided with the user |
@@ -51,11 +52,17 @@ payout table. `draft/contests.py`:
 - `contest(session, contest_id)`: one contest by id through `data_fetch.contests.ensure_contest` (the table,
   the lobby, then the contest detail) and `fetch_payouts`. It raises with what is missing.
 - `by_hand(entries, fee, "1:2500, 2:1000, 3-5:300")`: the same typed in.
+- `with_lobby(contest, n)`: the contest with n teams in each of its drafts (`Contest.lobby`). DraftKings gives
+  the size of a draft nowhere, so it is typed when the draft starts: the **teams** box of the form,
+  `draft.py new --teams N`. Left empty it is the saved contest's own number, else config
+  `battle_royale.lobby_size`. The draft's format is read from its contest (`draft.pool.spec_of`): the snake
+  order, the picks in the draft (teams x 7), the seats offered, and the pods its field is drafted in.
 - `saved()`, `save(contest)`, `forget(key)`, `from_saved(key)`: **every contest a draft is started in is kept**
-  by its shape (name, size, fee, payouts) in `data/nba/draft_contests.json`, so a contest typed by hand once is
+  by its shape (name, size, fee, payouts, teams a draft) in `data/nba/draft_contests.json`, so a contest typed by hand once is
   the **saved contest** picker's on the next night (`draft.py new --saved NAME`, `draft.py saved`). The first
   read seeds the file from the contests of the drafts already on file. The DraftKings id is the night's own: a
-  saved contest starts with id 0 unless tonight's is given with it.
+  saved contest starts with id 0 unless tonight's is given with it. A saved contest started with another
+  number of teams is saved beside the first as a contest of its own (the picker names each one's teams).
 
 The draft's record keeps the contest, so nothing is fetched mid-draft.
 
@@ -103,7 +110,8 @@ seat (Hall's condition over the seats), player i with chance proportional to `po
 noise is in the log of the position, so the top of the list is nearly fixed and the end is loose: at tau 0.3
 the second on the list is taken ahead of the first one time in eleven, the 40th ahead of the 36th two times in
 five. That is the convergence of real pods (the same seat of two pods tends to the same players) and the
-ownership it leaves: a player high on the list is on one team in six in every pod (16.7%), a player at the
+ownership it leaves: a player high on the list is on one team of every pod (one in six, 16.7%, in a pod of 6;
+one in four in a pod of 4), a player at the
 edge of the draft is on as many teams as pods he goes in.
 
 `tau` is fitted to the drafts on file (`draft.py fit`, `draft/fit.py`: the likelihood of the other seats'
@@ -111,7 +119,8 @@ recorded picks, maximised; written to `data/nba/models/draft_pick.json`, read by
 `battle_royale.tau` 0.3 until a fit is written). Every pick writes the list the draft was made from into its
 record (`list`), which is what a later fit reads that draft against. The fit of 2026-12-03 gave 0.30 (0.28 to
 0.34) on 86 picks, each third of the draft agreeing (0.32, 0.28, 0.30), read against that day's public
-numbers since no list was on file.
+numbers since no list was on file. The fit pools the drafts of every size, each read in its own snake order;
+that 0.30 is from drafts of 6 only, so a room of 4 is drafted at a looseness not yet checked against one.
 
 What the model does not have: a drafter who follows a projection instead of the list, one who drafts for a
 position he lacks before he must, and any memory within a draft (a drafter who reached once is no likelier to
@@ -119,18 +128,21 @@ reach again).
 
 ## The contest: pods, ownership, ties
 
-A contest of N entries is N / 6 pods, each drafted from a full board. `core.draft.build_field` (once per pool,
-list and contest, under a second): `battle_royale.field_lobbies` (2,000) pods are drafted by the pick model
-and their 12,000 teams scored in every world (best legal 6 of 7). They are a sample of the contest's other
-teams, not the contest: a team with g of the 12,000 above it in a world has
+A contest of N entries is N / T pods of T teams (T: the draft's teams, 6 or 4), each drafted from a full board.
+`core.draft.build_field` (once per pool, list, contest and pod size, under a second):
+`battle_royale.field_lobbies` (2,000) pods of T are drafted by the pick model and their 2,000 x T teams
+(12,000 at 6, 8,000 at 4) scored in every world (best legal 6 of 7). They are a sample of the contest's other
+teams, not the contest: a team with g of them above it in a world has
 `1 + Binomial(N - 1, share above)` as its rank in the contest, and is paid the prize table averaged over that
 rank (`rank_tables`). So first place is not "beat the 3rd best simulated team" but the chance that none of
 N - 1 teams drawn like the sample is above. A team level with simulated teams (to 0.01 of a point: the same
 seven players) shares the places it covers, as DraftKings splits a tie.
 
 - **own** on the board: the share of the contest's teams holding a player, the share of pods he is drafted in
-  over 6. 16.7% is "in every pod"; the players under it are the fringe, where a team differs from the field.
-- My own pod is not treated apart: its five other teams are 5 of N, and they act on me through who is left
+  over the pod's teams. 16.7% (25% in a pod of 4) is "in every pod"; the players under it are the fringe,
+  where a team differs from the field. A smaller pod drafts fewer players (28 at 4 teams against 42), so the
+  fringe starts higher on the list.
+- My own pod is not treated apart: its other teams are T - 1 of N, and they act on me through who is left
   when I pick, which the rollouts hold.
 
 ## News: the contest fills over the day
@@ -203,18 +215,19 @@ A team still being drafted has no value yet. The board's **book $** is where tha
 ## Files
 
 `data/nba/slates/<draft group>/drafts/<n>.json`, one per draft, written on every pick (a restarted desk
-resumes the draft): `id`, `seat` (1-based), `contest` (id, name, entries, fee, tiers), `picks` in order
+resumes the draft): `id`, `seat` (1-based), `contest` (id, name, entries, fee, tiers, `lobby`: the draft's
+teams; a record without it is read at config `lobby_size`), `picks` in order
 (`k`, `seat`, `player` the pool's key, `name`, `at`), `boards` (the board's top rows at each of my picks),
 `games` (the draft's games; absent: all), `before` and `moves` (its news), `list` and `list_source` (the
 room's list at its last pick), `created_at`, `updated_at`.
 
 `data/nba/slates/<draft group>/draft_list.json`: the pasted list (`at`, `source`, `adp` by player key).
 `data/nba/models/draft_pick.json`: the fitted `tau` with its range, the picks and drafts behind it.
-`data/nba/draft_contests.json`: the saved contests by shape key (`contest_id`, `name`, `entries`, `fee`, `tiers`, `saved_at`).
+`data/nba/draft_contests.json`: the saved contests by shape key (`contest_id`, `name`, `entries`, `fee`, `tiers`, `lobby`, `saved_at`).
 
 ## Config (`config/nba.json` `battle_royale`)
 
-`lobby_size` 6 · `seats` (name, count, positions, `counted: false` for the bench) · `pool_size` 120 ·
+`lobby_size` 6 (the teams of a draft whose contest names none: the form's empty **teams** box) · `seats` (name, count, positions, `counted: false` for the bench) · `pool_size` 120 ·
 `field_lobbies` 2000 · `rollouts` 48 · `candidates` 24 · `contest_match` "royale" · `tau` 0.3 (until a fit is
 written) · `bankroll_dollars` null (from our results) · `rank_by` "book".
 
@@ -226,6 +239,7 @@ venv/bin/python scripts/nba/draft.py new --seat 3 --contest 187654321
 venv/bin/python scripts/nba/draft.py new --seat 3 --entries 4704 --fee 5 --payouts "1:2500, 2:1000, 3-5:300"
 venv/bin/python scripts/nba/draft.py saved                 # the contests kept from earlier drafts (--forget KEY)
 venv/bin/python scripts/nba/draft.py new --seat 3 --saved "royale"   # a saved contest by its key or a piece of its name
+venv/bin/python scripts/nba/draft.py new --seat 3 --saved "royale" --teams 4   # tonight's drafts have 4 teams (any `new` or `sim` takes it)
 venv/bin/python scripts/nba/draft.py adp ~/Downloads/DkPreDraftRankings.csv   # the room's list: DraftKings' csv, or a player and his ADP a line (--clear drops it)
 venv/bin/python scripts/nba/draft.py games 2 BOS-NYK LAL-DEN   # draft 2 is over these games (no keys: all; --show)
 venv/bin/python scripts/nba/draft.py news 2 --before 0.6 --move "barnes=out" --move "quickley=14"

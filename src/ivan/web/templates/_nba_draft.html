@@ -39,10 +39,12 @@
     <div class="dr-card" style="flex:1 1 520px">
       <h3 style="margin-top:0">New draft <span class="muted">a Battle Royale draft tied to its DraftKings contest: the field is simulated at that contest's size and payouts</span></h3>
       <form class="dr-new" hx-post="{{ root }}/draft/new" hx-target="#draft-sec" hx-swap="innerHTML">
-        <label title="my seat in the lobby: seat 1 picks first, the order turns round every round">seat
-          <select name="seat">{% for i in range(1, d.lobby + 1) %}<option value="{{ i }}" {% if d.form.seat == i %}selected{% endif %}>{{ i }}</option>{% endfor %}</select></label>
+        <label title="how many teams this draft has (tonight's room: 4, 6, ...). Empty: the saved contest's own number, else {{ d.lobby }} (config battle_royale.lobby_size). The snake order, the picks in the draft and the contest's simulated pods all follow it; a saved contest started at another number is saved as a contest of its own (scripts/nba/draft.py new --teams N)"><b>teams</b>
+          <input name="teams" value="{{ d.form.teams or '' }}" size="2" inputmode="numeric" placeholder="{{ d.lobby }}"></label>
+        <label title="my seat in the lobby: seat 1 picks first, the order turns round every round; no higher than the draft's teams">seat
+          <select name="seat">{% for i in range(1, d.lobby_max + 1) %}<option value="{{ i }}" {% if d.form.seat == i %}selected{% endif %}>{{ i }}</option>{% endfor %}</select></label>
         {% if d.saved %}<label title="the contests drafts were started in before (a contest typed by hand is saved when its draft starts): pick one and Start draft; the fields to the right are not needed"><b>saved contest</b>
-          <select name="saved"><option value="">…</option>{% for c in d.saved %}<option value="{{ c.key }}" {% if d.form.saved == c.key %}selected{% endif %}>{{ c.name }} · ${{ '%g'|format(c.fee) }} · {{ '{:,}'.format(c.entries) }} entries · 1st ${{ '{:,.0f}'.format(c.first) }} · pays {{ '{:,}'.format(c.paid) }}</option>{% endfor %}</select></label>
+          <select name="saved"><option value="">…</option>{% for c in d.saved %}<option value="{{ c.key }}" {% if d.form.saved == c.key %}selected{% endif %}>{{ c.name }} · {{ c.lobby }} teams · ${{ '%g'|format(c.fee) }} · {{ '{:,}'.format(c.entries) }} entries · 1st ${{ '{:,.0f}'.format(c.first) }} · pays {{ '{:,}'.format(c.paid) }}</option>{% endfor %}</select></label>
           <button type="button" class="x" hx-post="{{ root }}/draft/saved/forget" hx-include="closest form" hx-target="#draft-sec" hx-swap="innerHTML" hx-confirm="Forget the saved contest picked in the list? Drafts already started in it keep their own copy." title="drop the picked contest from this list (scripts/nba/draft.py saved --forget KEY)">forget</button>
           <span class="muted">or</span>{% endif %}
         {% if d.listed %}<label title="the Battle Royale contests on file for this slate">contest

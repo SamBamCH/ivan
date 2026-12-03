@@ -4,7 +4,7 @@ ivan.sports.nba.draft.board's, the same functions scripts/nba/draft.py calls:
 
     GET  /draft                  the section: tonight's drafts, the exposure in money, the new-draft form, the open draft's board
     POST /draft/new              start a draft (seat; a saved contest, a contest id, or the contest    draft.py new [--saved NAME]
-                                 typed by hand, which saves it)
+                                 typed by hand, which saves it; teams: how many teams the draft has)  [--teams N]
     POST /draft/saved/forget     drop a saved contest from the picker                                  draft.py saved --forget KEY
     POST /draft/contests         read the lobby for the slate's Battle Royale contests                 draft.py contests --fetch
     POST /draft/night            load tonight's classic slates not held, so every game is on the board    draft.py night
@@ -69,14 +69,14 @@ def draft_ctx(dg: int, draft_id: Optional[int] = None, error: Optional[str] = No
     from ivan.sports.nba.draft import contests as C
     from ivan.sports.nba.draft import lists as L
     from ivan.sports.nba.draft import records as R
-    from ivan.sports.nba.draft.pool import settings, spec
+    from ivan.sports.nba.draft.pool import LOBBY_MAX, settings, spec, spec_of
     sp = spec()
     lst = L.read(dg)
     session = S.session(dg)
     try:
         recs = sorted(R.all_of(dg), key=lambda r: -int(r["id"]))
         if draft_id is None:
-            draft_id = next((int(r["id"]) for r in recs if len(r["picks"]) < sp.n_picks), None)
+            draft_id = next((int(r["id"]) for r in recs if len(r["picks"]) < spec_of(r["contest"]).n_picks), None)
         rec = next((r for r in recs if int(r["id"]) == int(draft_id)), None) if draft_id is not None else None
         st = None
         if rec is not None and board:
@@ -96,9 +96,9 @@ def draft_ctx(dg: int, draft_id: Optional[int] = None, error: Optional[str] = No
             kept = C.saved()
         except Exception:   # noqa: BLE001 - the picker is a convenience
             kept = []
-        return dict(draft=dict(saved=kept, drafts=[dict(id=int(r["id"]), seat=int(r["seat"]), picks=len(r["picks"]), over=len(r["picks"]) >= sp.n_picks, contest=r["contest"]) for r in recs],
+        return dict(draft=dict(saved=kept, drafts=[dict(id=int(r["id"]), seat=int(r["seat"]), picks=len(r["picks"]), over=len(r["picks"]) >= spec_of(r["contest"]).n_picks, contest=r["contest"]) for r in recs],
                                ex=ex, listed=listed, st=st, fix=fix, lst=dict(n=len(lst["adp"]), at=str(lst.get("at") or ""), source=str(lst.get("source") or "")) if lst else None, night=_night(dg), open_id=int(rec["id"]) if rec is not None else None, error=error, form=form or {},
-                               lobby=sp.lobby_size, n_picks=sp.n_picks, cfg=settings()))
+                               lobby=sp.lobby_size, lobby_max=max(LOBBY_MAX, sp.lobby_size), cfg=settings()))
     finally:
         session.close()
 
@@ -142,13 +142,14 @@ def draft_contests(request: Request):
 
 @slate.post("/draft/new", response_class=HTMLResponse)
 def draft_new(request: Request, seat: int = Form(...), contest_id: str = Form(""), contest_pick: str = Form(""), entries: str = Form(""),
-              fee: str = Form(""), payouts: str = Form(""), name: str = Form(""), saved: str = Form("")):
+              fee: str = Form(""), payouts: str = Form(""), name: str = Form(""), saved: str = Form(""), teams: str = Form("")):
     """Start a draft: a saved contest picked, else the contest picked from the lobby's list, else the id typed, else the size,
-    fee and payouts typed by hand (which saves it for next time)."""
+    fee and payouts typed by hand (which saves it for next time). teams: the teams in the draft (empty: the saved contest's
+    own, else config battle_royale.lobby_size); a saved contest started at another size is saved as a contest of its own."""
     from ivan.sports.nba.draft import board as B
     from ivan.sports.nba.draft import contests as C
     dg = _dg(request)
-    form = dict(seat=seat, contest_id=contest_id, entries=entries, fee=fee, payouts=payouts, name=name, saved=saved)
+    form = dict(seat=seat, contest_id=contest_id, entries=entries, fee=fee, payouts=payouts, name=name, saved=saved, teams=teams)
     session = S.session(dg)
     try:
         cid = (contest_id or contest_pick).strip()
@@ -162,7 +163,7 @@ def draft_new(request: Request, seat: int = Form(...), contest_id: str = Form(""
                 contest = C.contest(session, int(cid), log=lambda m: None)
             else:
                 raise ValueError("pick a saved contest, give the contest's DraftKings id, or type its size, fee and payouts")
-            rec = B.new(session, dg, int(seat), contest)
+            rec = B.new(session, dg, int(seat), C.with_lobby(contest, teams.strip() or None))
         except ValueError as e:
             return _section(request, dg, None, str(e), form)
         except Exception as e:   # noqa: BLE001 - DraftKings did not answer: the by-hand fields are the way through

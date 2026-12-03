@@ -320,3 +320,42 @@ def test_a_contest_is_saved_when_its_draft_starts_and_picked_afterwards(slate):
     assert {r["name"] for r in C.saved()} == {"small one", "NBA Battle Royale $20"}
     assert R.load(DG, one["id"])["contest"]["contest_id"] == 111
 
+
+def test_a_draft_has_its_contests_number_of_teams(slate, tmp_path, monkeypatch):
+    monkeypatch.setattr(C, "saved_path", lambda: tmp_path / "draft_contests.json")
+    six = C.by_hand(4704, 5, PAYOUTS, name="royale")
+    four = C.with_lobby(six, 4)
+    assert C.from_dict(C.to_dict(four)) == four and P.lobby_of(six) == 6 and P.lobby_of(four) == 4 and P.spec_of(four).n_picks == 28
+    assert C.shape_key(C.with_lobby(six, 6)) == C.shape_key(six) != C.shape_key(four)     # the config's size keeps its old key
+    for bad in (1, 13, "four"):
+        with pytest.raises(ValueError):
+            C.with_lobby(six, bad)
+    with pytest.raises(ValueError):
+        B.new(slate, DG, 5, four)                                      # a lobby of 4 has no seat 5
+    rec = B.new(slate, DG, 4, four)
+    old = B.new(slate, DG, 6, six)
+    assert rec["contest"]["lobby"] == 4 and old["contest"]["lobby"] == 6
+    assert {r["lobby"] for r in C.saved()} == {4, 6} and C.from_saved(C.shape_key(four)).lobby == 4
+    st = B.state(slate, DG, rec)
+    assert st["lobby"] == 4 and st["n_picks"] == 28 and len(st["teams"]) == 4 and all(len(g["cells"]) == 4 for g in st["grid"])
+    assert st["info"]["field_teams"] == 60 * 4 and max(r["own"] for r in st["rows"]) <= 0.25 + 1e-9
+    assert st["my_next"] == 3 and st["picks_until"] == 3
+    sp4 = P.spec_of(four)
+    seats = []
+    while len(R.load(DG, rec["id"])["picks"]) < 28:                    # the whole draft: the order turns after every 4 picks
+        r = R.load(DG, rec["id"])
+        pool = B.pool_of(slate, DG, r)
+        picks = [pool.index()[p["player"]] for p in r["picks"]]
+        ok = D.legal(sp4, pool, picks, sp4.seat_of_pick(len(picks)))
+        i = next(i for i in range(len(pool)) if ok[i] and i not in picks)
+        seats.append(B.pick(slate, DG, rec["id"], pool.names[i])["picks"][-1]["seat"])
+    assert seats[:9] == [1, 2, 3, 4, 4, 3, 2, 1, 1]
+    with pytest.raises(ValueError):
+        B.pick(slate, DG, rec["id"], "ccc player9")                    # over at 28 picks, not 42
+    st = B.state(slate, DG, R.load(DG, rec["id"]))
+    assert st["over"] and st["my"]["full"] and st["my"]["n"] == 7
+    legacy = R.load(DG, old["id"]); legacy["contest"].pop("lobby"); R.save(DG, legacy)   # a record written before the contest carried it
+    assert B.state(slate, DG, R.load(DG, old["id"]))["lobby"] == 6
+    ex = B.exposure(slate, DG)
+    assert [(d["n_picks"], d["over"], d["full"]) for d in ex["drafts"]] == [(28, True, True), (42, False, False)]
+

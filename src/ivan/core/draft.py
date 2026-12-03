@@ -32,7 +32,7 @@ the lineups are simulated on) applied to a draft. The pick model's one number is
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import combinations
 from typing import Iterable, List, Optional, Sequence, Tuple
 
@@ -91,6 +91,10 @@ class DraftSpec:
                            counted=bool(s.get("counted", True))) for s in d["seats"])
         return cls(lobby_size=int(d.get("lobby_size", 6)), seats=seats)
 
+    def sized(self, lobby: Optional[int]) -> "DraftSpec":
+        """The same seats in a lobby of `lobby` teams (None or 0: this one)."""
+        return self if not lobby or int(lobby) == self.lobby_size else replace(self, lobby_size=int(lobby))
+
 
 class _Hall:
     """Whether a set of players (counted by seat mask) fits the seats: Hall's condition over every set of seat kinds T (the
@@ -141,6 +145,7 @@ class Contest:
     entries: int
     fee: float
     tiers: Tuple[Tuple[int, int, float], ...]        # (first rank, last rank, prize), best first
+    lobby: int = 0                                   # the teams in each of its drafts (0: the format's own lobby_size)
 
     @property
     def paid(self) -> int:

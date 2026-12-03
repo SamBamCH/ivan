@@ -78,7 +78,7 @@
       <th title="our projection: the mean of the World's draws (pins and the public blend in it)">ours</th>
       <th title="the public projection (pub_fpts)">pub</th>
       <th title="his place on the room's list: DraftKings' ADP when a list is pasted, else the public number's order. The other drafters pick off this. In amber: where the news puts him for the pods still to draft">list</th>
-      <th title="the share of the contest's teams that hold him: the share of simulated pods he is drafted in, over the 6 teams of a pod (16.7% = taken in every pod)">own</th>
+      <th title="the share of the contest's teams that hold him: the share of simulated pods he is drafted in, over the {{ st.lobby }} teams of a pod ({{ '%.1f'|format(100 / st.lobby) }}% = taken in every pod)">own</th>
       <th title="the share of the worlds he is on the floor (the team page's play %, or the draw's own sit chance), and our mean in those worlds; blank when he plays in nearly all">plays</th>
       <th title="what my finished team is expected to win in this contest when I take him at my next pick and the rest of the draft is rolled forward (the others by the pick model, my later picks by our mean)">team $</th>
       <th title="the same team beside my other finished teams tonight, in certain dollars on the bankroll (log utility): below team $ the more it wins in the worlds my other teams already win in. {% if st.rank_by == 'book' %}The table is ordered by this.{% endif %}">book $</th>

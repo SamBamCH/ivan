@@ -6,7 +6,8 @@ draft where it was and the drafts stay on file (they are what the pick model can
     id            1, 2, 3, ... per slate
     draft_group, created_at, updated_at
     seat          my seat, 1-based (the first pick of the draft is seat 1's)
-    contest       the tournament it is in (draft.contests.to_dict: contest_id, name, entries, fee, tiers)
+    contest       the tournament it is in (draft.contests.to_dict: contest_id, name, entries, fee, tiers, lobby: the teams
+                  in the draft; absent or 0 in a record written before it was kept: config battle_royale.lobby_size)
     picks         in draft order: {k (0-based pick), seat (1-based), player (the pool's key), name (as shown), at}
     boards        {k: the board's top rows when I was on the clock at pick k}: what the board said, for looking back
     projected_at  the projection store's stamp the last board was built on

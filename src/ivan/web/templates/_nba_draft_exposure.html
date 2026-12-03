@@ -7,7 +7,7 @@
   {% for r in ex.drafts|reverse %}<tr class="{% if r.id == d.open_id %}on{% endif %}">
     <td><a class="dr-link" hx-get="{{ root }}/draft?draft={{ r.id }}" hx-target="#draft-sec" hx-swap="innerHTML" title="open this draft's board">#{{ r.id }}</a></td>
     <td>{{ r.contest.name }} <span class="muted">{{ '{:,}'.format(r.contest.entries) }}</span></td><td class="n">{{ r.seat }}</td>
-    <td class="n">{{ r.picks }}/{{ d.n_picks }}{% if not r.over %} <span class="muted">live</span>{% endif %}</td><td class="n">${{ '%g'|format(r.fee) }}</td>
+    <td class="n">{{ r.picks }}/{{ r.n_picks }}{% if not r.over %} <span class="muted">live</span>{% endif %}</td><td class="n">${{ '%g'|format(r.fee) }}</td>
     <td class="n">{% if r.ev is not none %}${{ '%.2f'|format(r.ev) }}{% endif %}</td><td class="n">{% if r.cash is not none %}{{ '%.0f'|format(100 * r.cash) }}%{% endif %}</td>
     <td><button class="x" hx-post="{{ root }}/draft/{{ r.id }}/delete" hx-target="#draft-sec" hx-swap="innerHTML"
           {% if r.picks %}hx-confirm="Remove draft #{{ r.id }} ({{ r.contest.name }}, seat {{ r.seat }}, {{ r.picks }} picks{% if r.full %}, my team finished{% endif %})? Its record is deleted: the team leaves the exposure and the book, and its picks are no longer there for the pick model's fit."{% endif %}

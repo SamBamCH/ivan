@@ -10,6 +10,7 @@ docs/web/nba-desk.md). Both call ivan.sports.nba.draft.board.
     scripts/nba/draft.py new --seat 3 --entries 4704 --fee 5 --payouts "1:2500, 2:1000, 3-5:300, 6-20:60"   # the contest typed by hand
     scripts/nba/draft.py saved                                    # the contests kept from earlier drafts (a contest typed by hand is saved when its draft starts)
     scripts/nba/draft.py new --seat 3 --saved "royale"            # start a draft in a saved contest (its key, or a piece of its name); --forget KEY drops one
+    scripts/nba/draft.py new --seat 3 --saved "royale" --teams 4  # the draft has 4 teams (new and sim; default: the saved contest's own, else config lobby_size)
     scripts/nba/draft.py pick 2 "jokic"                           # in draft 2 the player goes to whoever is on the clock
     scripts/nba/draft.py pick 2 "Some Player" --outside           # a player of a game no held slate covers: taken, not in the pool
     scripts/nba/draft.py pick 2 "murray" --at 9                   # correct pick 9 in place (a click that went to the wrong row)
@@ -43,16 +44,21 @@ def log(m: str) -> None:
 def contest_of(session, a):
     """--saved NAME (a contest kept from an earlier draft), else --contest ID (DraftKings), else --entries / --fee / --payouts typed by hand."""
     if getattr(a, "saved", None):
-        return C.from_saved(a.saved, contest_id=a.contest or 0)
-    if a.contest:
-        return C.contest(session, a.contest, log=log)
-    if a.entries and a.payouts:
-        return C.by_hand(a.entries, a.fee or 0.0, a.payouts, name=a.name or "by hand")
+        c = C.from_saved(a.saved, contest_id=a.contest or 0)
+    elif a.contest:
+        c = C.contest(session, a.contest, log=log)
+    elif a.entries and a.payouts:
+        c = C.by_hand(a.entries, a.fee or 0.0, a.payouts, name=a.name or "by hand")
+    else:
+        c = None
+    if c is not None:
+        return C.with_lobby(c, a.teams)                               # --teams: the teams in the draft (none: the contest's own, else the config's)
     raise SystemExit("give the contest: --saved NAME (draft.py saved lists them), --contest ID, or --entries N --fee F --payouts '1:2500, 2:1000, 3-5:300'")
 
 
 def add_contest_args(p) -> None:
-    p.add_argument("--seat", type=int, required=True, help="my seat in the lobby, 1-6 (seat 1 picks first)")
+    p.add_argument("--seat", type=int, required=True, help="my seat in the lobby, 1 to the draft's teams (seat 1 picks first)")
+    p.add_argument("--teams", type=int, default=None, help="the teams in the draft (default: the saved contest's own, else config battle_royale.lobby_size)")
     p.add_argument("--contest", type=int, default=None, help="the DraftKings contest id the draft is in")
     p.add_argument("--saved", default=None, help="a saved contest: its key, or a piece of its name (draft.py saved lists them)")
     p.add_argument("--entries", type=int, default=None, help="by hand: the contest's size")
@@ -67,7 +73,7 @@ def money(v) -> str:
 
 def print_board(st: dict, rows: int) -> None:
     c = st["contest"]
-    log(f"draft {st['draft']} · {c['name']} · {c['entries']:,} entries · ${c['fee']:g} · seat {st['seat']} · pick {min(st['k'] + 1, st['n_picks'])} of {st['n_picks']}"
+    log(f"draft {st['draft']} · {c['name']} · {st['lobby']} teams · {c['entries']:,} entries · ${c['fee']:g} · seat {st['seat']} · pick {min(st['k'] + 1, st['n_picks'])} of {st['n_picks']}"
         + (" · over" if st["over"] else f" · on the clock: seat {st['on_clock']}{' (me)' if st['mine'] else ''}"))
     info = st["info"]
     lst = info.get("list")
@@ -144,7 +150,7 @@ def main() -> int:
                 log("no Battle Royale contest on file for this slate: give `new` the contest id (--contest) or type it by hand")
         elif a.cmd == "new":
             rec = B.new(session, dg, a.seat, contest_of(session, a))
-            log(f"draft {rec['id']} started on slate {dg}: seat {rec['seat']}, {rec['contest']['name']} ({rec['contest']['entries']:,} entries, ${rec['contest']['fee']:g})")
+            log(f"draft {rec['id']} started on slate {dg}: seat {rec['seat']} of {rec['contest']['lobby']}, {rec['contest']['name']} ({rec['contest']['entries']:,} entries, ${rec['contest']['fee']:g})")
         elif a.cmd == "pick":
             if a.at:
                 rec = B.replace(session, dg, a.draft, a.at - 1, a.player, outside=a.outside)
@@ -187,7 +193,7 @@ def main() -> int:
                 log(f"{a.forget}: {'forgotten' if C.forget(a.forget) else 'not a saved contest key'}")
             rows = C.saved()
             for r in rows:
-                log(f"{r['key']}  {r['name']:<44} ${r['fee']:g}  {r['entries']:,} entries  1st {money(r['first'])}  pays {r['paid']:,}  (last used {r.get('saved_at') or '?'})")
+                log(f"{r['key']}  {r['name']:<44} {r['lobby']} teams  ${r['fee']:g}  {r['entries']:,} entries  1st {money(r['first'])}  pays {r['paid']:,}  (last used {r.get('saved_at') or '?'})")
             if not rows:
                 log("no saved contest: start a draft with a contest typed by hand (new --entries N --fee F --payouts ...) and it is kept")
         elif a.cmd == "adp":

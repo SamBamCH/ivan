@@ -24,7 +24,7 @@ import numpy as np
 from ivan.core import draft as D
 from ivan.sports.nba import slates as S
 from ivan.sports.nba.draft import records as R
-from ivan.sports.nba.draft.pool import load_pool, settings, spec as _spec
+from ivan.sports.nba.draft.pool import load_pool, settings, spec_of
 from ivan.sports.nba.field.public_field import FIELD_PARAMS_JSON
 
 Log = Callable[[str], None]
@@ -41,17 +41,17 @@ def tau(path: Optional[Path] = None) -> float:
 
 
 def fit(write: bool = True, log: Log = print, path: Optional[Path] = None) -> dict:
-    sp = _spec()
     ll = np.zeros(len(TAUS)); n = 0; drafts = 0; stand_in = 0
-    thirds = [(0, sp.n_picks // 3), (sp.n_picks // 3, 2 * sp.n_picks // 3), (2 * sp.n_picks // 3, sp.n_picks)]
-    by = [np.zeros(len(TAUS)) for _ in thirds]
+    by = [np.zeros(len(TAUS)) for _ in range(3)]
     for dg in S.held():
-        recs = [r for r in R.all_of(int(dg)) if len(r.get("picks") or []) >= sp.lobby_size]
+        recs = [r for r in R.all_of(int(dg)) if len(r.get("picks") or []) >= spec_of(r["contest"]).lobby_size]
         if not recs:
             continue
         sess = S.session(int(dg))
         try:
             for rec in recs:
+                sp = spec_of(rec["contest"])                             # each draft in its own lobby size
+                thirds = [(0, sp.n_picks // 3), (sp.n_picks // 3, 2 * sp.n_picks // 3), (2 * sp.n_picks // 3, sp.n_picks)]
                 pool = load_pool(sess, int(dg), sp, games=rec.get("games"))
                 if not len(pool):
                     continue

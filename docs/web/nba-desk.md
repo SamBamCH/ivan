@@ -606,7 +606,7 @@ draft action is not an edit for the autopilot. Every button is `ivan.sports.nba.
 
 | On the page | Route | Script |
 |---|---|---|
-| **Start draft** (seat 1-6; a **saved contest** from the picker, the contest from the lobby's list, by its DraftKings id, or its entries, fee and payouts typed as `1:2500, 2:1000, 3-5:300`: a contest a draft starts in is saved for the picker) | `POST /draft/new` | `draft.py new --seat N --saved NAME`, `--contest ID` or `--entries N --fee F --payouts "..."` |
+| **Start draft** (**teams**: how many teams the draft has, 2 to 12; empty = the saved contest's own, else config `battle_royale.lobby_size`; seat 1 to that; a **saved contest** from the picker, the contest from the lobby's list, by its DraftKings id, or its entries, fee and payouts typed as `1:2500, 2:1000, 3-5:300`: a contest a draft starts in is saved for the picker) | `POST /draft/new` | `draft.py new --seat N [--teams T] --saved NAME`, `--contest ID` or `--entries N --fee F --payouts "..."` |
 | **forget** beside the saved-contest picker (asks first) | `POST /draft/saved/forget` | `draft.py saved --forget KEY` (`draft.py saved` lists them) |
 | **Find contests in the lobby** | `POST /draft/contests` | `draft.py contests --fetch` |
 | a click on a player's row: he goes to the seat on the clock (the snake order says whose pick it is) | `POST /draft/<id>/pick` (`player` as plain JSON `hx-vals`) | `draft.py pick ID "name"` |
