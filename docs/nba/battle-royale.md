@@ -51,6 +51,11 @@ payout table. `draft/contests.py`:
 - `contest(session, contest_id)`: one contest by id through `data_fetch.contests.ensure_contest` (the table,
   the lobby, then the contest detail) and `fetch_payouts`. It raises with what is missing.
 - `by_hand(entries, fee, "1:2500, 2:1000, 3-5:300")`: the same typed in.
+- `saved()`, `save(contest)`, `forget(key)`, `from_saved(key)`: **every contest a draft is started in is kept**
+  by its shape (name, size, fee, payouts) in `data/nba/draft_contests.json`, so a contest typed by hand once is
+  the **saved contest** picker's on the next night (`draft.py new --saved NAME`, `draft.py saved`). The first
+  read seeds the file from the contests of the drafts already on file. The DraftKings id is the night's own: a
+  saved contest starts with id 0 unless tonight's is given with it.
 
 The draft's record keeps the contest, so nothing is fetched mid-draft.
 
@@ -205,6 +210,7 @@ room's list at its last pick), `created_at`, `updated_at`.
 
 `data/nba/slates/<draft group>/draft_list.json`: the pasted list (`at`, `source`, `adp` by player key).
 `data/nba/models/draft_pick.json`: the fitted `tau` with its range, the picks and drafts behind it.
+`data/nba/draft_contests.json`: the saved contests by shape key (`contest_id`, `name`, `entries`, `fee`, `tiers`, `saved_at`).
 
 ## Config (`config/nba.json` `battle_royale`)
 
@@ -218,6 +224,8 @@ written) · `bankroll_dollars` null (from our results) · `rank_by` "book".
 venv/bin/python scripts/nba/draft.py contests --fetch
 venv/bin/python scripts/nba/draft.py new --seat 3 --contest 187654321
 venv/bin/python scripts/nba/draft.py new --seat 3 --entries 4704 --fee 5 --payouts "1:2500, 2:1000, 3-5:300"
+venv/bin/python scripts/nba/draft.py saved                 # the contests kept from earlier drafts (--forget KEY)
+venv/bin/python scripts/nba/draft.py new --seat 3 --saved "royale"   # a saved contest by its key or a piece of its name
 venv/bin/python scripts/nba/draft.py adp ~/Downloads/DkPreDraftRankings.csv   # the room's list: DraftKings' csv, or a player and his ADP a line (--clear drops it)
 venv/bin/python scripts/nba/draft.py games 2 BOS-NYK LAL-DEN   # draft 2 is over these games (no keys: all; --show)
 venv/bin/python scripts/nba/draft.py news 2 --before 0.6 --move "barnes=out" --move "quickley=14"

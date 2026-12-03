@@ -3,7 +3,9 @@ The Draft view: the Battle Royale draft board of one slate (docs/nba/battle-roya
 ivan.sports.nba.draft.board's, the same functions scripts/nba/draft.py calls:
 
     GET  /draft                  the section: tonight's drafts, the exposure in money, the new-draft form, the open draft's board
-    POST /draft/new              start a draft (seat, a contest id or the contest typed by hand)       draft.py new
+    POST /draft/new              start a draft (seat; a saved contest, a contest id, or the contest    draft.py new [--saved NAME]
+                                 typed by hand, which saves it)
+    POST /draft/saved/forget     drop a saved contest from the picker                                  draft.py saved --forget KEY
     POST /draft/contests         read the lobby for the slate's Battle Royale contests                 draft.py contests --fetch
     POST /draft/night            load tonight's classic slates not held, so every game is on the board    draft.py night
     GET  /draft/{id}/board       one draft's board (fix=K: the next click corrects pick K)             draft.py board ID
@@ -90,7 +92,11 @@ def draft_ctx(dg: int, draft_id: Optional[int] = None, error: Optional[str] = No
             listed = C.listed(session, dg)
         except Exception:   # noqa: BLE001 - a slate file without the contest table yet
             listed = []
-        return dict(draft=dict(drafts=[dict(id=int(r["id"]), seat=int(r["seat"]), picks=len(r["picks"]), over=len(r["picks"]) >= sp.n_picks, contest=r["contest"]) for r in recs],
+        try:
+            kept = C.saved()
+        except Exception:   # noqa: BLE001 - the picker is a convenience
+            kept = []
+        return dict(draft=dict(saved=kept, drafts=[dict(id=int(r["id"]), seat=int(r["seat"]), picks=len(r["picks"]), over=len(r["picks"]) >= sp.n_picks, contest=r["contest"]) for r in recs],
                                ex=ex, listed=listed, st=st, fix=fix, lst=dict(n=len(lst["adp"]), at=str(lst.get("at") or ""), source=str(lst.get("source") or "")) if lst else None, night=_night(dg), open_id=int(rec["id"]) if rec is not None else None, error=error, form=form or {},
                                lobby=sp.lobby_size, n_picks=sp.n_picks, cfg=settings()))
     finally:
@@ -136,23 +142,26 @@ def draft_contests(request: Request):
 
 @slate.post("/draft/new", response_class=HTMLResponse)
 def draft_new(request: Request, seat: int = Form(...), contest_id: str = Form(""), contest_pick: str = Form(""), entries: str = Form(""),
-              fee: str = Form(""), payouts: str = Form(""), name: str = Form("")):
-    """Start a draft: the contest picked from the list, else the id typed, else the size, fee and payouts typed by hand."""
+              fee: str = Form(""), payouts: str = Form(""), name: str = Form(""), saved: str = Form("")):
+    """Start a draft: a saved contest picked, else the contest picked from the lobby's list, else the id typed, else the size,
+    fee and payouts typed by hand (which saves it for next time)."""
     from ivan.sports.nba.draft import board as B
     from ivan.sports.nba.draft import contests as C
     dg = _dg(request)
-    form = dict(seat=seat, contest_id=contest_id, entries=entries, fee=fee, payouts=payouts, name=name)
+    form = dict(seat=seat, contest_id=contest_id, entries=entries, fee=fee, payouts=payouts, name=name, saved=saved)
     session = S.session(dg)
     try:
         cid = (contest_id or contest_pick).strip()
         try:
-            if payouts.strip() and entries.strip():
+            if saved.strip():
+                contest = C.from_saved(saved.strip(), contest_id=int(cid) if cid.isdigit() else 0)
+            elif payouts.strip() and entries.strip():
                 contest = C.by_hand(int(entries.replace(",", "")), float(fee or 0), payouts, name=name.strip() or (f"contest {cid}" if cid else "by hand"),
                                     contest_id=int(cid) if cid.isdigit() else 0)
             elif cid.isdigit():
                 contest = C.contest(session, int(cid), log=lambda m: None)
             else:
-                raise ValueError("pick the contest, give its DraftKings id, or type its size, fee and payouts")
+                raise ValueError("pick a saved contest, give the contest's DraftKings id, or type its size, fee and payouts")
             rec = B.new(session, dg, int(seat), contest)
         except ValueError as e:
             return _section(request, dg, None, str(e), form)
@@ -199,6 +208,15 @@ def draft_pick(request: Request, draft_id: int, player: str = Form(...), outside
     finally:
         session.close()
     return _board(request, dg, draft_id, err)
+
+
+@slate.post("/draft/saved/forget", response_class=HTMLResponse)
+def draft_saved_forget(request: Request, saved: str = Form("")):
+    """Drop a saved contest from the picker (the drafts started in it keep their own copy)."""
+    from ivan.sports.nba.draft import contests as C
+    dg = _dg(request)
+    err = None if (saved.strip() and C.forget(saved.strip())) else "pick the saved contest to forget"
+    return _section(request, dg, None, err)
 
 
 @slate.post("/draft/list", response_class=HTMLResponse)

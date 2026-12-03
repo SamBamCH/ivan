@@ -41,14 +41,19 @@
       <form class="dr-new" hx-post="{{ root }}/draft/new" hx-target="#draft-sec" hx-swap="innerHTML">
         <label title="my seat in the lobby: seat 1 picks first, the order turns round every round">seat
           <select name="seat">{% for i in range(1, d.lobby + 1) %}<option value="{{ i }}" {% if d.form.seat == i %}selected{% endif %}>{{ i }}</option>{% endfor %}</select></label>
+        {% if d.saved %}<label title="the contests drafts were started in before (a contest typed by hand is saved when its draft starts): pick one and Start draft; the fields to the right are not needed"><b>saved contest</b>
+          <select name="saved"><option value="">…</option>{% for c in d.saved %}<option value="{{ c.key }}" {% if d.form.saved == c.key %}selected{% endif %}>{{ c.name }} · ${{ '%g'|format(c.fee) }} · {{ '{:,}'.format(c.entries) }} entries · 1st ${{ '{:,.0f}'.format(c.first) }} · pays {{ '{:,}'.format(c.paid) }}</option>{% endfor %}</select></label>
+          <button type="button" class="x" hx-post="{{ root }}/draft/saved/forget" hx-include="closest form" hx-target="#draft-sec" hx-swap="innerHTML" hx-confirm="Forget the saved contest picked in the list? Drafts already started in it keep their own copy." title="drop the picked contest from this list (scripts/nba/draft.py saved --forget KEY)">forget</button>
+          <span class="muted">or</span>{% endif %}
         {% if d.listed %}<label title="the Battle Royale contests on file for this slate">contest
           <select name="contest_pick"><option value="">by id or by hand…</option>{% for c in d.listed %}<option value="{{ c.contest_id }}">{{ c.name }} · ${{ '%g'|format(c.fee) }} · {{ '{:,}'.format(c.entries) }} entries</option>{% endfor %}</select></label>{% endif %}
-        <label title="the contest's id on DraftKings (the number in its address): its size, fee and payouts are fetched">contest id <input name="contest_id" value="{{ d.form.contest_id or '' }}" size="11" inputmode="numeric"></label>
+        <label title="the contest's id on DraftKings (the number in its address): its size, fee and payouts are fetched. With a saved contest picked it is only recorded as tonight's id">contest id <input name="contest_id" value="{{ d.form.contest_id or '' }}" size="11" inputmode="numeric"></label>
         <span class="muted">or by hand:</span>
+        <label title="what the saved-contest picker will call it">name <input name="name" value="{{ d.form.name or '' }}" size="18" placeholder="Battle Royale $20"></label>
         <label>entries <input name="entries" value="{{ d.form.entries or '' }}" size="6" inputmode="numeric"></label>
         <label>fee $ <input name="fee" value="{{ d.form.fee or '' }}" size="4"></label>
         <label title="rank or rank range : prize, e.g. 1:2500, 2:1000, 3-5:300, 6-20:60">payouts <input name="payouts" value="{{ d.form.payouts or '' }}" size="34" placeholder="1:2500, 2:1000, 3-5:300, 6-20:60"></label>
-        <button class="primary" title="start the draft and open its board (scripts/nba/draft.py new)">Start draft</button>
+        <button class="primary" title="start the draft and open its board; a contest typed by hand is saved for next time (scripts/nba/draft.py new)">Start draft</button>
       </form>
       <form class="dr-new" style="margin-top:6px" hx-post="{{ root }}/draft/contests" hx-target="#draft-sec" hx-swap="innerHTML">
         <button title="read the DraftKings lobby for this slate's Battle Royale contests (name or game type holds '{{ d.cfg.contest_match }}'; scripts/nba/draft.py contests --fetch; free)">Find contests in the lobby</button>

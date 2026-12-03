@@ -9,13 +9,20 @@ that contest's real size and payout table (ivan.core.draft.build_field).
     contest(session, contest_id)    one contest by id as ivan.core.draft.Contest: its row (data_fetch.contests.ensure_contest:
                                     the table, the lobby, the contest detail) and its payout table (fetch_payouts)
     by_hand(entries, fee, text)     the same typed by hand when DraftKings' endpoints do not give it: "1:2500, 2:1000, 3-5:300"
+    saved() / save(c) / forget(k)   the contests kept for the next night (data/nba/draft_contests.json): every contest a draft
+                                    is started in is saved by its shape (name, size, fee, payouts), so one typed by hand once
+                                    is picked from a list afterwards. from_saved(k) gives it back as a Contest
 
 A draft's record keeps the contest it was started with (to_dict / from_dict), so the board never waits on DraftKings mid-draft.
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
@@ -130,6 +137,82 @@ def by_hand(entries: int, fee: float, payouts: str, name: str = "", contest_id: 
     if tiers[-1][1] > int(entries):
         raise ValueError(f"the payouts reach rank {tiers[-1][1]:,} but the contest holds {int(entries):,}")
     return D.Contest(contest_id=int(contest_id or 0), name=str(name or "by hand"), entries=int(entries), fee=float(fee), tiers=tiers)
+
+
+# ----------------------------------------------------------------------------- the contests kept from night to night
+def saved_path() -> Path:
+    return Path(S.SLATES_DIR).parent / "draft_contests.json"
+
+
+def shape_key(c: D.Contest) -> str:
+    """A saved contest's handle: its name, size, fee and payouts (the DraftKings id changes every night, the shape does not)."""
+    return hashlib.sha1(json.dumps([c.name.strip().lower(), int(c.entries), round(float(c.fee), 2), [list(t) for t in c.tiers]]).encode()).hexdigest()[:10]
+
+
+def _seed() -> dict:
+    """The contests of the drafts already on file, the first time the list is read."""
+    from ivan.sports.nba.draft import records as R
+    out: dict = {}
+    for dg in S.held():
+        for rec in R.all_of(int(dg)):
+            try:
+                c = from_dict(rec["contest"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            out.setdefault(shape_key(c), dict(to_dict(c), saved_at=str(rec.get("created_at") or "")))
+    return out
+
+
+def _read() -> dict:
+    p = saved_path()
+    try:
+        return dict(json.loads(p.read_text()))
+    except (OSError, ValueError):
+        return _seed() if not p.exists() else {}
+
+
+def _write(rows: dict) -> None:
+    p = saved_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(rows, indent=1))
+    os.replace(tmp, p)
+
+
+def saved() -> List[dict]:
+    """The kept contests, the last used first: {key, contest_id, name, entries, fee, tiers, first (the top prize), paid (places), saved_at}."""
+    out = []
+    for k, d in _read().items():
+        tiers = d.get("tiers") or []
+        out.append(dict(d, key=k, first=float(tiers[0][2]) if tiers else 0.0, paid=max((int(t[1]) for t in tiers), default=0)))
+    return sorted(out, key=lambda r: str(r.get("saved_at") or ""), reverse=True)
+
+
+def save(c: D.Contest) -> str:
+    """Keep the contest (or move it to the top when its shape is already kept). Returns its key."""
+    rows = _read()
+    k = shape_key(c)
+    rows[k] = dict(to_dict(c), saved_at=datetime.now().isoformat(timespec="seconds"))
+    _write(rows)
+    return k
+
+
+def forget(k: str) -> bool:
+    rows = _read()
+    had = rows.pop(str(k), None) is not None
+    _write(rows)                                                      # written even when nothing went: the seed is then on file
+    return had
+
+
+def from_saved(k: str, contest_id: int = 0) -> D.Contest:
+    """A kept contest by its key, or by a piece of its name when one contest holds it. contest_id: tonight's DraftKings id for
+    it (the kept one is last time's)."""
+    rows = saved()
+    hit = [r for r in rows if r["key"] == str(k)] or [r for r in rows if str(k).strip().lower() in str(r["name"]).lower()]
+    if len(hit) != 1:
+        raise ValueError(f"'{k}' is {'no' if not hit else len(hit)} saved contest{'' if len(hit) == 1 else 's'} (saved: {', '.join(r['name'] for r in rows) or 'none'})")
+    c = from_dict(hit[0])
+    return D.Contest(contest_id=int(contest_id or 0), name=c.name, entries=c.entries, fee=c.fee, tiers=c.tiers)
 
 
 def to_dict(c: D.Contest) -> dict:

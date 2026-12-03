@@ -8,6 +8,8 @@ docs/web/nba-desk.md). Both call ivan.sports.nba.draft.board.
     scripts/nba/draft.py contests [--fetch]                       # the Battle Royale contests on file for the slate (--fetch: read the lobby first)
     scripts/nba/draft.py new --seat 3 --contest 187654321         # start a draft from seat 3 in that DraftKings contest
     scripts/nba/draft.py new --seat 3 --entries 4704 --fee 5 --payouts "1:2500, 2:1000, 3-5:300, 6-20:60"   # the contest typed by hand
+    scripts/nba/draft.py saved                                    # the contests kept from earlier drafts (a contest typed by hand is saved when its draft starts)
+    scripts/nba/draft.py new --seat 3 --saved "royale"            # start a draft in a saved contest (its key, or a piece of its name); --forget KEY drops one
     scripts/nba/draft.py pick 2 "jokic"                           # in draft 2 the player goes to whoever is on the clock
     scripts/nba/draft.py pick 2 "Some Player" --outside           # a player of a game no held slate covers: taken, not in the pool
     scripts/nba/draft.py pick 2 "murray" --at 9                   # correct pick 9 in place (a click that went to the wrong row)
@@ -39,17 +41,20 @@ def log(m: str) -> None:
 
 
 def contest_of(session, a):
-    """--contest ID (DraftKings), else --entries / --fee / --payouts typed by hand."""
+    """--saved NAME (a contest kept from an earlier draft), else --contest ID (DraftKings), else --entries / --fee / --payouts typed by hand."""
+    if getattr(a, "saved", None):
+        return C.from_saved(a.saved, contest_id=a.contest or 0)
     if a.contest:
         return C.contest(session, a.contest, log=log)
     if a.entries and a.payouts:
         return C.by_hand(a.entries, a.fee or 0.0, a.payouts, name=a.name or "by hand")
-    raise SystemExit("give the contest: --contest ID, or --entries N --fee F --payouts '1:2500, 2:1000, 3-5:300'")
+    raise SystemExit("give the contest: --saved NAME (draft.py saved lists them), --contest ID, or --entries N --fee F --payouts '1:2500, 2:1000, 3-5:300'")
 
 
 def add_contest_args(p) -> None:
     p.add_argument("--seat", type=int, required=True, help="my seat in the lobby, 1-6 (seat 1 picks first)")
     p.add_argument("--contest", type=int, default=None, help="the DraftKings contest id the draft is in")
+    p.add_argument("--saved", default=None, help="a saved contest: its key, or a piece of its name (draft.py saved lists them)")
     p.add_argument("--entries", type=int, default=None, help="by hand: the contest's size")
     p.add_argument("--fee", type=float, default=None, help="by hand: the entry fee")
     p.add_argument("--payouts", default=None, help="by hand: '1:2500, 2:1000, 3-5:300'")
@@ -115,6 +120,7 @@ def main() -> int:
     sub.add_parser("exposure")
     p = sub.add_parser("delete"); p.add_argument("draft", type=int)
     p = sub.add_parser("sim"); add_contest_args(p); p.add_argument("--seed", type=int, default=0)
+    p = sub.add_parser("saved"); p.add_argument("--forget", default=None, metavar="KEY", help="drop this saved contest")
     p = sub.add_parser("adp"); p.add_argument("file", nargs="?", default=None, help="a text file: one player a line, his name and his ADP ('-': stdin)")
     p.add_argument("--clear", action="store_true", help="drop the list on file (the public number orders the room)")
     p = sub.add_parser("games"); p.add_argument("draft", type=int); p.add_argument("keys", nargs="*", help="game keys (BOS-NYK); none: every game of the night")
@@ -176,6 +182,14 @@ def main() -> int:
                 log(f"{r['name']:<26} {r['team']:<4} {r['n']:>6} {r['share']:>6.0%} {money(r['fees']):>9} {money(r['ev']):>9}{'' if r['in_pool'] else '  (not in the pool now)'}")
         elif a.cmd == "delete":
             log(f"draft {a.draft} {'deleted' if B.delete(dg, a.draft) else 'was not on file'}")
+        elif a.cmd == "saved":
+            if a.forget:
+                log(f"{a.forget}: {'forgotten' if C.forget(a.forget) else 'not a saved contest key'}")
+            rows = C.saved()
+            for r in rows:
+                log(f"{r['key']}  {r['name']:<44} ${r['fee']:g}  {r['entries']:,} entries  1st {money(r['first'])}  pays {r['paid']:,}  (last used {r.get('saved_at') or '?'})")
+            if not rows:
+                log("no saved contest: start a draft with a contest typed by hand (new --entries N --fee F --payouts ...) and it is kept")
         elif a.cmd == "adp":
             if a.clear:
                 log("list cleared" if B.set_list(dg, "")["cleared"] else "no list was on file")

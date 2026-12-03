@@ -99,7 +99,12 @@ def field_of(dg: int, pool: D.Pool, contest: D.Contest, sp: Optional[D.DraftSpec
 # ----------------------------------------------------------------------------- the draft's record
 def new(session, dg: int, seat: int, contest: D.Contest) -> dict:
     with LOCK:
-        return R.create(int(dg), int(seat), C.to_dict(contest), _spec().lobby_size)
+        rec = R.create(int(dg), int(seat), C.to_dict(contest), _spec().lobby_size)
+        try:
+            C.save(contest)                                           # kept for the next night's picker
+        except OSError:
+            pass
+        return rec
 
 
 def _record(dg: int, draft_id: int) -> dict:

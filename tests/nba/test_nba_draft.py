@@ -301,3 +301,22 @@ def test_the_rankings_csv_is_read_by_its_headers(slate):
     pool = P.load_pool(slate, DG)
     assert pool.pos[pool.index()["bbb player0"]] == 1.4 and pool.pos[pool.index()["ccc player5"]] == 3.0
 
+
+def test_a_contest_is_saved_when_its_draft_starts_and_picked_afterwards(slate):
+    assert C.saved() == []
+    c = C.by_hand(4116, 20, "1:20000, 2:7500, 3-10:500", name="NBA Battle Royale $20", contest_id=111)
+    one = B.new(slate, DG, 2, c)
+    kept = C.saved()
+    assert len(kept) == 1 and kept[0]["name"] == "NBA Battle Royale $20" and kept[0]["first"] == 20000.0 and kept[0]["paid"] == 10
+    B.new(slate, DG, 3, c)                                             # the same shape again: still one
+    B.new(slate, DG, 1, C.by_hand(900, 5, PAYOUTS, name="small one"))
+    assert [r["name"] for r in C.saved()] == ["small one", "NBA Battle Royale $20"] or len(C.saved()) == 2
+    again = C.from_saved("royale", contest_id=222)                     # by a piece of its name; tonight's id
+    assert again.contest_id == 222 and again.entries == 4116 and again.tiers == c.tiers and C.from_saved(kept[0]["key"]).contest_id == 0
+    with pytest.raises(ValueError):
+        C.from_saved("nothing like it")
+    assert C.forget(kept[0]["key"]) and [r["name"] for r in C.saved()] == ["small one"] and not C.forget("nope")
+    C.saved_path().unlink()                                            # no file: the list is seeded from the drafts on file
+    assert {r["name"] for r in C.saved()} == {"small one", "NBA Battle Royale $20"}
+    assert R.load(DG, one["id"])["contest"]["contest_id"] == 111
+

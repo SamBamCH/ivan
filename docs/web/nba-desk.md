@@ -589,7 +589,8 @@ draft action is not an edit for the autopilot. Every button is `ivan.sports.nba.
 
 | On the page | Route | Script |
 |---|---|---|
-| **Start draft** (seat 1-6; the contest from the list, by its DraftKings id, or its entries, fee and payouts typed as `1:2500, 2:1000, 3-5:300`) | `POST /draft/new` | `draft.py new --seat N --contest ID` or `--entries N --fee F --payouts "..."` |
+| **Start draft** (seat 1-6; a **saved contest** from the picker, the contest from the lobby's list, by its DraftKings id, or its entries, fee and payouts typed as `1:2500, 2:1000, 3-5:300`: a contest a draft starts in is saved for the picker) | `POST /draft/new` | `draft.py new --seat N --saved NAME`, `--contest ID` or `--entries N --fee F --payouts "..."` |
+| **forget** beside the saved-contest picker (asks first) | `POST /draft/saved/forget` | `draft.py saved --forget KEY` (`draft.py saved` lists them) |
 | **Find contests in the lobby** | `POST /draft/contests` | `draft.py contests --fetch` |
 | a click on a player's row: he goes to the seat on the clock (the snake order says whose pick it is) | `POST /draft/<id>/pick` (`player` as plain JSON `hx-vals`) | `draft.py pick ID "name"` |
 | **not listed** box + **Taken**: a drafted player who is not in the table (his game is on no held slate) | `POST /draft/<id>/pick` with `outside=1` | `draft.py pick ID "name" --outside` |
@@ -597,7 +598,7 @@ draft action is not an edit for the autopilot. Every button is `ivan.sports.nba.
 | a filled cell of the draft grid, then a player: that pick is corrected in place, the others stand | `GET /draft/<id>/board?fix=K`, `POST /draft/<id>/pick` with `at=K` | `draft.py pick ID "name" --at K` |
 | **Load every game tonight** (shown when the lobby lists a classic slate of the day this machine does not hold; a job) | `POST /draft/night` | `draft.py night` (`--odds` fetches their props too) |
 | the board itself | `GET /draft/<id>/board` | `draft.py board ID` |
-| **#n** in Tonight's drafts opens that draft; **✕** removes one with no pick | `GET /draft?draft=<id>`, `POST /draft/<id>/delete` | `draft.py list`, `draft.py delete ID` |
+| **#n** in Tonight's drafts opens that draft; **✕** removes a draft (one with picks asks first: its team leaves the exposure and the book, its picks the pick model's fit) | `GET /draft?draft=<id>`, `POST /draft/<id>/delete` | `draft.py list`, `draft.py delete ID` |
 | Tonight's drafts and Exposure (read again after every pick) | `GET /draft/exposure` | `draft.py exposure` |
 | **The room's list (ADP)**: **Upload the ADP csv** (DraftKings' rankings download; read as soon as it is chosen), or the room's table pasted + **Save pasted list** (an empty box clears the list on file) | `POST /draft/list` (`file` multipart, or `text`) | `draft.py adp FILE` (`--clear`) |
 | **Games** boxes + **Set games** (the draft's panel): the games this draft is over | `POST /draft/<id>/games` (`games` repeated) | `draft.py games ID KEYS` |
