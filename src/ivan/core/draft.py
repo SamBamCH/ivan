@@ -8,21 +8,27 @@ among all of them. A team scores its best legal set of counted seats in each wor
 counted, so whoever scores least among those that can be left out is the bench that night).
 
     DraftSpec, Seat          the format: lobby size and the seats (count, the positions each takes, counted or not)
-    Pool                     the players: names, seat mask, our mean, the public's number, the draws S (worlds x players)
+    Pool                     the players: names, seat mask, our mean, the public's number, the draws S (worlds x players), and
+                             the room's list (`pos`: the position each player has on the list the drafters see, DraftKings'
+                             ADP; `pos_before`: the list the pods that drafted before some news went by)
     Contest                  the tournament a draft is in: entries, fee, the payout table by rank
-    PickNoise                how a drafter sees the public number: the ownership field's noise (a provider's followers and
-                             the rest), one view per drafter for the whole draft
-    simulate(...)            the draft rolled forward in many lobbies at once: every other seat takes the best player by its
-                             view that its roster can still seat, one seat (mine) the best by our mean
+    PickModel                how a drafter picks: from the room's list, P(take i) ~ position_i ^ (-1 / tau) among the players
+                             his roster can still seat (tight at the top of the list, loose down it). pick_loglik fits tau
+                             to recorded drafts
+    simulate(...)            the draft rolled forward in many lobbies at once: every other seat by the pick model, one seat
+                             (mine) the best by our mean
     team_scores(...)         rosters -> points per world (best legal counted set)
-    build_field(...)         lobbies drafted by the pick model, scored in every world, read at the contest's real size: per
-                             world the score each payout tier needs. What a team is paid is then a lookup (Field.value)
+    build_field(...)         pods drafted by the pick model (a share of them on the earlier list), scored in every world: the
+                             contest's other teams as a sample. A team with a share p of that sample above it has
+                             Binomial(entries - 1, p) teams above it in the contest; its pay is the prize table averaged
+                             over that rank (Field.payout), a tie sharing the places it covers
     rank_candidates(...)     each candidate taken at my next pick, the rest of the draft rolled forward (the same noise for
                              every candidate), my finished team's expected payout: the board's order
+    book_value(...)          the same teams as one book with the teams I already hold: what a team adds in certain dollars
+                             (log utility on a bankroll), so a team that wins in the worlds my others win in is worth less
 
-The pick model is the ownership field's noise applied to a draft, unchecked against real drafts until some are on file (the sport's draft records keep every pick for that), and the
-ranking has no backtest: it is the contest sim's logic (payout by rank against a simulated field, over the same worlds
-the lineups are simulated on) applied to a draft.
+The ranking has no backtest: it is the contest sim's logic (payout by rank against a simulated field, over the same worlds
+the lineups are simulated on) applied to a draft. The pick model's one number is fitted to the drafts on file.
 """
 from __future__ import annotations
 
@@ -116,6 +122,10 @@ class Pool:
     public: np.ndarray               # [P] what the other drafters rank by
     S: np.ndarray                    # [W, P] the draws
     meta: List[dict] = field(default_factory=list)       # per player: team, position, ... (the board's columns)
+    adp: Optional[np.ndarray] = None                     # [P] the room's own list as read (DraftKings' ADP), nan = not on it
+    pos: Optional[np.ndarray] = None                     # [P] his position on the list drafters see now (inf: cannot be drafted
+                                                         # now); None: list_positions(public, adp)
+    pos_before: Optional[np.ndarray] = None              # [P] the list the pods that drafted before the news went by; None: pos
 
     def __len__(self) -> int:
         return len(self.names)
@@ -156,56 +166,58 @@ def _start(spec: DraftSpec, pool: Pool, picks: Sequence[int], n: int, hall: _Hal
     return avail, cnt, rosters
 
 
+def list_positions(public: np.ndarray, adp: Optional[np.ndarray] = None) -> np.ndarray:
+    """[P] the room's list as positions (1 = first): the ADP where a player has one; the players without one follow the last
+    of those, in the public number's order. No ADP at all: the public number's order."""
+    public = np.asarray(public, dtype=float)
+    P = len(public)
+    adp = np.full(P, np.nan) if adp is None else np.asarray(adp, dtype=float)
+    has = np.isfinite(adp) & (adp > 0)
+    pos = np.empty(P, dtype=float)
+    pos[has] = adp[has]
+    rest = np.where(~has)[0]
+    order = rest[np.argsort(-public[rest], kind="stable")]
+    pos[order] = (float(adp[has].max()) if has.any() else 0.0) + 1.0 + np.arange(len(order))
+    return pos
+
+
+def pool_pos(pool: "Pool", before: bool = False) -> np.ndarray:
+    """The list a drafter sees: now, or (before) as the pods that drafted before the news saw it."""
+    if before and pool.pos_before is not None:
+        return np.asarray(pool.pos_before, dtype=float)
+    return np.asarray(pool.pos, dtype=float) if pool.pos is not None else list_positions(pool.public, pool.adp)
+
+
 @dataclass(frozen=True)
-class PickNoise:
+class PickModel:
     """
-    How one drafter sees the public number: the ownership field's two groups (the sport's field sampler; NBA:
-    ivan.sports.nba.field.model.simulate_field and its fitted file). A drafter is drawn once and keeps his view for the
-    whole draft:
-        follows a provider (share optimizer_share)   view_i = public_i x (1 + d_ki + sigma_personal x e_i), provider k one of
-                                                     `providers`, d_k ~ N(0, sigma_provider) per player, shared by its followers
-        on his own (the rest)                        view_i = public_i x (1 + sigma_casual x e_i)
+    How a drafter picks. The room shows one list (DraftKings sorts it by ADP) and a drafter takes from near its top: among
+    the players his roster can still seat, P(take i) ~ position_i ^ (-1 / tau). Drawn fresh at every pick (a Gumbel on
+    -log(position) / tau). The noise is in the log of the position, so the first picks are nearly fixed (the second on the
+    list against the first: 2 ^ (-1 / tau), 1 in 17 at tau 0.25) and the last rounds are loose (the 40th against the 36th:
+    2 in 3). tau 0: the list exactly.
     """
-    optimizer_share: float = 0.5
-    sigma_provider: float = 0.04
-    sigma_personal: float = 0.06
-    sigma_casual: float = 0.45
-    providers: int = 3
+    tau: float = 0.25
 
-    @classmethod
-    def from_params(cls, d: dict) -> "PickNoise":
-        base = cls()
-        return cls(**{k: type(getattr(base, k))(d[k]) for k in ("optimizer_share", "sigma_provider", "sigma_personal", "sigma_casual", "providers")
-                      if d.get(k) is not None})
-
-    def provider_draw(self, P: int, rng: np.random.Generator) -> np.ndarray:
-        """[providers, P]: each provider's lean on each player. Drawn once for a slate (the field and every rollout read the same)."""
-        return (self.sigma_provider * rng.standard_normal((max(1, int(self.providers)), int(P)))).astype(np.float32)
-
-    def views(self, public: np.ndarray, prov: np.ndarray, n: int, rng: np.random.Generator) -> np.ndarray:
-        """[n, P] float32: n drafters' views of the public number."""
-        P = len(public)
-        e = rng.standard_normal((n, P), dtype=np.float32)
-        follows = rng.random(n) < self.optimizer_share
-        k = rng.integers(0, prov.shape[0], size=n)
-        rel = np.where(follows[:, None], prov[k] + np.float32(self.sigma_personal) * e, np.float32(self.sigma_casual) * e)
-        return (np.asarray(public, dtype=np.float32)[None, :] * (1.0 + rel)).astype(np.float32)
+    def utility(self, pos: np.ndarray) -> np.ndarray:
+        pos = np.asarray(pos, dtype=float)
+        u = -np.log(np.maximum(np.where(np.isfinite(pos), pos, 1.0), 0.5)) / max(float(self.tau), 1e-6)
+        return np.where(np.isfinite(pos), u, NEG).astype(np.float64)
 
 
-def simulate(spec: DraftSpec, pool: Pool, picks: Sequence[int], n: int, rng: np.random.Generator, *, noise: Optional[PickNoise] = None,
-             prov: Optional[np.ndarray] = None, my_seat: Optional[int] = None, forced: Optional[np.ndarray] = None,
+def simulate(spec: DraftSpec, pool: Pool, picks: Sequence[int], n: int, rng: np.random.Generator, *, model: Optional[PickModel] = None,
+             pos: Optional[np.ndarray] = None, my_seat: Optional[int] = None, forced: Optional[np.ndarray] = None,
              forced_at: Optional[int] = None, until: Optional[int] = None, repeat: int = 1, skip: Optional[int] = None):
     """
     The draft from `picks` (player index per pick made so far, -1 = a player outside the pool) rolled forward in n lobbies.
-    Every seat is a drafter with one view of the public number (PickNoise.views, drawn once per lobby and seat) who takes the
-    best available player by it that his roster can still seat; `my_seat` takes the best by our mean instead. A seat's view
-    is drawn fresh here: the picks it has already made in the real draft do not inform it. forced [n] at pick forced_at: that
-    lobby's pick there is that player (he is held back from the seats before it). `repeat`: the views are drawn for
-    n / repeat lobbies and repeated, so lobby i and i + n/repeat... share them (the same draft around every candidate). Stops
-    before pick `until`; pick `skip` is not made (a hole). Returns (rosters [n, seats, rounds] with -1 for a hole, taken [n, P]: the pick each player went at,
+    Every seat picks by the pick model off the list `pos` (default: the pool's list now) among the players his roster can
+    still seat; `my_seat` takes the best by our mean instead. forced [n] at pick forced_at: that lobby's pick there is that
+    player (he is held back from the seats before it). `repeat`: the noise is drawn for n / repeat lobbies and repeated, so
+    lobby i and i + n/repeat... share it (the same draft around every candidate). Stops before pick `until`; pick `skip` is
+    not made (a hole). Returns (rosters [n, seats, rounds] with -1 for a hole, taken [n, P]: the pick each player went at,
     n_picks when he did not).
     """
-    noise = noise or PickNoise()
+    model = model or PickModel()
     hall = _Hall(spec, counted_only=False)
     avail, cnt, rosters = _start(spec, pool, picks, n, hall)
     P = len(pool)
@@ -213,15 +225,15 @@ def simulate(spec: DraftSpec, pool: Pool, picks: Sequence[int], n: int, rng: np.
     rows = np.arange(n)
     repeat = max(1, int(repeat))
     base = n // repeat
+    pos = pool_pos(pool) if pos is None else np.asarray(pos, dtype=float)
+    on = np.isfinite(pos)                                             # who can be drafted at all on this list
+    util = model.utility(pos).astype(np.float32)
     if forced is not None:
         forced = np.asarray(forced, dtype=np.int64)
         avail[rows, forced] = False                                   # nobody else takes him before the pick he is forced at
-    if prov is None:
-        prov = noise.provider_draw(P, rng)
     end = spec.n_picks if until is None else min(spec.n_picks, int(until))
-    L = spec.lobby_size
-    view = noise.views(pool.public, prov, base * L, rng).reshape(base, L, P) if end > len(picks) else None
     ours = np.asarray(pool.ours, dtype=np.float32)
+    exact = float(model.tau) <= 0.0
     for k in range(len(picks), end):
         seat = spec.seat_of_pick(k)
         if k == skip:
@@ -230,13 +242,14 @@ def simulate(spec: DraftSpec, pool: Pool, picks: Sequence[int], n: int, rng: np.
             choice = forced.copy()
             ok = np.ones(n, dtype=bool)
         else:
-            allowed = avail & hall.can_add(cnt[:, seat])[:, pool.mask]
+            allowed = avail & on[None, :] & hall.can_add(cnt[:, seat])[:, pool.mask]
             if seat == my_seat:
                 u = np.broadcast_to(ours, (n, P))
+            elif exact:
+                u = np.broadcast_to(-pos.astype(np.float32), (n, P))
             else:
-                u = view[:, seat]
-                if repeat > 1:
-                    u = np.tile(u, (repeat, 1))
+                g = rng.gumbel(size=(base, P)).astype(np.float32)
+                u = util[None, :] + (np.tile(g, (repeat, 1)) if repeat > 1 else g)
             u = np.where(allowed, u, NEG)
             choice = u.argmax(1)
             ok = allowed[rows, choice]
@@ -246,6 +259,39 @@ def simulate(spec: DraftSpec, pool: Pool, picks: Sequence[int], n: int, rng: np.
         rosters[r, seat, k // spec.lobby_size] = c
         taken[r, c] = k
     return rosters, taken
+
+
+def pick_one(spec: DraftSpec, pool: Pool, picks: Sequence[int], seat: int, model: PickModel, rng: np.random.Generator) -> int:
+    """One pick of the pick model for the seat on the clock (a mock draft's other seats). -1: nobody it can take."""
+    pos = pool_pos(pool)
+    ok = legal(spec, pool, picks, seat)
+    if not ok.any():
+        return -1
+    u = model.utility(pos) + (rng.gumbel(size=len(pool)) if model.tau > 0 else -1e-9 * pos)
+    return int(np.where(ok, u, NEG).argmax())
+
+
+def pick_loglik(spec: DraftSpec, pool: Pool, picks: Sequence[int], taus: Sequence[float], skip_seat: Optional[int] = None,
+                pos: Optional[np.ndarray] = None) -> Tuple[np.ndarray, int]:
+    """The recorded picks of one draft under the pick model, for each tau: (sum of log P(the pick made | the players that seat
+    could take) [len(taus)], the picks counted). `skip_seat`: a seat left out (mine: I do not draft off the list). A pick
+    outside the pool (-1) is not counted."""
+    pos = pool_pos(pool) if pos is None else np.asarray(pos, dtype=float)
+    base = -np.log(np.maximum(np.where(np.isfinite(pos), pos, 1.0), 0.5))
+    taus = np.asarray(list(taus), dtype=float)
+    ll = np.zeros(len(taus)); n = 0
+    for k, i in enumerate(picks):
+        seat = spec.seat_of_pick(k)
+        if i is None or i < 0 or seat == skip_seat or not np.isfinite(pos[i]):
+            continue
+        ok = legal(spec, pool, picks[:k], seat)
+        if not ok[i]:
+            continue
+        u = base[None, ok] / taus[:, None]
+        m = u.max(1, keepdims=True)
+        ll += base[i] / taus - (m[:, 0] + np.log(np.exp(u - m).sum(1)))
+        n += 1
+    return ll, n
 
 
 # ----------------------------------------------------------------------------- scoring
@@ -280,72 +326,106 @@ def team_scores(spec: DraftSpec, pool: Pool, rosters: np.ndarray, chunk: int = 5
 
 @dataclass
 class Field:
-    """The tournament as a lookup: thr [W, K] the score tier k needs in world w, step [K] what reaching it adds."""
+    """
+    The contest's other teams as a sample: asc [W, F] the simulated teams' scores in each world, lowest first. A team with g
+    of the F above it has rank 1 + Binomial(entries - 1, (g + 0.5) / (F + 1)) in the contest; the tables below are that
+    rank's expected prize and chances, by g. A team level with t simulated teams shares the places g .. g + t (the table
+    averaged over them: DraftKings splits tied places).
+    """
     contest: Contest
-    thr: np.ndarray
-    step: np.ndarray
-    cash: np.ndarray                 # [W] the score that cashes
-    top: np.ndarray                  # [W] the score of the top 1%
-    first: np.ndarray                # [W] the simulated field's best score
-    p_first: float                   # the chance a team that beats the simulated field is first of the real one
-    adp: np.ndarray                  # [P] mean pick in the simulated lobbies (n_picks when undrafted)
-    drafted: np.ndarray              # [P] share of lobbies he was drafted in
+    asc: np.ndarray                  # [W, F] float32, each world sorted, to 0.01
+    pay: np.ndarray                  # [F + 1] expected prize with g simulated teams above
+    p_cash: np.ndarray               # [F + 1] chance of a paid place
+    p_top: np.ndarray                # [F + 1] chance of the top 1%
+    p_first: np.ndarray              # [F + 1] chance of first
+    cash: np.ndarray                 # [W] about the score that cashes
+    first: np.ndarray                # [W] about the score that wins
+    adp: np.ndarray                  # [P] mean pick in the simulated pods (n_picks + 1 when undrafted)
+    drafted: np.ndarray              # [P] share of pods he was drafted in
+    own: np.ndarray                  # [P] share of the contest's teams that hold him (drafted / lobby size)
     n_teams: int = 0
-    noise: Optional[PickNoise] = None        # the drafters the field was drawn with, and their providers' leans: the rollouts
-    prov: Optional[np.ndarray] = None        # of rank_candidates read the same
+    distinct: int = 0                # different teams among them
+    before: float = 0.0              # the share of the pods drafted on the earlier list
+    model: Optional[PickModel] = None
+
+    def above(self, scores: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        """scores [W, T] -> (hi, lo) [W, T]: the simulated teams strictly above, and above or level."""
+        sc = np.round(np.asarray(scores, dtype=np.float32), 2)
+        F = self.asc.shape[1]
+        hi = np.empty(sc.shape, dtype=np.int64); lo = np.empty(sc.shape, dtype=np.int64)
+        for w in range(sc.shape[0]):
+            hi[w] = F - np.searchsorted(self.asc[w], sc[w], side="right")
+            lo[w] = F - np.searchsorted(self.asc[w], sc[w], side="left")
+        return hi, lo
+
+    @staticmethod
+    def _read(table: np.ndarray, hi: np.ndarray, lo: np.ndarray) -> np.ndarray:
+        cum = np.concatenate([[0.0], np.cumsum(table, dtype=np.float64)])
+        return (cum[lo + 1] - cum[hi]) / (lo - hi + 1)
 
     def payout(self, scores: np.ndarray) -> np.ndarray:
-        """scores [W, T] -> [W, T] float32: what each team is paid in each world."""
-        pay = np.zeros(scores.shape, dtype=np.float32)
-        for k, s in enumerate(self.step):                              # tier by tier: worlds x teams at a time, never x tiers
-            if s:
-                pay += np.float32(s) * (scores >= self.thr[:, k:k + 1])
-        return pay
+        """scores [W, T] -> [W, T] float32: what each team is paid in each world (expected over its rank in the contest)."""
+        return self._read(self.pay, *self.above(scores)).astype(np.float32)
 
     def value(self, scores: np.ndarray) -> dict:
         """scores [W, T] -> per team: ev (dollars paid), cash, top (1%), first (chance of winning the contest), mean (points)."""
-        return dict(ev=self.payout(scores).mean(0, dtype=np.float64), cash=(scores >= self.cash[:, None]).mean(0), top=(scores >= self.top[:, None]).mean(0),
-                    first=(scores > self.first[:, None]).mean(0) * self.p_first, mean=scores.mean(0))
+        hi, lo = self.above(scores)
+        return dict(ev=self._read(self.pay, hi, lo).mean(0), cash=self._read(self.p_cash, hi, lo).mean(0), top=self._read(self.p_top, hi, lo).mean(0),
+                    first=self._read(self.p_first, hi, lo).mean(0), mean=np.asarray(scores).mean(0))
+
+
+def rank_tables(contest: Contest, F: int) -> dict:
+    """By g = 0..F simulated teams above: the expected prize, and the chances of a paid place, the top 1% and first, when the
+    rank in the contest is 1 + Binomial(entries - 1, (g + 0.5) / (F + 1))."""
+    from scipy.stats import binom
+    N = max(1, int(contest.entries))
+    p = (np.arange(F + 1) + 0.5) / (F + 1.0)
+
+    def within(rank: float) -> np.ndarray:                              # P(rank in the contest <= rank)
+        return binom.cdf(int(np.floor(rank)) - 1, N - 1, p) if rank >= 1 else np.zeros(F + 1)
+
+    pay = np.zeros(F + 1)
+    for lo, hi, prize in contest.tiers:
+        pay += float(prize) * (within(min(hi, N)) - within(lo - 1))
+    return dict(pay=pay, p_cash=within(min(max(1, contest.paid), N)), p_top=within(max(1.0, N / 100.0)), p_first=within(1))
 
 
 def build_field(spec: DraftSpec, pool: Pool, contest: Contest, rng: np.random.Generator, *, n_lobbies: int = 2000,
-                noise: Optional[PickNoise] = None) -> Field:
-    """Lobbies drafted by the pick model, every team scored in every world, read at the contest's size: a team with g simulated
-    teams above it has about g x entries / teams above it in the contest. A tier finer than the simulated field (rank under
-    entries / teams) is credited in proportion to a team that beats every simulated one."""
-    noise = noise or PickNoise()
-    prov = noise.provider_draw(len(pool), rng)
-    rosters, taken = simulate(spec, pool, [], int(n_lobbies), rng, noise=noise, prov=prov)
+                model: Optional[PickModel] = None, before: float = 0.0) -> Field:
+    """Pods drafted by the pick model from an empty board, every team scored in every world. `before`: the share of the
+    contest's pods that drafted before the news, on the pool's earlier list (pos_before: a player ruled out since can be on
+    those teams and on no other; a player the news moved up is where he was)."""
+    model = model or PickModel()
+    n = int(n_lobbies)
+    before = float(np.clip(before, 0.0, 1.0)) if pool.pos_before is not None else 0.0
+    n_before = int(round(n * before))
+    parts = []
+    if n_before:
+        parts.append(simulate(spec, pool, [], n_before, rng, model=model, pos=pool_pos(pool, before=True)))
+    if n - n_before:
+        parts.append(simulate(spec, pool, [], n - n_before, rng, model=model))
+    rosters = np.concatenate([r for r, _ in parts]); taken = np.concatenate([t for _, t in parts])
     teams = rosters.reshape(-1, spec.rounds)
     F = teams.shape[0]
-    desc = -np.sort(-team_scores(spec, pool, teams), axis=1)          # [W, F] best first
+    asc = np.sort(np.round(team_scores(spec, pool, teams), 2), axis=1)
     N = max(1, int(contest.entries))
 
-    def at(rank: float) -> Tuple[np.ndarray, float]:
-        p = float(rank) * F / N                                       # the simulated teams that may be above
-        j = int(np.clip(np.ceil(p) - 1, 0, F - 1))
-        return desc[:, j], min(1.0, p)
+    def line(rank: float) -> np.ndarray:                               # about the score of that rank in the contest
+        return asc[:, F - 1 - int(np.clip(np.ceil(float(rank) * F / N) - 1, 0, F - 1))]
 
-    tiers = sorted(contest.tiers, key=lambda t: t[0])
-    thr, step = [], []
-    for i, (_lo, hi, prize) in enumerate(tiers):
-        nxt = tiers[i + 1][2] if i + 1 < len(tiers) else 0.0
-        col, w = at(hi)
-        thr.append(col); step.append((float(prize) - float(nxt)) * w)
-    if not thr:
-        thr, step = [desc[:, 0]], [0.0]
     undrafted = taken >= spec.n_picks
-    return Field(contest=contest, thr=np.stack(thr, axis=1).astype(np.float32), step=np.asarray(step, dtype=np.float64),
-                 cash=at(max(1, contest.paid))[0], top=at(max(1.0, N / 100.0))[0], first=desc[:, 0], p_first=min(1.0, F / N),
-                 adp=np.where(undrafted, spec.n_picks, taken).mean(0) + 1.0, drafted=1.0 - undrafted.mean(0), n_teams=F, noise=noise, prov=prov)
+    drafted = 1.0 - undrafted.mean(0)
+    return Field(contest=contest, asc=asc, **rank_tables(contest, F), cash=line(max(1, contest.paid)), first=line(1),
+                 adp=np.where(undrafted, spec.n_picks, taken).mean(0) + 1.0, drafted=drafted, own=drafted / spec.lobby_size, n_teams=F,
+                 distinct=len({tuple(t) for t in np.sort(teams, axis=1).tolist()}), before=before if n_before else 0.0, model=model)
 
 
 # ----------------------------------------------------------------------------- the board's order
 def legal(spec: DraftSpec, pool: Pool, picks: Sequence[int], seat: int) -> np.ndarray:
-    """[P] bool: available and the seat's roster can take him."""
+    """[P] bool: available, on the list now and the seat's roster can take him."""
     hall = _Hall(spec, counted_only=False)
     avail, cnt, _ = _start(spec, pool, picks, 1, hall)
-    return avail[0] & hall.can_add(cnt[0, seat])[pool.mask]
+    return avail[0] & np.isfinite(pool_pos(pool)) & hall.can_add(cnt[0, seat])[pool.mask]
 
 
 def next_pick_of(spec: DraftSpec, seat: int, k: int) -> Optional[int]:
@@ -364,6 +444,7 @@ def rank_candidates(spec: DraftSpec, pool: Pool, picks: Sequence[int], my_seat: 
         gap, gap_se [C] ev minus the best candidate's, and its standard error over the worlds (paired world by world; the
                     payouts are top-heavy, so a few worlds carry most of an ev: a gap within two standard errors is
                     not a difference these draws can tell)
+        pay         [W, C] each candidate's pay in each world (over the rollouts): what book_value reads
         gone_next   [P] the chance each player is taken before that pick (0 when I am on the clock)
         gone_after  [P] the chance he is taken before my pick after it, when I do not take him
     """
@@ -377,23 +458,25 @@ def rank_candidates(spec: DraftSpec, pool: Pool, picks: Sequence[int], my_seat: 
     if not ok.any():
         return out
     by_ours = np.argsort(-np.where(ok, pool.ours, NEG))[:n_cand]
-    by_pub = np.argsort(-np.where(ok, pool.public, NEG))[:max(4, n_cand // 4)]
-    cand = np.array([i for i in dict.fromkeys(list(by_ours) + list(by_pub)) if ok[i]], dtype=np.int64)
+    by_list = np.argsort(np.where(ok, pool_pos(pool), np.inf))[:max(4, n_cand // 4)]          # the next off the room's list: what the others take
+    cand = np.array([i for i in dict.fromkeys(list(by_ours) + list(by_list)) if ok[i]], dtype=np.int64)
     C, R = len(cand), int(rollouts)
-    rosters, _ = simulate(spec, pool, picks, C * R, rng, noise=fld.noise, prov=fld.prov, my_seat=my_seat, forced=np.repeat(cand, R), forced_at=at, repeat=C)
+    rosters, _ = simulate(spec, pool, picks, C * R, rng, model=fld.model, my_seat=my_seat, forced=np.repeat(cand, R), forced_at=at, repeat=C)
     scores = team_scores(spec, pool, rosters[:, my_seat])
-    v = fld.value(scores)
+    hi, lo = fld.above(scores)
+    v = dict(cash=fld._read(fld.p_cash, hi, lo).mean(0), top=fld._read(fld.p_top, hi, lo).mean(0), first=fld._read(fld.p_first, hi, lo).mean(0), mean=scores.mean(0))
     res = {key: np.asarray(val).reshape(C, R).mean(1) for key, val in v.items()}
     W = scores.shape[0]
-    pw = fld.payout(scores).reshape(W, C, R).mean(2)                  # [W, C]: each candidate's pay per world, over the shared rollouts
+    pw = fld._read(fld.pay, hi, lo).reshape(W, C, R).mean(2)          # [W, C]: each candidate's pay per world, over the shared rollouts
+    res["ev"] = pw.mean(0)
     d = pw - pw[:, [int(res["ev"].argmax())]]                         # paired with the best candidate world by world
     res["gap"] = d.mean(0, dtype=np.float64)
     res["gap_se"] = d.std(0, ddof=1) / np.sqrt(W) if W > 1 else np.zeros(C)
     order = np.argsort(-res["ev"])
-    out.update(cand=cand[order], **{key: val[order] for key, val in res.items()})
+    out.update(cand=cand[order], pay=pw[:, order], **{key: val[order] for key, val in res.items()})
     # who is gone by my picks: the draft with my pick at `at` left unmade, so every player has an honest chance of coming back
     after = next_pick_of(spec, my_seat, at + 1)
-    _, taken = simulate(spec, pool, picks, int(gone_lobbies), rng, noise=fld.noise, prov=fld.prov, my_seat=my_seat, until=after, skip=at)
+    _, taken = simulate(spec, pool, picks, int(gone_lobbies), rng, model=fld.model, my_seat=my_seat, until=after, skip=at)
     out["gone_next"] = (taken < at).mean(0)
     out["gone_after"] = (taken < (after if after is not None else spec.n_picks)).mean(0)
     return out
@@ -434,3 +517,28 @@ def roster_value(spec: DraftSpec, pool: Pool, roster: Sequence[int], fld: Field)
     r = np.full((1, spec.rounds), -1, dtype=np.int64)
     r[0, :len(roster)] = [i if i is not None else -1 for i in roster][:spec.rounds]
     return {k: float(v[0]) for k, v in fld.value(team_scores(spec, pool, r)).items()}
+
+
+def roster_pay(spec: DraftSpec, pool: Pool, roster: Sequence[int], fld: Field) -> np.ndarray:
+    """[W] what one team is paid in each world."""
+    r = np.full((1, spec.rounds), -1, dtype=np.int64)
+    r[0, :len(roster)] = [i if i is not None else -1 for i in roster][:spec.rounds]
+    return fld.payout(team_scores(spec, pool, r))[:, 0].astype(np.float64)
+
+
+def book_value(pay: np.ndarray, book: Optional[np.ndarray], fees: float, fee: float, bankroll: float) -> np.ndarray:
+    """
+    What each candidate team is worth beside the teams I already hold, in certain dollars. pay [W, C] the candidates' pay per
+    world, book [W] what my other teams are paid in each world (None: none), fees what those cost, fee this team's, bankroll
+    in dollars. Utility is the mean over the worlds of log(bankroll + what the night nets); a team's value is the certain
+    amount that moves it as much as holding the team does, plus its fee back, so it reads beside the expected pay: equal to
+    it for a bankroll far above the prizes, below it the more of its pay comes in worlds the book already wins in.
+    """
+    pay = np.asarray(pay, dtype=np.float64)
+    W = pay.shape[0]
+    book = np.zeros(W) if book is None else np.asarray(book, dtype=np.float64)[:W]
+    B = float(bankroll)
+    floor = 0.01 * B                                                   # the fees are never the whole bankroll here; a guard
+    u0 = np.log(np.maximum(B + book - fees, floor)).mean()
+    u1 = np.log(np.maximum(B + book[:, None] + pay - fees - fee, floor)).mean(0)
+    return B * (np.exp(u1 - np.log(B)) - np.exp(u0 - np.log(B))) + float(fee)
