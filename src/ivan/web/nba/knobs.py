@@ -26,7 +26,8 @@ def _pipeline_defaults() -> dict:
             "max_salary": fmt(c.get("max_salary", 50000)), "min_salary": fmt(c.get("min_salary", 49000)), "max_salary_per_team": fmt(c.get("max_salary_per_team", 30000)),
             "cash_pct": fmt(ch.get("cash_pct", 0.5)), "avg_roi_win": fmt(ch.get("avg_roi_win", 0.5)), "diversity_lambda": fmt(ch.get("diversity_lambda", 0.1)),
             "bankroll": fmt(ch.get("bankroll", 3.0)), "bankroll_dollars": fmt(ch.get("bankroll_dollars")), "jam": "",
-            "ls_candidates": "10", "ls_field_cap": "5000", "ls_sims": "1000", "ls_source": "auto", "ls_field": "shared", "ls_live": ""}
+            "ls_candidates": "10", "ls_field_cap": "5000", "ls_sims": "1000", "ls_source": "auto", "ls_field": "shared", "ls_live": "",
+            "sweep": "on" if g.get("sweep") else ""}
 
 
 def clamp_form(form: dict) -> list:
@@ -89,6 +90,7 @@ def write_desk_config(form: dict) -> Path:
             g[key] = v
     if str(form.get("player_min_fpts") or "").strip():
         c["player_min_fpts"] = g["player_min_fpts"]
+    g["sweep"] = (g.get("sweep") or True) if form.get("sweep") else None      # the generate popover's box: the config's own steps when it lists them
     for key in ("cash_pct", "avg_roi_win", "diversity_lambda", "bankroll"):
         v = _field(form.get(key), key)
         if v is not None:

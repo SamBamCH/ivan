@@ -9,6 +9,8 @@ scores    one draw of every player's points per run (slate_draw -> gamesim.draw.
           simulation), so world w is the same games in every contest and the slate chooser can add the contests'
           results world by world; every candidate is scored against the field in every world (simulate_vs_field),
           ranking one below the field entries that outscore it and sharing the payout with its exact copies
+twins     a contest with the same entries, fee and payout table as one the run already simulated (sim_key) is not simulated
+          again: the field, the worlds and the payouts are the same, so its arrays and report are that contest's (copy_sim)
 results   for EVERY candidate, its points and its payout in every world, as arrays beside the run's artifacts
           (contest.results: <artifact_dir>/scores.npz once per run, results_<id>.npz per contest; the arrays of the
           slate's earlier runs are removed). Nothing is cut before the chooser. A call without an artifact directory
@@ -236,11 +238,23 @@ def simulate_entries(session: Session, entries_csv, config_path, n_sims: int, fi
             log(f"the run's draw kept: {save_draw(draw, art)}")
         except OSError as e:                                           # the record of the draw must never stop a sim
             log(f"the run's draw was not kept ({e})")
+    done: dict = {}                                                      # sim_key -> the first contest simulated with it: (contest id, its report)
+    out["copied"] = {}
     for i, (cid, name) in enumerate(zip(contests["Contest ID"], contests["Contest Name"]), 1):
         log(f"--- {i}/{len(contests)} ---")
         try:
             own: dict = {}
-            report = simulate_vs_field(session, int(cid), name, field_cap=field_cap, num_sims=n_sims, log=log, own_out=own, artifact_dir=art, draw=draw)
+            # a contest with the same entries, fee and payout table as one this run already simulated has the same field, the same
+            # worlds and the same payouts, so the same result for every candidate: its arrays are that contest's, not computed again
+            key = sim_key(session, int(cid), field_cap, log=log) if art is not None and draw is not None else None
+            twin = done.get(key) if key is not None else None
+            if twin is not None:
+                report = copy_sim(session, twin[1], int(cid), name, art, log=log)
+                out["copied"][int(cid)] = int(twin[0])
+            else:
+                report = simulate_vs_field(session, int(cid), name, field_cap=field_cap, num_sims=n_sims, log=log, own_out=own, artifact_dir=art, draw=draw)
+                if key is not None:
+                    done[key] = (int(cid), report)
             out["reports"][int(cid)] = report; out["simulated"] += 1
             if own.get("total_entries", 0) >= biggest.get("total_entries", 0):
                 biggest = own
@@ -252,8 +266,68 @@ def simulate_entries(session: Session, entries_csv, config_path, n_sims: int, fi
     if biggest:
         n = write_ownership(session, {k: v for k, v in biggest.items() if k != "total_entries"})
         log(f"ownership written for {n} players from the largest contest's field ({biggest['total_entries']:,} entries)")
-    log(f"Done: {out['simulated']} contest(s) simulated" + (f", {len(out['failed'])} failed" if out["failed"] else ""))
+    log(f"Done: {out['simulated']} contest(s) simulated" + (f" ({len(out['copied'])} of them the same contest as another: its results copied)" if out["copied"] else "")
+        + (f", {len(out['failed'])} failed" if out["failed"] else ""))
     return out
+
+
+def sim_key(session: Session, contest_id: int, field_cap: int, log: Log = print) -> Optional[tuple]:
+    """
+    Everything about a contest that its simulation reads: its entries, its fee, the field size it is simulated at and its
+    payout table. Two contests of a run with the same key (the five identical single-entry contests of an evening) are
+    scored against the same slice of the same field in the same worlds and paid from the same scaled table, so every
+    candidate's results are identical: simulate_entries simulates the first and copies it for the rest (copy_sim). None
+    when the contest or its payouts are not known (the contest's own simulation then reports that).
+    """
+    contest = C.ensure_contest(session, int(contest_id), log=log)
+    if contest is None:
+        return None
+    if not payout_tiers(session, contest_id):
+        C.fetch_payouts(session, [int(contest_id)], log=log)
+    tiers = payout_tiers(session, contest_id)
+    if not tiers:
+        return None
+    return (int(contest.total_entries), round(float(contest.entry_fee), 4), field_sizes([int(contest.total_entries)], field_cap)[0],
+            tuple((t["min_position"], t["max_position"], round(t["payout"], 4)) for t in tiers))
+
+
+def copy_sim(session: Session, src_report: dict, contest_id: int, contest_name: str, artifact_dir: str | Path, log: Log = print) -> dict:
+    """
+    Give `contest_id` the results of a contest of the same run with the same sim_key (`src_report`, its report): the
+    per-candidate payouts (results_<id>.npz) and the field artifact (contest_<id>.npz) are linked, not computed (a copy
+    where the file system has no hard links), the artifact's json and the report carry this contest's id and name and
+    say whose results they are (`same_as`). Returns the report, saved like any other.
+    """
+    import copy
+    import os
+    import shutil
+    t0 = time.time()
+    art = Path(artifact_dir); src = int(src_report["contest"]["id"])
+    contest = C.ensure_contest(session, int(contest_id), log=log)
+
+    def link(a: Path, b: Path) -> None:
+        if b.exists():
+            b.unlink()
+        try:
+            os.link(a, b)
+        except OSError:
+            shutil.copyfile(a, b)
+    link(RS.results_path(art, src), RS.results_path(art, contest_id))
+    npz_src, js_src = contest_artifact_paths(art, src); npz, js = contest_artifact_paths(art, contest_id)
+    if npz_src.exists():
+        link(npz_src, npz)
+    if js_src.exists():
+        meta = json.loads(js_src.read_text())
+        meta["contest"] = dict(meta.get("contest") or {}, id=int(contest_id), name=contest_name); meta["same_as"] = src
+        js.write_text(json.dumps(meta, indent=1, default=str))
+    session.query(LineupSimulationResult).filter(LineupSimulationResult.contest_id == int(contest_id)).delete(synchronize_session=False)
+    session.commit()
+    report = copy.deepcopy(src_report)
+    report["contest"].update(id=int(contest_id), name=contest_name, multi_entry=int(getattr(contest, "multi_entry", None) or 150), start=getattr(contest, "date", None))
+    report["same_as"] = src; report["created_at"] = datetime.now().isoformat(timespec="seconds"); report["seconds"] = round(time.time() - t0, 1)
+    save_report(session, report)
+    log(f"{contest_name}: the same contest as {src} ({src_report['contest']['name']}: entries, fee, payouts), its results copied")
+    return report
 
 
 def field_sizes(total_entries: List[int], field_cap: int) -> List[int]:

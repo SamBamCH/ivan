@@ -51,3 +51,20 @@ def test_field_sizes_cap_less_our_entry():
     from ivan.sports.nba.contest.simulate import field_sizes
     assert field_sizes([14268, 71343, 2971, 1], 25000) == [14267, 24999, 2970, 1]
     assert field_sizes([500], 10000) == [499]
+
+
+def test_twin_contests_share_a_sim_key(monkeypatch):
+    """Two contests with the same entries, fee, simulated field size and payout table are one simulation; any difference is not."""
+    from types import SimpleNamespace
+    contests = {1: (4756, 0.1), 2: (4756, 0.1), 3: (4756, 0.25), 4: (9512, 0.1), 5: (4756, 0.1)}
+    table = [{"min_position": 1, "max_position": 1, "payout": 50.0}, {"min_position": 2, "max_position": 10, "payout": 5.0}]
+    tiers = {1: table, 2: [dict(t) for t in table], 3: table, 4: table, 5: table[:1], 6: table}
+    monkeypatch.setattr(SC.C, "ensure_contest", lambda session, cid, log=print: None if cid not in contests else
+                        SimpleNamespace(total_entries=contests[cid][0], entry_fee=contests[cid][1]))
+    monkeypatch.setattr(SC, "payout_tiers", lambda session, cid: tiers.get(cid, []))
+    monkeypatch.setattr(SC.C, "fetch_payouts", lambda *a, **k: None)
+    key = lambda cid, cap=3000: SC.sim_key(None, cid, cap, log=lambda m: None)
+    assert key(1) == key(2) and key(1) is not None
+    assert len({key(1), key(3), key(4, 10000), key(5)}) == 4           # the fee, the entries, the payouts each make it another contest
+    assert key(1, 3000) != key(1, 2000)                                # and so does the field it is simulated at
+    assert key(6) is None                                              # a contest we do not know is simulated (and reported) on its own

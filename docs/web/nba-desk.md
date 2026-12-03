@@ -115,7 +115,9 @@ card ("OUT on the 18:00 slate's pool, refreshed 18:40 (here Q): refresh this sla
    the estimate and the work units, so the next fit learns from it (`scripts/nba/job_time.py fit` prints the model).
    **Knobs**: resting the pointer on Generate or Sim opens its knobs under the button (`_nba_knobs.html`; they stay open
    while the pointer is in them or a field has focus): generate's fresh pool, lineups, jobs, min salary, max salary per
-   team, randomness, min fpts frac, player min fpts; sim's sims and field cap. A button sends only its own knobs
+   team, randomness, **sweep** (the request spread over several randomness levels with a lower floor at each,
+   `generate_lineups.py --sweep`; [../nba/field-and-simulation.md](../nba/field-and-simulation.md)), min fpts frac,
+   player min fpts; sim's sims and field cap. A button sends only its own knobs
    (2–4 in a row sends both); the desk keeps every knob it was last sent, seeded from `config/nba.json`, and the jobs
    read them through `data/nba/jobs/desk_config.json`. Choose has no panel knobs: they are set per contest in the
    contests section, a blank one is the desk default (the slate book). **Slate book** beside Choose (its one knob under
@@ -123,7 +125,9 @@ card ("OUT on the 18:00 slate's pool, refreshed 18:40 (here Q): refresh this sla
    `config/nba.json → choose.bankroll_dollars` or typed here pins it) chooses the whole slate as one book from the
    entries file alone, the per-contest knobs unused (`scripts/nba/choose.py --method slate
    [--bankroll-dollars B]`, [../nba/field-and-simulation.md](../nba/field-and-simulation.md#choose-contestchoosepy-contestexportpy)).
-   5 **Late swap** opens the late swap view.
+   5 **Late swap** opens the late swap view. Contests of the entries file that are the same contest (same entries, fee,
+   payouts: the evening's identical single-entry contests) are simulated once and the result copied to the others
+   ([../nba/field-and-simulation.md](../nba/field-and-simulation.md)).
    Under the steps (the producer only; a consumer has the header's one stamp): when each input was last fetched (props, DraftKings, starters, projected; amber when old), when
    the news was read, the slate's lineups and how many candidate results the sim left; then **the terminal** (the job's status and log, the desk's
    messages), the exports and the latest picks (per contest the picks' mean ROI on the rows the chooser ranked on, with the sim's own number in grey beside it, their cash rate and the book's median and chance of a loss).
@@ -681,6 +685,14 @@ contest's own"); live scoring (`ls_live`). Each contest's heading shows its expo
 current, amber "before the last tip" once a game has tipped since. No lineup is written twice in a contest: an entry
 moved off a lineup another entry holds, without a gain of its own, carries "unique"; one that could not move (its
 original repeats another's and all eight are locked) carries "duplicate" in red.
+
+**Ending a run early.** While the late swap runs, the terminal has two buttons: **cancel** kills the job and nothing is
+written; **stop, keep what is done** (`/pipeline/stop/<job>` = `scripts/nba/stop_job.py lateswap`,
+`ivan.sports.nba.slate.stop`) lets it finish the contest it is on, then writes the upload file and the report for the
+contests already swapped. The entries of the contests it did not reach are in the upload file as they are in the entries
+file, and the report's head lists them in red ("stopped early · not swapped: …"). The same button on a running
+**Generate** ends the solving and keeps the lineups made (deduplicated, with the pool report). The request is a file in
+the slate's directory (`slates/<dg>/stop.<step>`) that the job clears when it starts and when it ends.
 
 Below, the report of the newest `lateswap.<stamp>.json`: per contest and entry, the original and the swapped
 lineup with the expected payout of each, and the exposure table before and after. The upload box

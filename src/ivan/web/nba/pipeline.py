@@ -454,15 +454,17 @@ async def pipeline_run(request: Request, step: str):
     with LOCK:
         # only the knobs the request carries move (generate and sim send their own popover's knobs; a button without any
         # used to blank every knob); the checkboxes count only when the config form was sent (its cfg field)
-        pipeline_form.update({k: str(form.get(k)) for k in PIPELINE_DEFAULTS if k in form and k not in ("fresh", "jam", "ls_live")})
+        pipeline_form.update({k: str(form.get(k)) for k in PIPELINE_DEFAULTS if k in form and k not in ("fresh", "jam", "ls_live", "sweep")})
         notes = clamp_form(pipeline_form)
         if notes:
             desk.flash.append("lowered to this desk's limits: " + ", ".join(notes))
         if form.get("cfg"):                                       # the whole knob form (scripts and older pages)
             pipeline_form["jam"] = "on" if form.get("jam") else ""
             pipeline_form["fresh"] = "on" if form.get("fresh") else ""
-        elif form.get("cfg_fresh"):                               # generate's knobs (the popover on its button): its checkbox only
+            pipeline_form["sweep"] = "on" if form.get("sweep") else ""
+        elif form.get("cfg_fresh"):                               # generate's knobs (the popover on its button): its checkboxes only
             pipeline_form["fresh"] = "on" if form.get("fresh") else ""
+            pipeline_form["sweep"] = "on" if form.get("sweep") else ""
         if step == "lateswap":
             pipeline_form["ls_live"] = "on" if form.get("ls_live") else ""
         if step not in ("generate", "sim", "choose", "choose_slate", "all", "lateswap"):
@@ -494,6 +496,23 @@ async def pipeline_run(request: Request, step: str):
                 _submit(step, pipeline_form)
             except (TypeError, ValueError) as e:
                 desk.flash.append(f"bad setting: {e}")
+        return _render(request, "_nba_pipeline.html", **_pipeline_ctx())
+
+
+@slate.post("/pipeline/stop/{job_id}", response_class=HTMLResponse)
+def pipeline_stop(request: Request, job_id: str):
+    """Stop, keep what is done (scripts/nba/stop_job.py): ask the slate's running late swap or generate to end early and write
+    what it has (ivan.sports.nba.slate.stop). The late swap finishes the contest it is on first; cancel is the button that drops
+    the output."""
+    from ivan.sports.nba.slate import stop as STOP
+    with LOCK:
+        job = next((j for j in _pipeline_ctx()["jobs"] if j.id == job_id), None)
+        if job is None or not job.is_active or job.name not in STOP.STEPS:
+            desk.flash.append("nothing to stop: only a running late swap or generate can be stopped with its output kept")
+        else:
+            STOP.request(job.name)
+            desk.flash.append("late swap asked to stop: it finishes the contest it is on, then writes the upload file for the contests done"
+                              if job.name == "lateswap" else "generate asked to stop: the lineups made so far are kept")
         return _render(request, "_nba_pipeline.html", **_pipeline_ctx())
 
 

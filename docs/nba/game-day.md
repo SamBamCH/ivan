@@ -211,7 +211,13 @@ venv/bin/python scripts/nba/lateswap.py --source raw       # the newest stored e
 venv/bin/python scripts/nba/lateswap.py --field each       # each contest against its own export (default: one shared)
 venv/bin/python scripts/nba/lateswap.py --contest 197015856 --candidates 20 --sims 2000
 venv/bin/python scripts/nba/lateswap.py --unique-seconds 10   # the wait for one more distinct candidate (config lateswap.unique_seconds)
+venv/bin/python scripts/nba/stop_job.py lateswap           # end a running swap after the contest it is on and keep the contests done
 ```
+
+A swap that will not finish before the next tip can be ended with its work kept: `stop_job.py lateswap` (the desk's
+**stop, keep what is done** beside cancel) has the run write the upload file and the report for the contests already
+swapped; the other contests' entries are in the file unchanged. `stop_job.py generate` does the same for a generate (the
+lineups made are kept).
 
 **Fetch standings** (the desk's button on the late swap tab, or `fetch_standings.py`) downloads the
 live standings export of every contest in the entries file through the logged-in Chrome profile and

@@ -22,6 +22,10 @@ completes every contest's own export.
     scripts/nba/lateswap.py --source raw             # the newest stored export per contest, no Chrome at all
     scripts/nba/lateswap.py --field each             # each contest against its own export
     scripts/nba/lateswap.py --contest 197015856 --candidates 20 --sims 2000
+
+To end a run early and keep the contests already swapped: scripts/nba/stop_job.py lateswap (the desk's "stop, keep what
+is done"). The run finishes the contest it is on, then writes the upload file and the report for the contests done; the
+entries of the contests not reached are in the upload file as they are in the entries file.
 """
 import argparse
 import os
@@ -32,6 +36,7 @@ from ivan.core.config import cfg, load_config
 from ivan.sports.nba.paths import CHROME_PROFILE_DIR
 from ivan.sports.nba.lateswap import swap as LS
 from ivan.sports.nba import slates as S
+from ivan.sports.nba.slate import stop as STOP
 
 
 def dk_session(headless_flag: bool):
@@ -74,9 +79,12 @@ def main() -> int:
     if a.source in ("draftkings", "auto"):
         http = LS.LazyHttp(lambda: dk_session(a.headless), log=lambda m: print(m, flush=True))   # Chrome opens only when an export is downloaded
     unique_seconds = a.unique_seconds if a.unique_seconds is not None else float(cfg(load_config("nba"), "lateswap.unique_seconds", LS.UNIQUE_SECONDS))
+    STOP.clear("lateswap")                                    # a request left from an earlier run does not stop this one
     report = LS.lateswap_entries(session, entries, now=now, source=a.source, http_sess=http, n_candidates=a.candidates,
                                  field_cap=a.field_cap, num_sims=a.sims, only=a.contest, log=lambda m: print(m, flush=True), use_live=a.live,
-                                 shared_field=(a.field == "shared"), unique_seconds=unique_seconds)
+                                 shared_field=(a.field == "shared"), unique_seconds=unique_seconds,
+                                 should_stop=lambda: STOP.requested("lateswap"))
+    STOP.clear("lateswap")
     paths = LS.write_outputs(session, report, entries, log=lambda m: print(m, flush=True))
     for c in report["contests"]:
         n_imp = sum(1 for e in c["entries"] if e["improved"])
@@ -84,8 +92,11 @@ def main() -> int:
         print(f"{c['name']}: {n_imp}/{len(c['entries'])} entries improve, +${gain:.2f} expected in total", flush=True)
     for cid, ids in (report.get("duplicates") or {}).items():
         print(f"DUPLICATES in contest {cid}: entries {', '.join(ids)} repeat a lineup of the contest", flush=True)
+    if report.get("stopped"):
+        left = report["stopped"]["left"]
+        print(f"stopped on request: {len(left)} contest(s) not reached ({', '.join(str(x['contest_id']) for x in left)}), their entries left as they are", flush=True)
     if report["failed"]:
-        print("failed: " + ", ".join(f"{f['contest_id']} ({f['error']})" for f in report["failed"]), flush=True)
+        print("failed: " + ", ".join(f"{f['contest_id']} ({f.get('error') or f.get('why')})" for f in report["failed"]), flush=True)
     if report["contests"]:
         print("\nexposure before -> after the swap" + (" (changed players only)" if a.changed_only else ""), flush=True)
         print(LS.format_exposure(report["exposure"], report["n_entries"], changed_only=a.changed_only), flush=True)

@@ -42,7 +42,8 @@
     <b>last run {{ rep.when_dt.strftime('%a %H:%M') if rep.when_dt else rep.when }}</b>
     <span class="muted">{{ rep.games_started }}/{{ rep.games_total }} games started then · field: {{ rep.source }} · {{ 'live scoring' if rep.settings.live else 'pre-game scoring' }} · {{ rep.settings.candidates }} candidates, cap {{ rep.settings.field_cap }}, {{ rep.settings.sims }} sims · {{ rep.swapped }} entries swapped</span>
     {% if rep.upload %}<a href="{{ root }}/download/{{ rep.upload }}"><b>download the upload CSV</b></a>{% endif %}
-    {% if rep.failed %}<span class="bad">failed: {% for f in rep.failed %}{{ f.contest_id }} ({{ f.error|truncate(60, True, '') }}){% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+    {% if rep.stopped %}<span class="bad" title="the run was stopped on request (stop, keep what is done): these contests' entries are in the upload file as they are in the entries file">stopped early · not swapped: {% for x in rep.stopped.left %}{{ x.contest_id }} ({{ x.entries }} entries){% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+    {% if rep.failed %}<span class="bad">failed: {% for f in rep.failed %}{{ f.contest_id }} ({{ (f.error or f.why or '')|truncate(60, True, '') }}){% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
   </div>
   {% if rep.exposure %}
   <details class="ls-expo" style="margin:6px 0 10px">

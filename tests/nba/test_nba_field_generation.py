@@ -52,3 +52,21 @@ def test_player_pool_filters_and_coerces_positions(session):
     assert [p.id for p in pool] == [1] and pool[0].position == ("PG", "SG") and pool[0].game_id == "BOS-NYK"
 
 
+
+
+def test_a_worker_draws_no_more_worlds_than_its_lineups():
+    from ivan.sports.nba.field.generate import MIN_SAMPLES, worker_samples
+    assert worker_samples(5000, 63) == 63 and worker_samples(5000, 3125) == 3125 and worker_samples(2000, 3125) == 2000
+    assert worker_samples(5000, 3) == MIN_SAMPLES
+
+
+def test_sweep_steps_and_their_quotas():
+    from ivan.sports.nba.field.generate import SWEEP_STEPS, generate_settings, step_quotas, sweep_steps
+    assert sweep_steps(None) == [] and sweep_steps(False) == []
+    assert sweep_steps(True) == [(r, f, w) for r, f, w in SWEEP_STEPS]
+    steps = sweep_steps([[0.2, 0.9, 3], [1.5, 0.8, 1], [0.5, 0.85, 0]])              # shares normalised, randomness clipped, an empty step dropped
+    assert steps == [(0.2, 0.9, 0.75), (1.0, 0.8, 0.25)]
+    assert step_quotas(10, steps) == [8, 2] and sum(step_quotas(1001, sweep_steps(True))) == 1001
+    assert generate_settings({}, sweep=True)["sweep"] is True and generate_settings({"generate": {"sweep": True}}, sweep=False)["sweep"] is None
+    assert generate_settings({"generate": {"sweep": [[0.3, 0.9, 1]]}}, sweep=True)["sweep"] == [[0.3, 0.9, 1]]
+    assert generate_settings({"generate": {"sweep": True}})["sweep"] is True and generate_settings({})["sweep"] is None

@@ -655,7 +655,11 @@ def lateswap_contest(session: Session, contest_id: int, entries: List[OriginalEn
 
 def lateswap_entries(session: Session, entries_csv, now: Optional[datetime] = None, source: str = "auto", http_sess=None,
                      n_candidates: int = 10, field_cap: int = 5000, num_sims: int = 1000, only: Optional[Sequence[int]] = None,
-                     log: Log = print, use_live: bool = False, shared_field: bool = True, unique_seconds: float = UNIQUE_SECONDS) -> dict:
+                     log: Log = print, use_live: bool = False, shared_field: bool = True, unique_seconds: float = UNIQUE_SECONDS,
+                     should_stop: Optional[Callable[[], bool]] = None) -> dict:
+    """Every contest of the entries file swapped, one after the other. `should_stop` (ivan.sports.nba.slate.stop: the desk's
+    "stop, keep what is done", scripts/nba/stop_job.py) is asked before each contest: once it says yes the contests done are
+    returned as the report and the ones not reached are listed under `stopped` (their entries stay as they are in the file)."""
     now = now or datetime.now()
     fps = slate_players(session); names = name_map(session)
     by_contest = our_entries(session, entries_csv)
@@ -698,9 +702,14 @@ def lateswap_entries(session: Session, entries_csv, now: Optional[datetime] = No
             log(f"live box scores: {live.game_id.nunique() if len(live) else 0} started games")
         except Exception as e:   # noqa: BLE001 - without live data the swap still runs on pre-game draws
             log(f"live box scores unavailable ({type(e).__name__}: {e}); scoring on pre-game draws"); live = None
-    for cid, group in by_contest.items():
-        if only and int(cid) not in {int(x) for x in only}:
-            continue
+    todo = [(cid, group) for cid, group in by_contest.items() if int(cid) in set(wanted)]
+    for i, (cid, group) in enumerate(todo):
+        if should_stop is not None and should_stop():
+            left = [dict(contest_id=int(c), entries=len(g)) for c, g in todo[i:]]
+            out["stopped"] = dict(when=datetime.now().isoformat(timespec="seconds"), left=left)
+            log(f"STOPPED on request after {i} of {len(todo)} contests: {len(out['contests'])} swapped and kept; "
+                f"{len(left)} contest(s) with {sum(x['entries'] for x in left)} entries not reached, left as they are in the entries file")
+            break
         try:
             r = lateswap_contest(session, int(cid), group, fps, names, now, source=source, http_sess=http_sess,
                                  n_candidates=n_candidates, field_cap=field_cap, num_sims=num_sims, log=log, live=live, shared=shared, tips=tips,

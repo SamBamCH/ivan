@@ -12,7 +12,7 @@ Three stage modules with the same shapes as the NFL ones, each wrapped by one sc
 ## Generate (`field/generate.py`, `field/solver.py`)
 
 ```bash
-venv/bin/python scripts/nba/generate_lineups.py 10000 8 [--fresh] [--randomness 0.25] [--min-fpts 260] [--no-progress]
+venv/bin/python scripts/nba/generate_lineups.py 10000 8 [--fresh] [--randomness 0.25] [--min-fpts 260] [--sweep | --no-sweep] [--no-progress]
 ```
 
 The count is split over worker processes. Each worker opens its own session, draws the slate's games
@@ -26,9 +26,31 @@ solves one classic lineup per jittered sample
 salary cap, min salary, max salary per team). Duplicate compositions are removed at the end. Draws are
 seeded from `IVAN_SEED` when set.
 
-Config (`config/nba.json → generate`): `n_samples` (the desk's default count), `randomness` 0.25 (spread of
+**Worlds drawn.** A worker draws no more worlds than the lineups it is asked for (`generate.worker_samples`: at least
+20, at most `generate.n_samples`; the draw itself simulates 2,000 at most), since each solve reads one world: 500
+lineups over 8 workers is 63 worlds a worker, 25,000 over 8 is 3,125 (2,000 simulated, resampled). A worker that runs
+past its worlds (duplicates cost solves) starts over on them, every solve jittered. Drawing the slate costs about the
+same whatever the count (the prop targets are solved and the rotations calibrated either way: 36 s for 63 worlds against
+45 s for 2,000 on a nine-game slate, measured 2026-12-03), so when the whole request needs no more worlds than one draw
+simulates (2,000 or fewer lineups) **the slate is drawn once** in the parent and every worker reads its own stretch of
+those worlds (`generate.shared_draw`); a larger request keeps one draw per worker.
+
+**The sweep** (off unless asked for: `--sweep`, the desk's **sweep** box in Generate's knobs, or `generate.sweep` true;
+unbacktested, see below). One randomness puts the whole pool the same distance from the projection (at 0.25 the median
+lineup sits about 20 points under the mean-optimal). With the sweep the request is spread over several levels, each with
+its own floor (`generate.SWEEP_STEPS`: 40% of the lineups at randomness 0.25 with a floor of 90% of the optimal, 30% at
+0.5 / 87%, 20% at 0.75 / 84%, 10% at 1.0 / 80%; a list of `[randomness, min_fpts_frac, share]` in `generate.sweep`
+replaces them), so the pool reaches from the projection's optimal out to lineups that are optimal in the game as drawn.
+Every worker works through every step: its worlds are drawn once at the game's own spread and narrowed for each step
+(`mean + randomness x (world - mean)`), a step that stalls (the slate has no more new lineups there) hands over to the
+next, and an absolute `--min-fpts` floors every step. The `randomness` and `min_fpts_frac` settings are not read while it
+is on. The pool report after the build says where the pool sits: the median, the best tenth and the lowest tenth against
+the mean-optimal. It is a wider candidate set for the sim and the chooser to pick from, not a tested improvement: no
+replay of the chooser has been run on a swept pool.
+
+Config (`config/nba.json → generate`): `n_samples` 5000 (the most worlds a worker draws), `randomness` 0.25 (spread of
 the worlds around the mean), `jitter` 0.05, `min_fpts` or `min_fpts_frac` 0.9 of the optimal,
-`player_min_fpts` 15. The solver reads `max_salary` 50000, `min_salary` 49000, `max_salary_per_team` 30000.
+`player_min_fpts` 15, `sweep` (absent = off). The solver reads `max_salary` 50000, `min_salary` 49000, `max_salary_per_team` 30000.
 
 `--fresh` (the desk's "fresh pool" box, on by default) empties the slate's lineups and their sims first
 (each slate's live in its own database, `data/nba/slates/<dg>/slate.sqlite`, so no other slate's are touched);
@@ -97,6 +119,16 @@ chooser refuses it). The draw itself is kept beside the run's contest artifacts 
 (`contest.simulate.save_draw` / `load_draw`: `player_id`, `fpts` worlds × players, `seed`), so a lineup's payout
 in world *w* can be traced to the players who scored in it; nothing reads it back into a sim. The simulation is plain Monte Carlo (each candidate scored in each world against a sampled
 field); the NFL's conditioned closed-form sim has no NBA counterpart yet.
+
+**Twin contests are simulated once.** Contests of a run with the same entries, entry fee, simulated field size and
+payout table (`contest.simulate.sim_key`: the five identical single-entry contests of an evening) are scored against
+the same slice of the same field in the same worlds and paid from the same table, so every candidate's results are the
+same in each. The first is simulated; each of the others gets its results linked (`contest.simulate.copy_sim`:
+`results_<id>.npz` and `contest_<id>.npz` are hard links, the report and the artifact's json carry the twin's own id
+and name and `same_as`, the contest whose results they are), which takes under a second. The log says so per contest
+and in its last line. Checked on a slate's copy by cloning a contest under a second id: the copied payouts equal the
+computed ones in every world for every candidate. The chooser reads a twin like any contest; that the twins then get
+different lineups is the chooser's work (the slate book counts every contest's entries), not the sim's.
 
 **The draw is the game simulation** (`ivan.sports.nba.gamesim.world.World`, plan and findings in
 [notes/game_sim_plan_2026-11-07.md](notes/game_sim_plan_2026-11-07.md) and [notes/game_sim_fit_2026-11-07.md](notes/game_sim_fit_2026-11-07.md)).
