@@ -105,7 +105,7 @@ data/nba/
 ├── models/
 │   ├── cuts.json                   the soft pool (projection/cuts.py, `gamesim.py fit-cuts`): P(cut) and P(DNP | cut) by role and own-cut bin, the token minutes, the fringe profile
 │   ├── minutes_states.json         the minutes by the state of a man's night (projection/minutes_states.py, `fit_minutes_states.py --write`): per state the centre's line on the pin and on his own minutes in the state, the bench's DNP chance by pin; read only with gamesim.minutes_states on, absent until fitted
-│   ├── projection_calibration.json per-stat negative-binomial dispersion: a prop line's over price to a mean (market.means_from_tails; hand-kept, fitted 2026-10); `target` when `prop_targets.py --write` put it there: per stat and role the line from a market mean to the real mean (market.target_mean; the code's own numbers otherwise)
+│   ├── projection_calibration.json per-stat negative-binomial dispersion: a prop line's over price to a mean (market.means_from_tails; hand-kept, fitted 2026-10); `target_played` (the same line on the nights he played: `gamesim.level_basis` = played) and `target` when `prop_targets.py --write` put it there: per stat and role the line from a market mean to the real mean (market.target_mean; the code's own numbers otherwise)
 │   ├── team_minutes.json           the projection's game constants: scratch probabilities by status and salary, margin sd, overtime rate (hand-kept; measured 2026-10)
 │   ├── correlation.json            the role-pair correlation table measured 2026-10 on walk-forward residuals: the game sim's check target
 │   ├── field_two_group.json        the field's two-group lineup model (the live sampler)

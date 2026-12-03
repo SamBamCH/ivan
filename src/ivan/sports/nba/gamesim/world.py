@@ -153,6 +153,60 @@ def targets_setting() -> bool:
         return False
 
 
+def priced_play_setting() -> Optional[float]:
+    """config/nba.json gamesim.priced_play: the share of the worlds a man with a points prop and no injury status gets on the floor
+    (`priced_play`), in place of his cut history's sits and the bench scratch chance by salary. None (off) without a config."""
+    try:
+        from ivan.core.config import cfg, load_config
+        v = cfg(load_config("nba"), "gamesim.priced_play", None)
+        return None if v is None else float(min(1.0, max(0.0, float(v))))
+    except Exception:   # noqa: BLE001 - no config file: off
+        return None
+
+
+NO_STATUS = ("", "NONE", "NAN", "NULL")
+
+
+def status_scratch_setting() -> Optional[dict]:
+    """config/nba.json gamesim.status_scratch: {status: {"start": p, "bench": p}}, the chance a man carrying that injury status at
+    the tip does not play (`status_scratch`). None (off) without a config."""
+    try:
+        from ivan.core.config import cfg, load_config
+        v = cfg(load_config("nba"), "gamesim.status_scratch", None)
+        return dict(v) if isinstance(v, dict) and v else None
+    except Exception:   # noqa: BLE001 - no config file: off
+        return None
+
+
+def status_scratch(p_out: float, status, starter: bool, table: Optional[dict]) -> float:
+    """
+    The scratch chance the draw gives a man: the mapping's (p_out), raised to the table's for his status and role when he carries
+    one. The mapping gives a pinned row or a named starter no scratch chance, and every rotation row is pinned, so a questionable
+    man was drawn as certain to play: of 124 questionable players at the first tip on 47 slates (2026-10-23 to 12-02) the 59 off
+    the bench sat 46% of the time and the 65 in the five 15%, against 4% and 0% drawn. A hand play chance still replaces it
+    (the stint draw ignores p_out for a man with one).
+    """
+    row = (table or {}).get(str(status or "").strip().upper())
+    if not isinstance(row, dict):
+        return float(p_out or 0.0)
+    return float(max(float(p_out or 0.0), float(row.get("start" if starter else "bench", 0.0))))
+
+
+def priced_play(p_play: Optional[float], status, targets: Optional[dict], share: Optional[float], starter: bool = False) -> Optional[float]:
+    """
+    The play chance the draw gives a man: the hand one when typed (the desk's play% box, always first); else `share` (config
+    gamesim.priced_play) when the books have a points prop on him, he carries no injury status and he is not one of the named five
+    (a starter is certain already); else None (the draw's own: his cut history's sits, his status's or his salary's scratch chance). The books do not post a line on a man who may not be used:
+    of 1,261 no-status bench players with a points prop on 47 slates (2026-10-23 to 12-02) 16 did not play (1.3%), against 19% of
+    1,037 without one; the 17 the mapping had given the 35% bench scratch chance all played.
+    """
+    if p_play is not None:
+        return float(p_play)
+    if share is None or starter or not targets or not (targets.get("points") or 0) > 0 or str(status or "").strip().upper() not in NO_STATUS:
+        return None
+    return float(share)
+
+
 def states_setting() -> bool:
     """config/nba.json gamesim.minutes_states: with rotation = stints, whether a man's minutes are steered by the state of his night
     (starts / off the bench / does not play: projection.minutes_states) instead of to the pin. Off without a config."""
@@ -202,6 +256,9 @@ class WorldContext:
             params["minutes_states"] = states_setting()
         if "prop_targets" not in params:
             params["prop_targets"] = targets_setting()
+        if "level_basis" not in params:
+            from ivan.sports.nba.projection.market import level_basis
+            params["level_basis"] = level_basis()
         st = None
         if params["rotation"] == "stints":
             from ivan.sports.nba.gamesim import stints as ST
@@ -237,17 +294,19 @@ NEWS_BASIS_MINUTES = 15.0         # a priced teammate the rates were fetched wit
 NEWS_LO, NEWS_HI = 0.6, 1.6       # how far a stale prop moves with the man's minutes until the books repost
 
 
-def live_targets(session: Session, players) -> Dict[str, Dict[str, float]]:
+def live_targets(session: Session, players, basis: Optional[str] = None) -> Dict[str, Dict[str, float]]:
     """
     Normalized name -> {stat: what the books' prop says he will do tonight}, from the slate's market rates (nba_market_rate: the
     books' mean and the minutes he projected to when the props were fetched) through projection.market.target_mean (the line per
     stat and role that takes the market mean to the real mean). The prop holds whatever the minutes pin says, with one exception:
     when a priced teammate the rates were fetched with at NEWS_BASIS_MINUTES or more is now at zero (ruled out after the props
     were posted), the team's props are stale until the books repost, and each target moves with the man's own minutes against
-    those at the fetch (held to NEWS_LO .. NEWS_HI). Empty without the table.
+    those at the fetch (held to NEWS_LO .. NEWS_HI). Empty without the table. basis: "all" | "played" (config gamesim.level_basis
+    when None): whether the target is his mean over every night or over the nights he plays (market.target_mean).
     """
     from ivan.sports.nba.names import normalize_name
-    from ivan.sports.nba.projection.market import load_calibration, target_mean
+    from ivan.sports.nba.projection.market import level_basis, load_calibration, target_mean
+    basis = basis or level_basis()
     try:
         from ivan.sports.nba.models import NBAMarketRate
         rows = session.query(NBAMarketRate).all()
@@ -265,7 +324,7 @@ def live_targets(session: Session, players) -> Dict[str, Dict[str, float]]:
             continue
         mins, team, starter = now[nm]
         f = float(np.clip(mins / basis[nm], NEWS_LO, NEWS_HI)) if team in news and basis.get(nm, 0.0) > 0 else 1.0
-        out[nm] = {st: target_mean(st, m, cal, starter) * f for st, m in by.items()}
+        out[nm] = {st: target_mean(st, m, cal, starter, basis) * f for st, m in by.items()}
     return out
 
 
@@ -286,6 +345,8 @@ def slate_inputs(session: Session, teams: Optional[dict] = None) -> List[GameIn]
     games: Dict[tuple, GameIn] = {}
     from ivan.sports.nba.names import normalize_name
     prop_targets = live_targets(session, everyone)          # everyone: a man ruled out is how a team's props are known to be stale
+    pp = priced_play_setting(); ss = status_scratch_setting()
+    five = lambda p: bool(isinstance(p.rotation_cells, list) and p.rotation_cells and p.rotation_cells[0])      # noqa: E731 - on the floor at the tip
     for p in players:
         key = tuple(sorted([p.team, p.opponent]))
         if key not in games:
@@ -300,9 +361,10 @@ def slate_inputs(session: Session, teams: Optional[dict] = None) -> List[GameIn]
         games[key].players.setdefault(p.team, []).append(PlayerIn(
             pid=int(p.id), name=normalize_name(p.name), team=p.team, minutes=float(p.minutes_proj or 0.0), rates=_rates_of(p, LEAGUE_RATES),
             cells=[int(x) for x in p.rotation_cells] if isinstance(p.rotation_cells, list) and len(p.rotation_cells) == MINUTES else None,
-            boundary_sd=float(p.boundary_sd) if p.boundary_sd else None, p_out=float(p.p_out or 0.0), fpts_mean=float(p.fpts_mean or 0.0), fpts_std=float(p.fpts_std or 0.0),
+            boundary_sd=float(p.boundary_sd) if p.boundary_sd else None, p_out=status_scratch(p.p_out, p.status, five(p), ss),
+            fpts_mean=float(p.fpts_mean or 0.0), fpts_std=float(p.fpts_std or 0.0),
             p_cut=float(p.p_cut or 0.0), fringe_p=float(p.fringe_p or 0.0), fringe_minutes=float(p.fringe_minutes or 0.0),
-            minutes_sd=float(p.minutes_sd) if p.minutes_sd else None, p_play=None if getattr(p, "p_play", None) is None else float(p.p_play),
+            minutes_sd=float(p.minutes_sd) if p.minutes_sd else None, p_play=priced_play(getattr(p, "p_play", None), p.status, prop_targets.get(normalize_name(p.name)), pp, starter=five(p)),
             p_sit=None if getattr(p, "p_sit", None) is None else float(p.p_sit),
             targets=prop_targets.get(normalize_name(p.name))))
     return list(games.values())
@@ -505,6 +567,11 @@ def _drawn_means(setup: "TeamSetup", acc: "_Acc") -> Dict[str, np.ndarray]:
                 steals=acc.stl.mean(axis=0), blocks=acc.blk.mean(axis=0))
 
 
+def _played_share(acc: "_Acc") -> np.ndarray:
+    """(k,) the share of the worlds each player got on the floor in."""
+    return (np.asarray(acc.minutes) > 0).mean(axis=0)
+
+
 def _apply_mult(s: "TeamSetup", m: dict) -> None:
     """The solve's multipliers on a fresh setup: each player's share of his team's shots, rebounds, assists, steals and blocks, and the team's own totals."""
     rest = m.get("rest") or {}; team = m.get("team") or {}
@@ -552,6 +619,7 @@ def solve_targets(game: GameIn, params: dict, teams: dict, prof_state, profiles,
     level = {**PROP_REST_LEVEL, **(params.get("prop_rest_level") or {})}
     floor = float(params.get("prop_rest_floor", PROP_REST_FLOOR))
     step = lambda want, got: float(np.clip(want / max(got, 1e-9), 0.5, 2.0)) ** PROP_STEP      # noqa: E731
+    played = str(params.get("level_basis", "all")) == "played"
     for r in range(PROP_ROUNDS):
         d = _draw_game(game, PROP_WORLDS, np.random.default_rng(seed), params, teams, prof_state, profiles, foul_state, foul_rates, groups, None, stints, mult)
         for t in tg:
@@ -559,6 +627,11 @@ def solve_targets(game: GameIn, params: dict, teams: dict, prof_state, profiles,
                 continue
             s = d["setups"][t]; got = _drawn_means(s, d["accs"][t]); idx = {nm: j for j, nm in enumerate(s.names)}
             mult[t]["got"] = {st: {nm: float(got[st][j]) for nm, j in idx.items()} for st in PROP_STATS}
+            # the share of the worlds each man plays in: with the targets read as what he does WHEN HE PLAYS (level_basis played), his
+            # mean over every world is wanted at target x that share, so the worlds he sits take their part off his mean and the
+            # worlds he plays hold the prop; under "all" the target is the mean over every world whatever the share
+            share = _played_share(d["accs"][t]) if played else np.ones(len(s.names))
+            mult[t]["played"] = {nm: float(share[j]) for nm, j in idx.items()}
             # how much of the team the books have priced (the share of its planned minutes with a points prop): the rest are held at
             # PROP_REST_LEVEL only when most of it is, since a man without a prop on a team whose props are half posted is not a fringe man
             pj = [idx[nm] for nm, want in tg[t].items() if nm in idx and want.get("points")]
@@ -566,7 +639,7 @@ def solve_targets(game: GameIn, params: dict, teams: dict, prof_state, profiles,
             ramp = float(np.clip((cover - PROP_COVER_LO) / (PROP_COVER_HI - PROP_COVER_LO), 0.0, 1.0))
             mult[t]["cover"] = cover
             for st in PROP_STATS:
-                priced = [(idx[nm], float(want[st])) for nm, want in tg[t].items() if nm in idx and want.get(st) and want[st] > 0]
+                priced = [(idx[nm], float(want[st]) * float(share[idx[nm]])) for nm, want in tg[t].items() if nm in idx and want.get(st) and want[st] > 0]
                 if not priced:
                     continue
                 js = [j for j, _ in priced]

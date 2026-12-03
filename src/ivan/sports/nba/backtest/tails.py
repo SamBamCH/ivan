@@ -96,10 +96,10 @@ def audit_slate(session: Session, dg: int, box: pd.DataFrame, n: int = 1000, see
         p = tip.get(int(world.pids[j]), {})
         plan = float(p.get("minutes_proj") or 0.0)
         mins = world.stats["minutes"][:, j].astype(float); raw = world.fpts[:, j].astype(float)
-        mean = float(raw.mean())
         pub = p.get("pub_fpts")
-        level = WS.blended(mean, pub, weight) if mean > 0 else mean
-        ratio = (level / mean) if mean > 0 else 1.0
+        # his level the way the live draw applies it (worlds.level_ratio: over every world, or over the worlds he plays under gamesim.level_basis)
+        ratio = WS.level_ratio(nm, raw, mins, {}, {nm: float(pub)} if pub else {}, weight, basis=(params or {}).get("level_basis"))
+        mean = float(raw.mean()); level = mean * ratio
         x = raw * ratio
         starter = str(p.get("starter") or "") in ("confirmed", "expected")
         band = band_of(plan); role = "starter" if starter else "bench"

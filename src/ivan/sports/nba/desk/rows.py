@@ -101,12 +101,26 @@ class RowsMixin:
         ps = self.players(team)
         opp = next((p.opponent for p in ps if p.opponent), None)
         try:
-            return CN.team_considerations(team, ps, self.slate.box, self.slate.state, self.starters_of(team),
-                                          confirmed=self.slate.starters_confirmed.get(team, False), spread=self.slate.spread(team),
-                                          opponent=opp, opp_players=self.players(opp) if opp else [],
-                                          is_rookie=lambda n: self.rookie_of(n) is not None, tip=self.tip(team))
+            items = CN.team_considerations(team, ps, self.slate.box, self.slate.state, self.starters_of(team),
+                                           confirmed=self.slate.starters_confirmed.get(team, False), spread=self.slate.spread(team),
+                                           opponent=opp, opp_players=self.players(opp) if opp else [],
+                                           is_rookie=lambda n: self.rookie_of(n) is not None, tip=self.tip(team))
         except Exception as e:   # noqa: BLE001 - a convenience: never break the card
-            return [dict(level="info", kind="error", text=f"special considerations failed: {type(e).__name__}: {e}")]
+            items = [dict(level="info", kind="error", text=f"special considerations failed: {type(e).__name__}: {e}")]
+        return items + self.draw_checks(team)
+
+    def draw_checks(self, team: str) -> list:
+        """Where the team's draw says something about a player the page does not (projection.checks.draw_checks on its store record;
+        scripts/nba/draw_check.py): out of many worlds with a prop posted, scoring over the mapping or the public number when he plays."""
+        try:
+            from ivan.sports.nba.projection import checks as CK, store as PSTORE
+            ps = self.players(team)
+            return CK.draw_checks(PSTORE.load(team), {normalize_name(p.name): float(p.pub_fpts) for p in ps if p.pub_fpts},
+                                  {normalize_name(p.name) for p in ps if getattr(p, "p_play", None) is not None},
+                                  {normalize_name(p.name): str(p.status) for p in ps if p.status},
+                                  {normalize_name(p.name) for p in ps if getattr(p, "pub_source", None) == "history"})
+        except Exception as e:   # noqa: BLE001 - a convenience: never break the card
+            return [dict(level="info", kind="error", text=f"draw check failed: {type(e).__name__}: {e}")]
 
     def starters_of(self, team: str) -> Optional[set]:
         """Rotowire's lineup with the hand starter overrides applied; None when there is no lineup and no override."""
@@ -227,6 +241,8 @@ class RowsMixin:
             fm = None if r is None else r.get("fpts_model", np.nan)
             fpts_model = None if r is None else (float(fm) if fm is not None and not pd.isna(fm) else fpts)
             plan = None if r is None else float(r["minutes"]) * float(r["fpm"])         # the mapping's total: minutes x fantasy points per minute
+            fpl = None if r is None else r.get("fpts_played", np.nan)                  # his mean over the worlds he gets on the floor (after his level)
+            fpts_played = None if fpl is None or pd.isna(fpl) else float(fpl)
             q = None if r is None else r.get("quantiles")
             q = q if isinstance(q, list) and len(q) == 101 else None
             min_sim = None if r is None or pd.isna(r.get("minutes_sim", np.nan)) else float(r["minutes_sim"])
@@ -267,7 +283,7 @@ class RowsMixin:
                              min_p90=None if r is None or pd.isna(r.get("minutes_p90", np.nan)) else float(r["minutes_p90"]),
                              pinned=ov.get("minutes") is not None, pin=ov.get("minutes"), starter_pin=ov.get("starter"),
                              fppm_pin=ov.get("fppm"), low_pin=ov.get("min_low"), high_pin=ov.get("min_high"), stats=stats,
-                             fpts_pin=ov.get("fpts"), pub_pin=ov.get("pub"), fpts_model=fpts_model, fpts_plan=plan,
+                             fpts_pin=ov.get("fpts"), pub_pin=ov.get("pub"), fpts_model=fpts_model, fpts_plan=plan, fpts_played=fpts_played,
                              p10=None if q is None else q[10], p50=None if q is None else q[50], p90=None if q is None else q[90], min_sim=min_sim,
                              opt=opt.get("share"), opt_mean=bool(opt.get("in_mean")), p_cut=p_cut, **self.sit_of(r), play=play, play_pin=ov.get("play"), p_zero=p_zero, fringe=fringe, fringe_p=fr_p, fringe_minutes=fr_min,
                              minutes_sd=None if r is None or r.get("minutes_sd") is None or pd.isna(r.get("minutes_sd")) else float(r["minutes_sd"]),

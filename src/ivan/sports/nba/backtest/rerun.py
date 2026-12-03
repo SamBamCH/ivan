@@ -105,12 +105,12 @@ def rates_as_of(session: Session, day: date, players: list, odds: pd.DataFrame, 
 MIN_TARGET_MINUTES = 8.0     # a prop is a target only for a man the plan has on the floor this long (market.market_rates' own floor)
 
 
-def targets_from_record(players: list, odds: Optional[pd.DataFrame]) -> Dict[str, Dict[str, float]]:
+def targets_from_record(players: list, odds: Optional[pd.DataFrame], basis: Optional[str] = None) -> Dict[str, Dict[str, float]]:
     """Normalized name -> {stat: what the books' prop says he will do} from the record's props (market.market_means through
     market.target_mean), for the players the plan has at MIN_TARGET_MINUTES or more: what gamesim.prop_targets solves each priced
     player's drawn means to."""
-    from ivan.sports.nba.projection.market import load_calibration, market_means, target_mean
-    cal = load_calibration()
+    from ivan.sports.nba.projection.market import level_basis, load_calibration, market_means, target_mean
+    cal = load_calibration(); basis = basis or level_basis()
     if odds is None or not len(odds):
         return {}
     o = odds.copy(); o["player"] = o.player.map(normalize_name)
@@ -123,7 +123,7 @@ def targets_from_record(players: list, odds: Optional[pd.DataFrame]) -> Dict[str
     out: Dict[str, Dict[str, float]] = {}
     for nm, st, mean in zip(mm.player, mm.stat, mm["mean"]):
         if nm in on and st in W.PROP_STATS and mean and mean > 0:
-            out.setdefault(nm, {})[st] = target_mean(st, float(mean), cal, starter=on[nm])
+            out.setdefault(nm, {})[st] = target_mean(st, float(mean), cal, starter=on[nm], basis=basis)
     return out
 
 
@@ -173,8 +173,12 @@ def own_sit(players: list, state: pd.DataFrame, mode: str) -> int:
     return n
 
 
-def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Path] = None, sit: Optional[str] = None) -> Tuple[List[W.GameIn], date, dict]:
-    """sit: "own" | "table" sets every player's p_sit for a comparison (own_sit); None reads the record's."""
+def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Path] = None, sit: Optional[str] = None,
+                    basis: Optional[str] = None, priced_play="config", status_scratch="config") -> Tuple[List[W.GameIn], date, dict]:
+    """sit: "own" | "table" sets every player's p_sit for a comparison (own_sit); None reads the record's. basis: "all" | "played"
+    for the prop targets (config gamesim.level_basis when None). priced_play: the play chance of a priced man without a status
+    (W.priced_play; "config" reads gamesim.priced_play, None is off); status_scratch: the scratch chance by status and role
+    (W.status_scratch; "config" reads gamesim.status_scratch, None is off)."""
     rec = T.read_tip(dg, tip, root)
     if rec is None:
         raise FileNotFoundError(f"slate {dg} has no tip record at {tip:%Y-%m-%d %H:%M}")
@@ -186,7 +190,10 @@ def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Pat
     players = [p for p in rec["players"] if p.get("team") and p.get("opponent") and (p.get("fpts_mean") is not None or (p.get("fringe_p") or 0) > 0)]
     by_team = lines_from_record(rec["game_lines"], players)
     rates = rates_as_of(session, day, players, rec["odds"], history=(hist, state))
-    prop_targets = targets_from_record(players, rec["odds"])
+    prop_targets = targets_from_record(players, rec["odds"], basis)
+    pp = W.priced_play_setting() if priced_play == "config" else priced_play
+    ss = W.status_scratch_setting() if status_scratch == "config" else status_scratch
+    is_five = lambda p: str(p.get("starter") or "") in ("confirmed", "expected")      # noqa: E731
     ev = X.load_events(); ev["game_date"] = pd.to_datetime(ev.game_date).dt.date
     seg = X.team_segments(ev[ev.game_date < day])
     paces = SC.team_paces(seg) if len(seg) else {}
@@ -205,10 +212,13 @@ def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Pat
         games[key].players.setdefault(p["team"], []).append(W.PlayerIn(
             pid=int(p["id"]), name=normalize_name(str(p["name"])), team=p["team"], minutes=float(p.get("minutes_proj") or 0.0), rates=rates[str(p["name"])],
             cells=[int(x) for x in cells] if isinstance(cells, list) and len(cells) == W.MINUTES else None,
-            boundary_sd=float(p["boundary_sd"]) if p.get("boundary_sd") else default_spread(float(p.get("minutes_proj") or 0.0)), p_out=float(p.get("p_out") or 0.0),
+            boundary_sd=float(p["boundary_sd"]) if p.get("boundary_sd") else default_spread(float(p.get("minutes_proj") or 0.0)),
+            p_out=W.status_scratch(float(p.get("p_out") or 0.0), p.get("status"), is_five(p), ss),
             fpts_mean=float(p.get("fpts_mean") or 0.0), fpts_std=float(p.get("fpts_std") or 0.0),
             p_cut=float(p.get("p_cut") or 0.0), fringe_p=float(p.get("fringe_p") or 0.0), fringe_minutes=float(p.get("fringe_minutes") or 0.0),
-            minutes_sd=float(p["minutes_sd"]) if p.get("minutes_sd") else None, p_play=None if p.get("p_play") is None else float(p["p_play"]),
+            minutes_sd=float(p["minutes_sd"]) if p.get("minutes_sd") else None,
+            p_play=W.priced_play(p.get("p_play"), p.get("status"), prop_targets.get(normalize_name(str(p["name"]))), pp,
+                               starter=str(p.get("starter") or "") in ("confirmed", "expected")),
             p_sit=None if p.get("p_sit") is None else float(p["p_sit"]),
             targets=prop_targets.get(normalize_name(str(p["name"])))))
     meta = dict(tip=tip.isoformat(timespec="minutes"), players=len(players), lined=sum(1 for g in games.values() if g.total is not None), games=len(games),
@@ -337,7 +347,9 @@ def rerun(session: Session, dg: int, n: int = 1000, seed: Optional[int] = 0, tip
         raise FileNotFoundError(f"slate {dg} has no tip records (data/nba/slates/{dg}/tips/)")
     tip = tip or tips[0]
     sit = (params or {}).get("sit")
-    games, day, meta = inputs_from_tip(session, dg, tip, root, sit=sit)
+    games, day, meta = inputs_from_tip(session, dg, tip, root, sit=sit, basis=(params or {}).get("level_basis"),
+                                       priced_play=(params or {}).get("priced_play", "config"),
+                                       status_scratch=(params or {}).get("status_scratch", "config"))
     log(f"slate {dg}: tip {tip:%m-%d %H:%M}, {meta['players']} players, {meta['games']} games ({meta['lined']} lined); drawing {n} worlds as of {day}")
     if params:
         from ivan.sports.nba.gamesim import script as SC

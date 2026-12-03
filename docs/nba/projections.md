@@ -68,7 +68,8 @@ short ones (with the minutes within 3 of the pin a points line goes over 50% of 
 over a starter's points and 20% over a bench player's, and so in every stat. `market.target_mean(stat, mean,
 starter)` is the line that corrects it, per stat and role (`scripts/nba/prop_targets.py`). The rates of step
 2 are still built on the market mean; the target is what the game simulation solves a priced player to when
-`gamesim.prop_targets` is on ([field-and-simulation.md](field-and-simulation.md#the-draw-is-the-game-simulation)).
+`gamesim.prop_targets` is on ([field-and-simulation.md](field-and-simulation.md#the-draw-is-the-game-simulation)); with
+`gamesim.level_basis` = `played` the line is the one fitted on the nights he played (`target_mean(..., basis="played")`).
 
 ### 2. Market means to per-minute rates (`market.py`, `live.py`)
 
@@ -146,6 +147,14 @@ DNP share. It is on `table` because the rerun gate did not favour it: the rate c
 player-game, but drawn on the mapped pools of 33 slates the bench's minutes were no closer
 ([notes/sit_rate_2026-11-27.md](notes/sit_rate_2026-11-27.md)).
 
+**The books and the injury report override the table** (`gamesim.world.priced_play`, `status_scratch`; config
+`gamesim.priced_play`, `gamesim.status_scratch`). A man off the bench with a points prop and no status plays in 98.7%
+of the worlds whatever his cut history and his salary say (the 35% bench scratch chance for $3,500 or less is right for
+the unpriced, 25% of whom sat, and wrong for the priced, 1.3%). A man carrying Q or GTD is scratched 45% of the worlds
+off the bench and 15% in the five, pinned or not. Both are applied where the World reads the pool, so `p_out` on the
+row is still the mapping's; the page's play% (grey) and the fpts cell show what the draw did
+([notes/played_levels_2026-12-03.md](notes/played_levels_2026-12-03.md)).
+
 **A hand play chance overrides all of it for one man** (the team page's **play%** box; `play` in `minutes_overrides.csv`, in percent;
 `RosterPlayer.play_override` → the frame's `p_play` → `nba_player.p_play`, the hand value only). It is the share of the worlds
 he gets on the floor, whatever his cut history and his status say: 100 for a man who has been cut lately and plays tonight,
@@ -217,8 +226,15 @@ to the pin and scales the sd, the quantiles and the samples with it (`worlds.app
 stays beside it (`fpts_model`). A player without a pin is not left at the World's mean either: he is drawn at
 `pub + public_weight x (World - pub)` (`worlds.blended`, config `projection.public_weight` 0.6; 1.0 = the World's number
 alone), scaled the same way; an unpriced starter, whose public number is our own (`pub_source` `starter`, below), has
-nothing to be pulled toward and stays at the World's mean. `worlds.level_of` is the one rule (a pin as typed, else the blend) and both readers apply
-it: the desk's draw (`ingest._draw_games`) and the draw the generator, the contest sim and the late swap read
+nothing to be pulled toward and stays at the World's mean. **The level is what he scores when he plays** (config
+`gamesim.level_basis` = `played`, `worlds.level_ratio`): the pin and the blend are set against his mean over the worlds
+he gets on the floor and every sample of his is scaled by the one factor, so the worlds he sits stay 0 and take their
+share off his mean (a man at 20 who sits 40% of the worlds averages 12; under `all` his mean was held at 20 and he
+scored 33 in the worlds he played). One exception: a public number built from his history (`pub_source` `history`) is
+itself a mean over every night, the ones he sat included, and is pulled on the every-world mean (`worlds.all_nights_pubs`).
+The record keeps `fpts_played` and `p_zero` beside the mean and the team page shows both.
+`worlds.level_of` is the one rule (a pin as typed, else the blend) and both readers apply
+it through `level_ratio`: the desk's draw (`ingest._draw_games`) and the draw the generator, the contest sim and the late swap read
 (`gamesim.draw.generate_player_samples`). Why 0.6: over 20 slates what was scored sat 0.56 of the way from the public
 number to ours, and where ours was 3+ above the public we ran 3.1 high
 ([notes/public_blend_2026-11-23.md](notes/public_blend_2026-11-23.md); the gate is `scripts/nba/public_blend.py`). The mechanism and its calibration are in

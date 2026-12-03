@@ -146,6 +146,44 @@ def test_prop_targets_put_the_priced_on_their_props_and_the_rest_on_what_is_left
     assert m2["cover"] >= W.PROP_COVER_HI - 1e-9 and p2[[4, 9]].sum() < 0.93 * pts0[[4, 9]].sum() and p2.sum() < pts0.sum() - 5.0
 
 
+def test_level_basis_played_puts_the_prop_on_the_worlds_he_plays():
+    """gamesim.level_basis: under "all" a priced man the draw sits is solved to his prop over every world, so he scores more than it in the
+    worlds he plays; under "played" the worlds he plays hold the prop and the worlds he sits take their share off his mean."""
+    home = _players("AAA", 1, True); away = _players("BBB", 100, False)
+    home[5].targets = {"points": 8.0}; home[5].p_out = 0.4                      # a bench man with a prop, scratched in 40% of the worlds
+    home[0].targets = {"points": 24.0}                                           # a starter who always plays: the same either way
+    game = W.GameIn(home="AAA", away="BBB", spread_home=-5.0, total=230.0, pace_home=100.0, pace_away=100.0, players={"AAA": home, "BBB": away})
+    pr = PR.ShootingProfiles.build(_box()); st = pr.latest()
+    fr = RO.FoulRates(pd.DataFrame(columns=["player", "game_date", "game_id", "f_num", "m_den"])); fs = pd.DataFrame(columns=["f_num", "m_den"])
+    params = dict(SC.DEFAULTS, pace_a=0.0, pace_b=1.0, kappa=0.0, lambda_pace=0.0, q_tie=0.0, prop_targets=True)
+    draw = lambda b: W.draw_game(game, 2000, np.random.default_rng(0), dict(params, level_basis=b), W.LEAGUE_DEFAULTS, st, pr, fs, fr, {}, None)      # noqa: E731
+    out = {}
+    for b in ("all", "played"):
+        a = draw(b)["accs"]["AAA"]; on = a.minutes[:, 5] > 0; pts = a.pts()
+        out[b] = (float(on.mean()), float(pts[:, 5].mean()), float(pts[on, 5].mean()), float(pts[:, 0].mean()))
+    share, mean_all, mean_on, star = out["all"]
+    assert 0.5 < share < 0.7 and abs(mean_all - 8.0) < 1.2 and mean_on > 11.5              # the prop over every world: 8 / 0.6 when he plays
+    share, mean_all2, mean_on2, star2 = out["played"]
+    assert abs(mean_on2 - 8.0) < 1.2 and abs(mean_all2 - 8.0 * share) < 0.8                # the prop when he plays; his mean is the prop x his play share
+    assert mean_on > 1.3 * mean_on2
+    assert abs(star - 24.0) < 0.9 and abs(star2 - 24.0) < 0.9
+
+
+def test_priced_play_is_the_hand_chance_then_the_books():
+    """A typed play chance always wins; a man with a points prop and no status gets the configured share; a status, a starter, no prop or
+    the setting off leave the draw's own chance."""
+    tg = {"points": 9.0}
+    assert W.priced_play(0.4, None, tg, 0.987) == 0.4 and W.priced_play(None, "None", tg, 0.987) == 0.987 and W.priced_play(None, "", tg, 0.987) == 0.987
+    assert W.priced_play(None, "Q", tg, 0.987) is None and W.priced_play(None, None, {"rebounds": 4.0}, 0.987) is None and W.priced_play(None, None, None, 0.987) is None
+    assert W.priced_play(None, None, tg, None) is None and W.priced_play(None, None, tg, 0.987, starter=True) is None
+
+
+def test_status_scratch_raises_a_questionable_mans_chance_by_role():
+    t = {"Q": {"start": 0.15, "bench": 0.45}}
+    assert W.status_scratch(0.0, "Q", False, t) == 0.45 and W.status_scratch(0.0, "q", True, t) == 0.15 and W.status_scratch(0.6, "Q", False, t) == 0.6
+    assert W.status_scratch(0.1, None, False, t) == 0.1 and W.status_scratch(0.1, "P", False, t) == 0.1 and W.status_scratch(0.2, "Q", False, None) == 0.2
+
+
 def test_live_targets_hold_the_prop_against_a_pin_and_move_only_on_news():
     """The prop is the total whatever the pin; a priced teammate ruled out after the fetch makes the team's props stale, and they move with the minutes."""
     from types import SimpleNamespace as NS
