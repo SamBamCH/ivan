@@ -207,6 +207,17 @@ def priced_play(p_play: Optional[float], status, targets: Optional[dict], share:
     return float(share)
 
 
+def minute_cap_setting():
+    """config/nba.json gamesim.minute_cap: with rotation = stints, each man's ceiling of regulation minutes from the minutes he is
+    steered to (gamesim.stints.minute_caps): null / false = none (the default), true = the measured table, or a dict
+    {"abs": 44, "headroom": [[upto, over], ...]}."""
+    try:
+        from ivan.core.config import cfg, load_config
+        return cfg(load_config("nba"), "gamesim.minute_cap", None)
+    except Exception:   # noqa: BLE001
+        return None
+
+
 def states_setting() -> bool:
     """config/nba.json gamesim.minutes_states: with rotation = stints, whether a man's minutes are steered by the state of his night
     (starts / off the bench / does not play: projection.minutes_states) instead of to the pin. Off without a config."""
@@ -254,6 +265,8 @@ class WorldContext:
             params.setdefault("rotation_pool_scale", scale)
         if "minutes_states" not in params:
             params["minutes_states"] = states_setting()
+        if "minute_cap" not in params:
+            params["minute_cap"] = minute_cap_setting()
         if "prop_targets" not in params:
             params["prop_targets"] = targets_setting()
         if "level_basis" not in params:
@@ -437,7 +450,7 @@ def _setup_stints(players, opp_players, n, rng, P, target_points, prof_state, pr
     side = stints.side(players[0].team if players else "", players, n, rng, expected_margin, float(params.get("real_sd_margin", 13.0)),
                        {p.name: foul_rates.rate(foul_state, p.name, p.minutes) for p in players},
                        dnp_share={p.name: CUTS.dnp_share(ct, p.minutes, None) for p in players if p.p_cut > 0}, cuts=bool(params.get("stint_cuts", False)), pool=bool(params.get("rotation_pool", False)), pool_scale=float(params.get("rotation_pool_scale", 1.0)),
-                       states=bool(params.get("minutes_states", False)))
+                       states=bool(params.get("minutes_states", False)), minute_cap=params.get("minute_cap"))
     k = len(players)
     return _finish_setup(players, opp_players, P, target_points, prof_state, profiles, teams, np.zeros((n, k, MINUTES)), np.zeros((n, k), dtype=int), side.avail.copy(), side, opp_target=opp_target)
 

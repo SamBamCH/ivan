@@ -12,6 +12,8 @@ against their own simulated scores. Nothing is written to a slate.
     scripts/nba/tail_audit.py --slate 156338 --worlds 500
     scripts/nba/tail_audit.py --since 2026-11-02 --out /tmp/tails          # also players.csv, exposure.csv, lineups.csv
     scripts/nba/tail_audit.py --since 2026-11-09 --states                  # the redraw with the minutes steered by state
+    scripts/nba/tail_audit.py --since 2026-11-09 --minute-cap on           # the redraw with each man's ceiling of regulation minutes
+                                                                           # (gamesim.stints.minute_caps); off = without, whatever the config says
 
 About 20 s a slate at 1,000 worlds.
 """
@@ -31,10 +33,13 @@ def main() -> int:
     ap.add_argument("--out", default=None, help="a directory for players.csv, exposure.csv and lineups.csv")
     ap.add_argument("--states", action="store_true", help="redraw with the minutes steered by state (projection.minutes_states), whatever the config says")
     ap.add_argument("--states-model", default=None, help="with --states: the table to use (default data/nba/models/minutes_states.json)")
+    ap.add_argument("--minute-cap", choices=("on", "off"), default=None, help="redraw with (on) or without (off) the ceiling of regulation minutes, whatever config gamesim.minute_cap says")
     a = ap.parse_args()
     params = None
     if a.states:
         params = {"rotation": "stints", "minutes_states": True, **({"minutes_states_path": a.states_model} if a.states_model else {})}
+    if a.minute_cap:
+        params = dict(params or {}, minute_cap=(a.minute_cap == "on"))
     out = TA.audit(a.slate, since=a.since, until=a.until, n=a.worlds, seed=a.seed, log=lambda m: print(m, flush=True), params=params)
     print()
     print(TA.report(out))

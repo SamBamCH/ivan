@@ -215,3 +215,25 @@ def test_minutes_by_state_steer_the_man_to_his_centre_and_sit_him_with_the_state
     a = ctx.side("AAA", [_man(i, m) for i, m in enumerate(mins)], 50, np.random.default_rng(0), 0.0, 13.0, {}, pool=True, states=True)
     b = ctx.side("AAA", [_man(i, m) for i, m in enumerate(mins)], 50, np.random.default_rng(0), 0.0, 13.0, {}, pool=True, states=False)
     assert (a.avail == b.avail).all() and np.allclose(a.team.tilt, b.team.tilt)
+
+
+def test_minute_caps_from_the_targets():
+    assert T.minute_caps([36, 20], None) is None and T.minute_caps([36, 20], False) is None
+    caps = T.minute_caps([10, 20, 27, 32, 36, 43, 47])
+    assert list(caps) == [34.0, 40.0, 42.0, 42.5, 44.0, 46.0, 48.0]         # target + the band's headroom, 44 at most; a pin near it keeps 3 over, 48 the game
+    own = T.minute_caps([32, 20], {"abs": 40, "headroom": [[99, 5]]})
+    assert list(own) == [37.0, 25.0]
+
+
+def test_a_man_at_his_ceiling_comes_off_and_stays_off():
+    team = _team(); p = _params()
+    targets = [36, 34, 30, 28, 26, 24, 22, 20, 20]
+    T.calibrate(team, p, targets)
+    free = T.draw(team, p, 1500, np.random.default_rng(3))
+    assert (free["minutes"][:, 0] > 44.0).mean() > 0.002                   # without a ceiling the draw leaves him on past 44 some nights
+    team.cap = T.minute_caps(targets)
+    capped = T.draw(team, p, 1500, np.random.default_rng(3))
+    assert (capped["on"].sum(axis=1) == 5).all() and np.allclose(capped["minutes"].sum(axis=1), 240.0)
+    over = capped["minutes"] - team.cap[None, :]
+    assert (over <= T.STEP / 60.0 + 1e-6).mean() > 0.9995 and over.max() < 3.0   # nobody past his ceiling by more than the step he reached it in (bar a bench with nobody left to send on)
+    assert abs(np.median(capped["minutes"][:, 0]) - np.median(free["minutes"][:, 0])) < 1.0     # the middle of his night is where it was

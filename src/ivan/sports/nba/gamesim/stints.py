@@ -771,10 +771,37 @@ class TeamIn:
         self.pairs = np.zeros((k, k)) if pairs is None else np.asarray(pairs, dtype=float)
         self.foul_rate = np.full(k, LEAGUE_FOULS_36 / 36.0) if foul_rate is None else np.asarray(foul_rate, dtype=float)
         self.tilt = np.zeros(k) if tilt is None else np.asarray(tilt, dtype=float)
+        self.cap: Optional[np.ndarray] = None            # (k,) the most regulation minutes each man plays (minute_caps); None = no ceiling
 
 
 def _sig(x):
     return 1.0 / (1.0 + np.exp(-x))
+
+
+# The most minutes a man plays in regulation, from the minutes he is steered to (config gamesim.minute_cap; off unless set).
+# The stint draw has no ceiling of its own: a man the coin keeps on the floor stays there, and on 2026-12-02's nine games
+# 0.84% of the player-worlds were over 44 minutes (0.03% of regulation player-games since 2025-10 were, the most 46.8) and a
+# 30-34 minute man went 10 over his mean in 3.3% of the worlds (0.2% of regulation games over his last-ten mean).
+# CAP_HEADROOM: (minutes he is steered to, up to) -> the minutes over it he may play; CAP_ABS: nobody past this in regulation.
+# The rows are how far over his last-ten mean a man went in regulation since 2025-10, by band, at the 99.9th
+# percentile (scripts/nba/minute_cap.py prints both sides). Overtime is played on top by the World, as before.
+CAP_ABS = 44.0
+CAP_HEADROOM = ((16.0, 24.0), (24.0, 20.0), (30.0, 15.0), (34.0, 10.5), (99.0, 9.0))
+CAP_MIN_OVER = 3.0           # a man pinned near the ceiling still has this much over his pin (never past 48)
+
+
+def minute_caps(targets: Sequence[float], setting=True) -> Optional[np.ndarray]:
+    """
+    The regulation ceiling in minutes for each steered-to target; None when `setting` is off (None / False). `setting` True
+    = CAP_ABS and CAP_HEADROOM; a dict {"abs": 44, "headroom": [[upto, over], ...]} replaces either.
+    """
+    if not setting:
+        return None
+    conf = setting if isinstance(setting, dict) else {}
+    top = float(conf.get("abs", CAP_ABS)); rows = [(float(a), float(b)) for a, b in conf.get("headroom", CAP_HEADROOM)]
+    tg = np.asarray(targets, dtype=float)
+    over = np.array([next((h for upto, h in rows if t < upto), rows[-1][1]) for t in tg])
+    return np.minimum(np.maximum(np.minimum(tg + over, top), tg + CAP_MIN_OVER), 48.0)
 
 
 def draw(team: TeamIn, p: dict, n: int, rng: np.random.Generator, margin: Optional[np.ndarray] = None, tables: Optional[_Tables] = None) -> dict:
@@ -821,6 +848,8 @@ class Stepper:
                 self.tilt[rows[ok], pick] += np.asarray(start_lift, dtype=float)[pick]
         self.tis = np.zeros((n, k)); self.rest = np.zeros((n, k)); self.used = self.on.copy(); self.sno = self.on.astype(int)
         self.fouls = np.zeros((n, k), dtype=int)
+        self.secs = np.zeros((n, k))                                          # seconds played so far
+        self.cap = None if getattr(team, "cap", None) is None else np.asarray(team.cap, dtype=float)[None, :] * 60.0
         self.role_o = self.T.o_r[team.band, team.group]; self.role_i = self.T.i_b[team.band, team.group]; self.role_b = self.T.b_b[team.band, team.group]
 
     def step(self, j: int, margin: np.ndarray) -> np.ndarray:
@@ -831,6 +860,10 @@ class Stepper:
         mb = np.digitize(margin, MARGIN_EDGES[1:-1])[:, None]                  # (n, 1)
         st = t.starter[None, :]
         can = (self.fouls < 6) & self.avail
+        self.secs = self.secs + cover * STEP
+        spent = None if self.cap is None else self.secs >= self.cap - 1e-6      # at his ceiling for the night: off, and not back on
+        if spent is not None:
+            can = can & ~spent
         tis_end = self.tis + STEP; rest_end = self.rest + STEP
         last = j == N_STEPS - 1
         brk = (j + 1) % PER_STEPS == 0 and not last
@@ -873,10 +906,13 @@ class Stepper:
         # fouls of the step, then a sixth foul forces the man off
         self.fouls = self.fouls + (cover & (rng.random((n, k)) < t.foul_rate[None, :] * STEP / 60.0))
         gone = new & (self.fouls >= 6)
+        fresh = (self.fouls < 6) & self.avail
+        if spent is not None and not last:
+            gone = gone | (new & spent); fresh = fresh & ~spent
         if gone.any():
             for i in np.nonzero(gone.any(axis=0))[0]:
                 rows = np.nonzero(gone[:, i])[0]
-                sc = np.where(~new[rows] & (self.fouls[rows] < 6) & self.avail[rows], self.w[i][None, :] + 1e-6, 0.0)
+                sc = np.where(~new[rows] & fresh[rows], self.w[i][None, :] + 1e-6, 0.0)
                 rows2 = rows[sc.sum(axis=1) > 0]; sc = sc[sc.sum(axis=1) > 0]
                 if len(rows2):
                     pick = np.argmax(np.log(sc + 1e-300) + rng.gumbel(size=sc.shape), axis=1)
@@ -1057,8 +1093,11 @@ class Context:
         return ctx
 
     def side(self, team: str, players: Sequence, n: int, rng: np.random.Generator, expected_margin: float, sd_margin: float, foul_rate: Dict[str, float],
-             dnp_share: Optional[Dict[str, float]] = None, cuts: bool = False, pool: bool = False, pool_scale: float = 1.0, states: bool = False) -> "Side":
-        """players: the World's PlayerIn rows for the team, in the order of its TeamSetup. cuts: also draw the soft pool's cut nights (off: the
+             dnp_share: Optional[Dict[str, float]] = None, cuts: bool = False, pool: bool = False, pool_scale: float = 1.0, states: bool = False,
+             minute_cap=None) -> "Side":
+        """players: the World's PlayerIn rows for the team, in the order of its TeamSetup. minute_cap (config gamesim.minute_cap): each
+        man's ceiling of regulation minutes from the minutes he is steered to (`minute_caps`); at it he comes off and stays off, his
+        place drawn from the bench like a man fouled out. The tilts are calibrated with the ceiling in place. cuts: also draw the soft pool's cut nights (off: the
         stint draw already spreads a bench man's minutes, and the cut nights on top put the bench 1.2 and the deep bench 3.3 minutes low on the
         rerun of 25 slates, 2026-11-16). pool: the team's rotation is drawn per world (`sit_draw`): each man sits the whole night with his own
         chance (his own rate of sitting a game he was available for, q.p_sit; without one p_cut x the DNP share of his cut nights; a fringe man 1 - fringe_p), the number sitting held near its expectation so the
@@ -1089,7 +1128,9 @@ class Context:
         tin = TeamIn(names, starter, target, [self.groups.get(nm, "wing") for nm in names],
                      team_pairs(self.moments.get(team, pd.DataFrame(columns=["outs", "ins"])), names, self.groups, self.p["flow"]),
                      [foul_rate.get(nm, LEAGUE_FOULS_36 / 36.0) for nm in names])
-        key = (team, tuple(names), tuple(np.round(steer, 1)), tuple(starter), round(float(expected_margin), 1))
+        tin.cap = minute_caps(steer, minute_cap)                               # each man's regulation ceiling (None: off)
+        key = (team, tuple(names), tuple(np.round(steer, 1)), tuple(starter), round(float(expected_margin), 1),
+               None if tin.cap is None else tuple(np.round(tin.cap, 1)))
         if key not in self._tilts:
             cal = calibrate(tin, self.p, steer, margin_paths(300, expected_margin, sd_margin, np.random.default_rng(5)), tables=self.tables)
             self._tilts[key] = (cal["tilt"], cal["zero"])
