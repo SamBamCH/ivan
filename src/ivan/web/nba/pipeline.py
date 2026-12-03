@@ -13,7 +13,6 @@ import sys
 import threading
 import time
 from datetime import date, datetime, timedelta
-from ivan.sports.nba.ingest import restore_from_archive
 from ivan.sports.nba.data_fetch import newsfeed as NF
 from typing import Optional
 from fastapi import File, Form, Request, UploadFile
@@ -86,28 +85,6 @@ def _finish(dg: int, msgs: list, changes: Optional[dict] = None, news_checked: b
             runner.end(job, ok)
 
 
-def _start_restore(draft_group: int) -> None:
-    """Load a past slate into its own directory from its archive capture in a background thread (ingest.restore_from_archive): nothing fetched."""
-    dg = int(draft_group)
-
-    def run():
-        ok = True
-        with S.using(dg):
-            sess = S.session(dg)
-            try:
-                info = restore_from_archive(sess, dg, log=log.append)
-                msg = f"slate {dg} restored from its {info['source']} capture of {info['captured_at']:%m-%d %H:%M} ({info['players']} players, {info['odds']} prop rows)"
-            except IngestError as e:
-                msg = f"restore failed: {e}"; ok = False
-            except Exception as e:   # noqa: BLE001
-                msg = f"restore failed, the slate is unchanged: {type(e).__name__}: {e}"; ok = False
-            finally:
-                sess.close()
-        _finish(dg, [msg], ok=ok)
-    log = _begin(dg, f"restoring slate {dg} from the archive", "restore")
-    threading.Thread(target=run, name=f"ivan-restore-{dg}", daemon=True).start()
-
-
 def _start_refresh(what: str, draft_group: int, update_odds: bool, lines: Optional[bool] = None, name: str = "refresh") -> None:
     """Fetch, store, project and write the public projection of one slate in a background thread with the slate's own session (one
     transaction); the slate's pages keep reading meanwhile (its edits wait), then its desk rebuilds from the new pool. Before the
@@ -173,8 +150,7 @@ def _start_pull(what: str, draft_group: int, ask: bool = False) -> None:
 
 
 def begin_switch(draft_group: int, source: str = "lobby") -> Optional[str]:
-    """Start holding another slate: the producer fetches a lobby slate from DraftKings (refresh_pool, into its own directory) or
-    restores an archived one from its capture; the consumer asks the laptop for it and copies it (publish nba <dg>). Nothing
+    """Start holding another slate: the producer fetches a lobby slate from DraftKings (refresh_pool, into its own directory); the consumer asks the laptop for it and copies it (publish nba <dg>). Nothing
     else is touched. Returns why it could not start (that slate is already loading, or its jobs run), None when it did."""
     dg = int(draft_group)
     if LOADING.get(dg):
@@ -186,8 +162,6 @@ def begin_switch(draft_group: int, source: str = "lobby") -> Optional[str]:
         return "a job is running on this slate; refresh after it finishes (or cancel it)"
     if CONSUMER:
         _start_pull(f"asking the laptop for slate {dg}", dg, ask=True)
-    elif source == "archive":
-        _start_restore(dg)
     else:
         title = (LOBBY.lobby_slates().get(str(dg)) or {}).get("title")
         if title:
@@ -564,8 +538,8 @@ def fetch_upcoming(request: Request):
 @app.post("/slate")
 def switch_slate(request: Request, draft_group: int = Form(...), source: str = Form("lobby"), day: str = Form("")):
     """Load another slate (begin_switch): the picker's button and the slate page's fallback form; opening a slate's page starts
-    the same load by itself. A lobby slate is fetched from DraftKings (the consumer asks the laptop for it), an archived one
-    restored from its capture (nothing fetched)."""
+    the same load by itself. A lobby slate is fetched from DraftKings (the consumer asks the laptop for it); a past slate
+    opens its backtest and is never loaded from here."""
     with LOCK:
         why = begin_switch(int(draft_group), source)
         if why:

@@ -33,8 +33,7 @@ The frame's bar (**Ivan › NBA › day › slate › view**, [README.md](README
     meanwhile is a job like any other: "refreshing the pool…" in the bar, a line on the job strip, and its log in the
     slate page's terminal (below); its pages keep reading, its edits answer "wait", and the page reloads when the
     refresh is done.
-  - a slate of an **earlier day** not held opens its backtest (below), read only: nothing is loaded or deleted. Its
-    **Restore into the desk** button loads it from its archive capture into its own directory when it is to be re-worked.
+  - a slate of an **earlier day** not held opens its backtest (below), read only: nothing is loaded or deleted.
   Every action of a slate hangs off its address (`/nba/<day>/<dg>/refresh`, `.../team/<TEAM>/pin`, `.../pipeline/sim`,
   ...), so two slates' pages serve side by side and a job on one never refuses a refresh of another; `/nba/desk/` goes
   to today's main held slate.
@@ -401,10 +400,7 @@ Terminal: `scripts/nba/backtest_game.py --slate N [--game AWAY-HOME] [--player N
 player table (`ivan.sports.nba.backtest.slate`), `scripts/nba/backtest_field_dist.py --slate N [--contest ID]` for a
 contest's real field against the sim's (`ivan.sports.nba.backtest.field_dist`). The slate's first screen, top to bottom:
 
-- **The head**: the day, the slate, its lock, and **Restore into the desk** (`POST /slate`, source archive): loads the
-  slate's archive capture (the pool as it stood at lock) into the slate's own directory and opens its desk, so a past slate
-  can be worked again like a live one (a what-if, the chain re-run by hand). Nothing on the backtest page changes; it is
-  only needed when a past slate is to be re-worked.
+- **The head**: the day, the slate, its lock.
 - **The readiness strip** (`_nba_bt_fetch.html`, `GET /backtest/fetch`; a held slate only): the state the calendar colours
   the day with (`ivan.sports.nba.backtest.readiness.slate_status`: **ready** when every team's box score and, where we
   played, every contest's final export are on file; **failed** when a fetch failed; **pending** otherwise) with the reason,
@@ -464,17 +460,18 @@ contest's real field against the sim's (`ivan.sports.nba.backtest.field_dist`). 
   and 10-50-90 of both and **gap**, the share of entries that would have to move to another bin for the two to match; beside
   the charts the ten players whose ownership in the predicted field was furthest from the real one. A contest the sim did
   not run here, or without a derived field, says which of the two is missing.
-- **Current code** (the Whole slate fold; `_nba_rerun.html`, `ivan.web.nba.rerun`; terminal `scripts/nba/rerun_slate.py --slate N [-n 1000]
-  [--tip HHMM]`): what the game simulation on this checkout says about the slate, drawn from its **tip record** (the
-  pool, grid rows, props and lines as the desk had them at the first tip; [../nba/data.md](../nba/data.md)) with the
-  history cut at that day, against what happened. **Rerun with the current code** queues the script as a job with the
-  sims count typed in the box (100 to 5,000; a few seconds per 500 sims per game) and, with several tip records, the tip
-  to rerun from; the block polls while it runs and shows the newest record on file (its commit and time). Then: the
+- **Current code** (the Whole slate fold; `_nba_rerun.html`, `ivan.web.nba.rerun`; terminal `scripts/nba/rerun_slate.py --slate N [-n 1000]`):
+  what the game simulation on this checkout says about the slate, drawn from its **tip records**, every game from its
+  own (the pool, grid rows, props and lines as the desk had them just before that game tipped: the newest record at or
+  before its tip, `backtest.rerun.record_by_game`; [../nba/data.md](../nba/data.md)) with the
+  history cut at that day, against what happened. There is no tip to pick. **Rerun with the current code** queues the
+  script as a job with the sims count typed in the box (100 to 5,000; a few seconds per 500 sims per game); the block polls while it runs and shows the newest record on file (its commit and time). Then: the
   **layered scorecard** (possessions, points and margin, minutes, attempts, makes and outcomes, fantasy points: the
   drawn mean's MAE and bias, the share of actuals inside the drawn 10-90 band, the mean percentile of the actual, and the
   same error for what was published at the tip or for the line), the **games** (line → drawn → actual for the total and
   margin, possessions, garbage time and overtime shares, and the factor by which each team's attempts were scaled to meet
-  the line: below 1 means the pool projected more points than the line allowed), and **per team every player**: minutes
+  the line: below 1 means the pool projected more points than the line allowed), and **per team every player** (one
+  folded line per team with its published, drawn and actual fantasy points; a team opens on a click): minutes
   and fantasy points as published → drawn → actual, the chosen stat's drawn mean and actual, and the drawn
   **distribution** of that stat as bars (the 10-90 band shaded, the actual's bin dark with a red mark) with the
   percentile the actual fell at (red under 10 or over 90). The stat select (fantasy points, minutes, points, rebounds,
@@ -490,7 +487,8 @@ contest's real field against the sim's (`ivan.sports.nba.backtest.field_dist`). 
   as played over our grid** (the grid drawn on the desk, `slates/<dg>/edits/rotations/<TEAM>.json`, else the grid rows
   the archive kept at the tip, `rotation_cells`, kept from 2026-10-29 by `archive_at_lock.py`; each minute marked on the
   floor in both (blue), played but not in ours (orange), or in ours and sat (hatched); the share of the 240 player-minutes on the floor in both) and
-  the team's rows with the same columns. The same overlay is on a live slate's team page, per past game (the last-game
+  the team's rows with the same columns, and **open the game →**, the link to the game's own page (below: both teams laid
+  out like the pre-lock team page). No team is open until it is asked for. The same overlay is on a live slate's team page, per past game (the last-game
   panel's **vs our grid** box).
 
 ### One game (`?view=backtest&game=<AWAY-HOME>`, `_nba_bt_game.html`)

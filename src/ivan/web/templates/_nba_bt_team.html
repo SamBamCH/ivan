@@ -6,6 +6,7 @@
   {% set played = rows|selectattr('played')|list %}
   <div class="ph"><h3>{{ team }}</h3>
     <span class="muted small">proj <b>{{ '%.0f'|format(rows|map(attribute='fpts_proj')|select('number')|sum) }}</b> · actual <b>{{ '%.0f'|format(rows|map(attribute='fpts_act')|select('number')|sum) }}</b> fpts · {{ played|length }} played of {{ rows|length }} in the pool{% if ov and ov.agreement is not none %} · grid agreement <b class="{% if ov.agreement >= 0.8 %}ok{% elif ov.agreement < 0.6 %}warn{% endif %}">{{ '%.0f%%'|format(100 * ov.agreement) }}</b>{% endif %}</span>
+    {% if bt_team_game is defined and bt_team_game %}<a class="small" href="?view=backtest&amp;game={{ bt_team_game.key }}" title="open {{ bt_team_game.away }} @ {{ bt_team_game.home }}: both teams laid out like the pre-lock team page, as published at the tip, as drawn from the tip record and as played, with the minutes and lines open to change">open the game &rarr;</a>{% endif %}
     <button type="button" class="x" onclick="document.getElementById('bt-team').innerHTML = ''" title="close">&times;</button></div>
   {% if ov %}
   <div class="bt-rot"><div class="muted small">as played over our grid ({{ ov.source }}) · <i class="sw both"></i> both <i class="sw act"></i> played, not in ours <i class="sw ours"></i> in ours, sat · a row's minutes: played<span class="muted">/ours</span></div>

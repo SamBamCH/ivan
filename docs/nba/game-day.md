@@ -11,8 +11,7 @@ Desk: the bar's day and slate dropdowns (a day opens its main slate, a slate its
 [../web/README.md](../web/README.md)). Opening a slate this machine does not hold fetches its pool and the Rotowire
 starters into its own directory, stores them, projects and writes the public projection (the field's numbers); every
 other slate stays exactly as it was, and flipping back to one is instant. A past day's slate opens its backtest instead,
-read only ([../web/nba-desk.md](../web/nba-desk.md)); its **Restore into the desk** button loads it from its archive
-capture (no fetch, nothing recorded) into its own directory to re-work it. Each slate keeps its own lineups, sims,
+read only ([../web/nba-desk.md](../web/nba-desk.md)). Each slate keeps its own lineups, sims,
 contests and edits in its directory; nothing is filed away or cleared by opening another.
 
 Terminal:

@@ -5,6 +5,9 @@ drawn distribution of a stat with his actual inside it.
 
     GET  /<day>/<dg>/rerun?stat=fpts     the block (polls itself while a rerun job of this slate runs)
     POST /<day>/<dg>/rerun/run           queue scripts/nba/rerun_slate.py --slate <dg> -n <sims> as a job
+
+The rerun reads every game from its own tip record (what we knew just before that game tipped: backtest.rerun.record_by_game);
+there is no tip to pick.
 """
 from __future__ import annotations
 
@@ -43,12 +46,12 @@ def rerun_block(request: Request, stat: str = "fpts"):
 
 
 @slate.post("/rerun/run", response_class=HTMLResponse)
-def rerun_run(request: Request, sims: int = Form(1000), tip: str = Form(""), stat: str = Form("fpts")):
+def rerun_run(request: Request, sims: int = Form(1000), stat: str = Form("fpts")):
     dg = int(getattr(request.state, "dg"))
     ctx = rerun_ctx(dg, stat)
     if ctx["rr_job"] is not None:
         return _render(request, "_nba_rerun.html", **ctx)
     n = max(100, min(SIMS_MAX, int(sims)))
-    cmd = [sys.executable, str(SCRIPTS / "rerun_slate.py"), "--slate", str(dg), "-n", str(n)] + (["--tip", tip] if tip else [])
+    cmd = [sys.executable, str(SCRIPTS / "rerun_slate.py"), "--slate", str(dg), "-n", str(n)]
     runner.submit("rerun", cmd, meta=dict(step="rerun", slate=dg, n=n))
     return _render(request, "_nba_rerun.html", **rerun_ctx(dg, stat))

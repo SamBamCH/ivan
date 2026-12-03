@@ -5,6 +5,7 @@ The as-of rerun: what the current code says about a past slate, from its tip rec
 A past slate's backtest screen has three columns per layer: what we published at the time (the tip record's
 projection), what the code on this checkout says as of that tip, and the actuals. This module makes the middle one:
 
+record_by_game(dg)                  the slate's tip records laid together, every game from its own (what rerun(by_game=True) reads)
 inputs_from_tip(session, dg, tip)   the World's inputs from the tip record (tips.read_tip): the pool with its minutes, grid
                                     rows and scratch probabilities as the desk had them; the per-minute rates rebuilt the way the
                                     live projection built them (history before the day, shrunk, the books' means over the
@@ -173,13 +174,52 @@ def own_sit(players: list, state: pd.DataFrame, mode: str) -> int:
     return n
 
 
+def record_by_game(dg: int, root: Optional[Path] = None) -> Optional[Dict]:
+    """
+    The slate's tip records laid together so that every game is read from its own: a game that tips at 19:30 from the record
+    written at 19:30 (tips.tip_for: the newest record at or before the game's tip), not from the first tip's, which is an
+    hour and a half of news older. The same shape as tips.read_tip: `players` each team's rows from its game's record,
+    `odds` those players' prop rows from the same record, `by_team` the game lines per team (lines_from_record of each
+    record), `meta` the first record's with `by_game` {team: the record's tip} added. None for a slate without a record.
+    """
+    tips = T.tips_of(dg, root)
+    if not tips:
+        return None
+    first = T.read_tip(dg, tips[0], root)
+    team_tip: Dict[str, datetime] = {}
+    for p in first["players"]:
+        gt = p.get("gametime")
+        if p.get("team") and gt:
+            t = pd.Timestamp(gt).to_pydatetime()
+            if p["team"] not in team_tip or t < team_tip[p["team"]]:
+                team_tip[p["team"]] = t
+    rec_of = {team: (T.tip_for(dg, t, root) or tips[0]) for team, t in team_tip.items()}
+    recs = {tips[0]: first}
+    players, odds, by_team = [], [], {}
+    for t in sorted(set(rec_of.values()) | {tips[0]}):
+        r = recs.get(t) or T.read_tip(dg, t, root)
+        mine = [p for p in r["players"] if rec_of.get(p.get("team"), tips[0]) == t]
+        if not mine:
+            continue
+        players += mine
+        names = {normalize_name(str(p["name"])) for p in mine}
+        o = r["odds"]
+        if o is not None and len(o):
+            odds.append(o[o.player.map(normalize_name).isin(names)])
+        teams = {p["team"] for p in mine if p.get("team")}
+        by_team.update({tm: v for tm, v in lines_from_record(r["game_lines"], r["players"]).items() if tm in teams})
+    return dict(meta=dict(first["meta"], by_game={tm: t.isoformat(timespec="minutes") for tm, t in sorted(rec_of.items())}), players=players,
+                odds=pd.concat(odds, ignore_index=True) if odds else pd.DataFrame(), by_team=by_team, game_lines=first["game_lines"])
+
+
 def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Path] = None, sit: Optional[str] = None,
-                    basis: Optional[str] = None, priced_play="config", status_scratch="config") -> Tuple[List[W.GameIn], date, dict]:
+                    basis: Optional[str] = None, priced_play="config", status_scratch="config", rec: Optional[Dict] = None) -> Tuple[List[W.GameIn], date, dict]:
     """sit: "own" | "table" sets every player's p_sit for a comparison (own_sit); None reads the record's. basis: "all" | "played"
     for the prop targets (config gamesim.level_basis when None). priced_play: the play chance of a priced man without a status
     (W.priced_play; "config" reads gamesim.priced_play, None is off); status_scratch: the scratch chance by status and role
-    (W.status_scratch; "config" reads gamesim.status_scratch, None is off)."""
-    rec = T.read_tip(dg, tip, root)
+    (W.status_scratch; "config" reads gamesim.status_scratch, None is off). `rec`: the record to read in place of `tip`'s
+    (record_by_game: every game from its own tip record; `tip` is then only the day)."""
+    rec = rec if rec is not None else T.read_tip(dg, tip, root)
     if rec is None:
         raise FileNotFoundError(f"slate {dg} has no tip record at {tip:%Y-%m-%d %H:%M}")
     day = tip.date()
@@ -188,7 +228,7 @@ def inputs_from_tip(session: Session, dg: int, tip: datetime, root: Optional[Pat
     if sit:
         own_sit(rec["players"], state, sit)
     players = [p for p in rec["players"] if p.get("team") and p.get("opponent") and (p.get("fpts_mean") is not None or (p.get("fringe_p") or 0) > 0)]
-    by_team = lines_from_record(rec["game_lines"], players)
+    by_team = rec["by_team"] if rec.get("by_team") is not None else lines_from_record(rec["game_lines"], players)
     rates = rates_as_of(session, day, players, rec["odds"], history=(hist, state))
     prop_targets = targets_from_record(players, rec["odds"], basis)
     pp = W.priced_play_setting() if priced_play == "config" else priced_play
@@ -340,28 +380,34 @@ def scorecard(world: W.World, act: pd.DataFrame, games_act: Dict[tuple, Optional
 
 # ----------------------------------------------------------------------------- run and store
 def rerun(session: Session, dg: int, n: int = 1000, seed: Optional[int] = 0, tip: Optional[datetime] = None, root: Optional[Path] = None, log=print,
-          params: Optional[dict] = None, write: bool = True) -> dict:
-    """params: overrides on the World's parameters (e.g. {"rotation": "stints"}); write False scores without leaving a rerun on file."""
+          params: Optional[dict] = None, write: bool = True, by_game: bool = False) -> dict:
+    """params: overrides on the World's parameters (e.g. {"rotation": "stints"}); write False scores without leaving a rerun on file.
+    by_game: every game from its own tip record (record_by_game: what we knew just before that game tipped), which is what the
+    backtest page and scripts/nba/rerun_slate.py run; else one record for the whole slate, `tip`'s or the first (the gates that
+    pool slates read the first, the state at lock)."""
     tips = T.tips_of(dg, root)
     if not tips:
         raise FileNotFoundError(f"slate {dg} has no tip records (data/nba/slates/{dg}/tips/)")
+    merged = record_by_game(dg, root) if by_game and tip is None else None
     tip = tip or tips[0]
     sit = (params or {}).get("sit")
     games, day, meta = inputs_from_tip(session, dg, tip, root, sit=sit, basis=(params or {}).get("level_basis"),
                                        priced_play=(params or {}).get("priced_play", "config"),
-                                       status_scratch=(params or {}).get("status_scratch", "config"))
-    log(f"slate {dg}: tip {tip:%m-%d %H:%M}, {meta['players']} players, {meta['games']} games ({meta['lined']} lined); drawing {n} worlds as of {day}")
+                                       status_scratch=(params or {}).get("status_scratch", "config"), rec=merged)
+    used = sorted(set((merged or {}).get("meta", {}).get("by_game", {}).values()))
+    log(f"slate {dg}: " + (f"each game from its own tip record ({', '.join(u[-5:] for u in used)})" if merged else f"tip {tip:%m-%d %H:%M}")
+        + f", {meta['players']} players, {meta['games']} games ({meta['lined']} lined); drawing {n} worlds as of {day}")
     if params:
         from ivan.sports.nba.gamesim import script as SC
         params = {**SC.load_params(), **params}
     world = W.World.draw(session, n=n, seed=seed, as_of=day, games=games, log=log, params=params)
     act = actuals(session, day)
     games_act = {(g["home"], g["away"]): game_actuals(day, g["home"], g["away"]) for g in world.games}
-    rec = T.read_tip(dg, tip, root)
+    rec = merged or T.read_tip(dg, tip, root)
     published = {int(p["id"]): dict(minutes=p.get("minutes_proj"), fpts=p.get("fpts_mean"), fpts_std=p.get("fpts_std"), own=p.get("ownership")) for p in rec["players"]}
     card = scorecard(world, act, games_act, published)
     if not write:
-        return dict(meta=dict(draft_group=int(dg), tip=tip.isoformat(timespec="minutes"), day=day.isoformat(), n=int(n), seed=seed, inputs=meta, scorecard=card,
+        return dict(meta=dict(draft_group=int(dg), tip=tip.isoformat(timespec="minutes"), by_game=bool(merged), tips=used or [tip.isoformat(timespec="minutes")], day=day.isoformat(), n=int(n), seed=seed, inputs=meta, scorecard=card,
                               games=[dict(home=g["home"], away=g["away"]) for g in world.games]), world=world, dir=None)
     from ivan.core.gitinfo import git_state
     gs = git_state()
@@ -385,7 +431,7 @@ def rerun(session: Session, dg: int, n: int = 1000, seed: Optional[int] = 0, tip
                p_ot=float((g["overtime"] > 0).mean()), garbage=float((g["garbage_at"] >= 0).mean()), actual=games_act.get((g["home"], g["away"])),
                hist_total=np.histogram(g["total_pts"], bins=HIST_BINS)[0].tolist(), hist_margin=np.histogram(g["margin"], bins=HIST_BINS)[0].tolist(),
                edges_total=np.histogram(g["total_pts"], bins=HIST_BINS)[1].tolist(), edges_margin=np.histogram(g["margin"], bins=HIST_BINS)[1].tolist()) for g in world.games]
-    meta_out = dict(draft_group=int(dg), tip=tip.isoformat(timespec="minutes"), day=day.isoformat(), n=int(n), seed=seed, commit=gs.get("commit"), dirty=gs.get("dirty"),
+    meta_out = dict(draft_group=int(dg), tip=tip.isoformat(timespec="minutes"), by_game=bool(merged), tips=used or [tip.isoformat(timespec="minutes")], day=day.isoformat(), n=int(n), seed=seed, commit=gs.get("commit"), dirty=gs.get("dirty"),
                     subject=gs.get("subject"), written_at=datetime.now().isoformat(timespec="seconds"), inputs=meta, moments=W.moments(world), scorecard=card, games=gm)
     (d / "meta.json").write_text(json.dumps(meta_out, indent=1, default=str))
     log(f"written {d}")

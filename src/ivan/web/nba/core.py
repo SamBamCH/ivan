@@ -274,7 +274,7 @@ def _days_of(rows: list, now: datetime) -> list[Day]:
     """Lobby.slate_days rows -> the frame's days (ivan.web.sports). A lobby slate this machine does not hold carries a load form (its
     page starts that load when opened, so the picker shows no button for it, `button: False`; the form is the page's fallback when a
     job holds the slate): the producer fetches the slate from DraftKings, the consumer asks the laptop for it. An archived one opens
-    on its backtest, where Restore loads it."""
+    on its backtest."""
     out = []
     for d_iso, _label, slates in rows:
         d = date.fromisoformat(d_iso)

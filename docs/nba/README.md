@@ -74,7 +74,7 @@ Read in this order:
 | The brother's desk is stale               | [overnight.md](overnight.md) feed section; [../web/nba-desk.md](../web/nba-desk.md) consumer mode           |
 | No box scores / scorecards this morning   | [overnight.md](overnight.md): `data/nba/logs/nightly.log`, `systemctl --user list-timers`                   |
 | Field ownership looks off                 | `scripts/nba/backtest_field.py` (real fields vs the model, [validation-and-backtests.md](validation-and-backtests.md)); `scripts/nba/backtest_field_dist.py` (one contest's real lineups vs the field the sim drew, also in the backtest's contest panel); [field-and-simulation.md](field-and-simulation.md) field model |
-| A past slate needs re-examining           | a past slate's page is its backtest; its Restore button loads it from its archive capture; [data.md](data.md) archive section  |
+| A past slate needs re-examining           | a past slate's page is its backtest (a game opens with its minutes and lines open to change); [data.md](data.md) archive section  |
 |                                           |                                                                                                             |
 |                                           |
 |                                           |

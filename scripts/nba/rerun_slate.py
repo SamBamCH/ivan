@@ -6,7 +6,9 @@ What the current code says about a past slate (ivan.sports.nba.backtest.rerun): 
 with the history cut at that day, scored against the actuals layer by layer, and written under
 data/nba/slates/<dg>/rerun/<stamp>-<commit>/ for the backtest screen's "current code" block.
 
-    scripts/nba/rerun_slate.py --slate 156184 [-n 1000] [--seed 0] [--tip 1800]     the first tip (the state at lock) unless --tip
+    scripts/nba/rerun_slate.py --slate 156184 [-n 1000] [--seed 0]                  every game from its own tip record: what we knew just
+                                                                                      before that game tipped (the backtest page's button)
+    scripts/nba/rerun_slate.py --slate 156184 --tip 1800                              the whole slate from one tip record instead (a diagnosis)
     scripts/nba/rerun_slate.py --slate 156184 --list                                  the reruns on file
     scripts/nba/rerun_slate.py --slate 156184 --rotation stints --no-write             the same slate with the rotation drawn stint by stint
                                                                                       (gamesim.stints; --stints-model a tables file fitted as of the slate)
@@ -34,7 +36,7 @@ from ivan.sports.nba.backtest import rerun as R
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     S.add_arg(ap)
-    ap.add_argument("-n", type=int, default=1000); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--tip", help="HHMM of the tip record to rerun from")
+    ap.add_argument("-n", type=int, default=1000); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--tip", help="HHMM of one tip record to read the whole slate from (default: every game from its own)")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--rotation", choices=["plan", "stints"], help="the World's rotation draw for this run (default: config gamesim.rotation)")
     ap.add_argument("--stints-model", help="the stint tables to use (default data/nba/models/gamesim/stints.json)")
@@ -55,7 +57,7 @@ def main() -> int:
     if a.list:
         for name in R.list_reruns(dg):
             m = R.load(dg, name)["meta"]
-            print(f"{name}: tip {m['tip']} n {m['n']} commit {m['commit']}" + ("*" if m.get("dirty") else "") + f" {m.get('subject', '')[:60]}")
+            print(f"{name}: tip {'each game its own' if m.get('by_game') else m['tip']} n {m['n']} commit {m['commit']}" + ("*" if m.get("dirty") else "") + f" {m.get('subject', '')[:60]}")
         print("tips on file: " + ", ".join(t.strftime("%m-%d %H:%M") for t in T.tips_of(dg)))
         return 0
     tip = None
@@ -64,7 +66,7 @@ def main() -> int:
         if tip is None:
             print(f"no tip record at {a.tip}; on file: " + ", ".join(t.strftime("%H%M") for t in T.tips_of(dg))); return 1
     try:
-        r = R.rerun(sess, dg, n=a.n, seed=a.seed, tip=tip, log=print, params=params or None, write=not a.no_write)
+        r = R.rerun(sess, dg, n=a.n, seed=a.seed, tip=tip, log=print, params=params or None, write=not a.no_write, by_game=tip is None)
     finally:
         sess.close()
     pd.set_option("display.width", 200)

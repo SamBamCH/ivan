@@ -312,7 +312,8 @@ game-level knobs on a slate's games so the drawn totals, margins, team points an
 ## The as-of rerun of a past slate (`ivan.sports.nba.backtest.rerun`, `scripts/nba/rerun_slate.py`, the backtest view)
 
 ```bash
-venv/bin/python scripts/nba/rerun_slate.py --slate 156184 [-n 1000] [--seed 0] [--tip 1800]      # the first tip record unless --tip
+venv/bin/python scripts/nba/rerun_slate.py --slate 156184 [-n 1000] [--seed 0]                   # every game from its own tip record (the backtest page's button)
+venv/bin/python scripts/nba/rerun_slate.py --slate 156184 --tip 1800                             # the whole slate from one tip record instead (a diagnosis)
 venv/bin/python scripts/nba/rerun_slate.py --slate 156184 --list
 venv/bin/python scripts/nba/rerun_slate.py --slate 156184 --rotation stints --no-write          # the slate under the other rotation draw, nothing left on file
 venv/bin/python scripts/nba/rerun_slate.py --compare plan,stints [--since 2026-11-01] [-n 400]  # every slate with a tip record under each rotation, scorecards pooled
@@ -338,8 +339,11 @@ pin against the fitted centre on slates the fit did not see, and writes `data/nb
 `--write`. For a gate, fit up to a day into a file (`--until`, `--out`) and compare on the later slates with
 `--states-model`.
 
-The World drawn from the slate's **tip record** ([data.md](data.md): the pool with its minutes, grid rows and scratch
-probabilities as the desk had them, the props and the game lines at the tip) with the history cut at that day (the
+The World drawn from the slate's **tip records**, every game from its own ([data.md](data.md): the pool with its minutes,
+grid rows and scratch probabilities as the desk had them, the props and the game lines just before that game tipped;
+`rerun.record_by_game` lays each team's rows, props and line from the newest record at or before its game's tip; the
+gates that pool many slates, `--compare` and `--tip`, read one record for the whole slate, the first unless said)
+with the history cut at that day (the
 per-minute rates rebuilt the way the live projection built them: history before the day, the books' means over the
 projected minutes where priced; shooting profiles and foul rates before the day; each team's pace from the events before
 the day), then scored against the actuals **one layer at a time**: possessions and the finals per game from the events

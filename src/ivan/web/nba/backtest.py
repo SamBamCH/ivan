@@ -170,14 +170,20 @@ def fold(request: Request, what: str):
 
 @slate.get("/backtest/team/{team}", response_class=HTMLResponse)
 def team_panel(request: Request, team: str):
-    """The team on the backtest: the game as played over our grid (the overlay) and its rows, from the cached backtest."""
+    """The team on the backtest: the game as played over our grid (the overlay) and its rows, from the cached backtest, with a link
+    to the game's own page (both teams laid out like the pre-lock team page: published, drawn, played)."""
     dg = _dg(request)
     bt, err = backtest_of(dg)
     team = team.upper()
     if bt is None or team not in bt["players"]:
         return _render(request, "_nba_bt_team.html", bt=bt, team=team, rows=[], ov=None, bt_error=err or f"{team} is not on this slate")
     rows = [p for p in bt["table"] if p["team"] == team]            # the flat table's rows: the team's, with position, miss and value
-    return _render(request, "_nba_bt_team.html", bt=bt, team=team, rows=rows, ov=(bt.get("rotations") or {}).get(team), bt_error=None, actuals=not CONSUMER)
+    from ivan.sports.nba.backtest import game as G
+    try:                                                            # the team's game, when the slate has a tip record: the panel links to its page
+        game = next((g for g in G.slate_games(dg) if team in (g["home"], g["away"])), None)
+    except Exception:   # noqa: BLE001 - the link only
+        game = None
+    return _render(request, "_nba_bt_team.html", bt=bt, team=team, rows=rows, ov=(bt.get("rotations") or {}).get(team), bt_error=None, actuals=not CONSUMER, bt_team_game=game)
 
 
 @slate.get("/backtest/contest/{cid}", response_class=HTMLResponse)

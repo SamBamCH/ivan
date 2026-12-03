@@ -167,7 +167,7 @@ def auth_root(request: Request) -> str:
 def slate_page(request: Request, day: str, key: str, view: Optional[str] = None):
     """One slate: sport › day › slate › view. The page shows the slate in its address, so the desk follows the bar: a held slate
     is its desk (pre-lock, post-lock once it locked, backtest once its day passed); a slate of an earlier day not held is its
-    backtest (read only; Restore loads it); a lobby slate of today or later that this machine does not hold starts loading when
+    backtest (read only); a lobby slate of today or later that this machine does not hold starts loading when
     the page is opened (begin_switch: the producer fetches it into its own directory, the consumer asks the laptop for it), the
     page shows the progress and reloads on it when it is in. When that cannot start the page says why and offers a button."""
     d = frame.parse_day(day)

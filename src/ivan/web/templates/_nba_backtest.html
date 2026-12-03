@@ -2,7 +2,7 @@
    terminal: scripts/nba/backtest_slate.py, scripts/nba/backtest_game.py). The first screen is the slate and what is on file for it (the
    fetch buttons) and its games, one row each; a game opens on its own (?view=backtest&game=AWAY-HOME: `_nba_bt_game.html`). Folded under
    the games: the money (the tiles, the contests; a row opens the contest's panel), the whole-slate rerun by the current code, every
-   player in one table (a team opens its panel). Nothing here loads the slate into the desk; "Restore into the desk" does. #}
+   player in one table (a team opens its panel). Nothing here loads the slate into the desk. #}
 {% from "_nba_bt_rows.html" import ptable %}
 {% macro money(x) %}{% if x is none %}—{% else %}{{ '-' if x < 0 else '' }}${{ '%.2f'|format(x|abs) }}{% endif %}{% endmacro %}
 {% macro pct(x) %}{% if x is none %}—{% else %}{{ '%+.0f%%'|format(100 * x) }}{% endif %}{% endmacro %}
@@ -14,9 +14,6 @@
 {% else %}{% set bt = bt_head %}
   <div class="bt-head">
     <h2>{{ bt.day.strftime('%a %m-%d') if bt.day else '' }} · slate {{ bt.draft_group }}{% if bt.lock %} <span class="muted">lock {{ bt.lock.strftime('%H:%M') }}</span>{% endif %}</h2>
-    <form method="post" action="{{ sport_root }}/slate" onsubmit="return confirm('Restore slate {{ bt.draft_group }} into the desk? Its archive capture (the pool as it was at lock) is loaded into the slate\'s own directory so it can be re-worked like a live slate: refreshed, mapped, generated, simmed. Nothing on this page is changed or deleted.')">
-      <input type="hidden" name="draft_group" value="{{ bt.draft_group }}"><input type="hidden" name="source" value="archive">
-      <button type="submit" title="re-work this past slate: load its archive capture (the pool as it stood at lock) into its own directory and open its desk. This page stays as it is; the restore only matters when a past slate is to be worked again (a what-if, a re-run of the chain by hand)">Restore into the desk</button></form>
   </div>
   {% if fetch is defined and bt_held %}{% include "_nba_bt_fetch.html" %}{% endif %}
   {% set actuals = actuals if actuals is defined else true %}{% set bt_open = bt_open if bt_open is defined else none %}

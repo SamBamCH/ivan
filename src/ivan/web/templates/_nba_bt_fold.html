@@ -13,7 +13,7 @@
     <div class="tile"><b>{{ sm.cashed }} / {{ sm.entries }}</b><span>entries cashed · {{ sm.contests }} contest{{ '' if sm.contests == 1 else 's' }}</span></div>
     <div class="tile {% if sm.claimed_roi is not none and sm.roi is not none and sm.claimed_roi > sm.roi + 0.5 %}over{% endif %}"><b>{{ pct(sm.claimed_roi) }}</b><span>the sim's claim (chooser's ROI, fee-weighted)</span></div>
   </div>
-  <p class="muted small">Points, ranks and payouts from DraftKings' final standings exports (the payout table for the money; ties share the places they cover); our entries are the ones under our DraftKings user name plus the upload files' Entry IDs.{% if sm.unscored %} <b>Unscored: {{ sm.unscored|length }} contest{{ '' if sm.unscored|length == 1 else 's' }}, {{ money(sm.fees_unscored) }} in fees</b>, whose only export is mid-slate (the late swap's fetch, LOCKED slots) or missing: not in the tiles until fetched final (Fetch standings above, or <code>scripts/nba/standings.py scrape</code>).{% endif %}</p>
+  {% if sm.unscored %}<p class="muted small"><b>Unscored: {{ sm.unscored|length }} contest{{ '' if sm.unscored|length == 1 else 's' }}, {{ money(sm.fees_unscored) }} in fees</b>, whose only export is mid-slate (the late swap's fetch, LOCKED slots) or missing: not in the tiles until fetched final (Fetch standings above, or <code>scripts/nba/standings.py scrape</code>).</p>{% endif %}
 
   {% if bt.contests and actuals %}<h4>Contests <span class="muted small">click a contest for its own panel: our entries in it, who the field was on against who we were on, the payout curve</span></h4>
   <table class="players sortable bt-contests">
