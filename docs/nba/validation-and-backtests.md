@@ -475,7 +475,12 @@ First read: [notes/roi_estimate_2026-11-28.md](notes/roi_estimate_2026-11-28.md)
 ```bash
 venv/bin/python scripts/nba/tail_audit.py [--since 2026-11-02] [--slate DG ...] [--worlds 1000] [--out DIR]
 venv/bin/python scripts/nba/tail_audit.py --since 2026-11-09 --states [--states-model FILE]     # the redraw with the minutes steered by state
+venv/bin/python scripts/nba/tail_audit.py --since 2026-11-01 --minute-cap off|on [--minute-cap-set JSON]   # without / with the ceiling of regulation minutes (gamesim.minute_cap), or with a table of its own
+venv/bin/python scripts/nba/minute_cap.py [--since 2025-10-01]                                  # the box scores the ceiling's headroom is read from
+venv/bin/python scripts/nba/minute_cap.py --draw --slate DG                                     # one slate drawn without and with the ceiling
 ```
+
+A slate whose database cannot be read is skipped and listed with the ones that have no tip record.
 
 Whether the top of the draw is nights that happen. Each held slate with a tip record is drawn again from its first tip
 (`backtest.rerun` with nothing written) and every player's fantasy points are scaled to his level as the live draw scales

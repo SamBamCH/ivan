@@ -778,7 +778,7 @@ def _sig(x):
     return 1.0 / (1.0 + np.exp(-x))
 
 
-# The most minutes a man plays in regulation, from the minutes he is steered to (config gamesim.minute_cap; off unless set).
+# The most minutes a man plays in regulation, from the minutes he is steered to (config gamesim.minute_cap; none without the key).
 # The stint draw has no ceiling of its own: a man the coin keeps on the floor stays there, and on 2026-12-02's nine games
 # 0.84% of the player-worlds were over 44 minutes (0.03% of regulation player-games since 2025-10 were, the most 46.8) and a
 # 30-34 minute man went 10 over his mean in 3.3% of the worlds (0.2% of regulation games over his last-ten mean).

@@ -37,6 +37,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 from sqlalchemy import text
+from sqlalchemy.exc import DatabaseError
 from sqlalchemy.orm import Session
 
 from ivan.sports.nba import slates as S
@@ -217,7 +218,7 @@ def audit(dgs: Optional[Iterable[int]] = None, since: Optional[str] = None, unti
                 out = audit_slate(ses, dg, box, n=n, seed=seed, root=root, log=log, params=params)
             finally:
                 ses.close()
-        except (ValueError, FileNotFoundError) as e:
+        except (ValueError, FileNotFoundError, DatabaseError) as e:      # a slate whose database cannot be read is skipped and listed, not the end of the audit
             skipped.append(dict(slate=dg, day=day, why=str(e))); continue
         finally:
             S.release(tok)

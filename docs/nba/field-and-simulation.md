@@ -220,7 +220,16 @@ the rows *and* of the zero-minute men (each at `fringe_p x fringe_minutes`) to 2
 minutes turn a 37 into 33.8 before the draw; the team page's minutes total shows the same sum. Gate on 13 slates: the 12-20 minute bench sits out 10% of worlds against 10% of real nights (3% without
 it) and scores under its own drawn 10th percentile 11% of the time instead of 19%, minutes MAE 5.46 against 5.49
 ([notes/rotation_pool_2026-11-19.md](notes/rotation_pool_2026-11-19.md)). Rerun of 25 slates, 2026-11-16: minutes MAE 4.97 against 5.31 published and
-fantasy points 7.60 against 7.92 ([notes/stint_model_2026-11-16.md](notes/stint_model_2026-11-16.md)). The tables are `data/nba/models/gamesim/stints.json` (`gamesim.py fit-stints`).
+fantasy points 7.60 against 7.92 ([notes/stint_model_2026-11-16.md](notes/stint_model_2026-11-16.md)). **A ceiling on a
+man's regulation minutes** (`config/nba.json → gamesim.minute_cap`, on; `gamesim.stints.minute_caps`): the minutes he is
+steered to plus the headroom of his band (24 / 20 / 15 / 10.5 / 9 minutes for a man steered to under 16 / 16-24 / 24-30 /
+30-34 / 34+: how far over his last-ten mean players went at the 99.9th percentile of regulation games), 44 at most and
+never less than 3 over his pin. At his ceiling he comes off and stays off, his place drawn from the bench as for a man
+fouled out; overtime is played on top. Without it the draw had a 33-minute man at 58.7. `scripts/nba/minute_cap.py`
+prints the box-score table the headroom is from, and with `--draw --slate DG` the slate's draw without and with the
+ceiling; the gate is `scripts/nba/tail_audit.py --minute-cap off | on`. It trims the nights that do not happen and
+leaves the rest of the draw where it was: a 30+ starter's drawn 90th percentile of minutes is still 1.7 over the real one
+([notes/minute_cap_2026-12-03.md](notes/minute_cap_2026-12-03.md)). The tables are `data/nba/models/gamesim/stints.json` (`gamesim.py fit-stints`).
 Four game-level knobs (a team's pull toward
 its own expected scoring, the lead's pull-back, the pace-efficiency coupling, the endgame tie bump) are calibrated on the
 World against the real spread of totals, margins, team points and the overtime rate (`scripts/nba/gamesim.py

@@ -34,12 +34,14 @@ def main() -> int:
     ap.add_argument("--states", action="store_true", help="redraw with the minutes steered by state (projection.minutes_states), whatever the config says")
     ap.add_argument("--states-model", default=None, help="with --states: the table to use (default data/nba/models/minutes_states.json)")
     ap.add_argument("--minute-cap", choices=("on", "off"), default=None, help="redraw with (on) or without (off) the ceiling of regulation minutes, whatever config gamesim.minute_cap says")
+    ap.add_argument("--minute-cap-set", default=None, help='with --minute-cap on: the ceiling\'s own table as json, e.g. \'{"abs": 42, "headroom": [[16, 19], [24, 16.5], [30, 11], [34, 9], [99, 6]]}\'')
     a = ap.parse_args()
     params = None
     if a.states:
         params = {"rotation": "stints", "minutes_states": True, **({"minutes_states_path": a.states_model} if a.states_model else {})}
     if a.minute_cap:
-        params = dict(params or {}, minute_cap=(a.minute_cap == "on"))
+        import json
+        params = dict(params or {}, minute_cap=(json.loads(a.minute_cap_set) if a.minute_cap_set else True) if a.minute_cap == "on" else False)
     out = TA.audit(a.slate, since=a.since, until=a.until, n=a.worlds, seed=a.seed, log=lambda m: print(m, flush=True), params=params)
     print()
     print(TA.report(out))
