@@ -6,7 +6,7 @@ ivan.sports.nba.ingest. The pool is replaced and projected in one transaction, t
 Refresh, so this can run while scripts/nba/serve.py is up: the desk shows "new data · load" and loads
 it on a click (a different slate reloads by itself).
 
-  python scripts/nba/ingest.py --list                       # today's classic draft groups
+  python scripts/nba/ingest.py --list                       # today's classic draft groups (scripts/nba/slate.py --lobby: the same beside the held slates)
   python scripts/nba/ingest.py --draft-group 154575 --update-odds
   python scripts/nba/ingest.py --draft-group 154575 --no-odds       # DK + Rotowire only (free)
   python scripts/nba/ingest.py --project-only                       # re-project the stored pool
@@ -40,12 +40,13 @@ def main() -> int:
     ap.add_argument("--no-field", action="store_true", help="leave the public field and ownership as they are")
     args = ap.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    if args.list:                                                    # the lobby, before any slate is opened: a fresh day holds none yet
+        for s in classic_slates():
+            print(f"{s['id']}  {s['start']}  {s['name']}" + (f"  [{s['title']}]" if s.get('title') else "") + f"  ({s['contests']} contests)"
+                  + ("  held" if S.holds(int(s["id"])) else ""))
+        return 0
     dg, session = S.open(args.draft_group, create=True)
     try:
-        if args.list:
-            for s in classic_slates():
-                print(f"{s['id']}  {s['start']}  {s['name']}" + (f"  [{s['title']}]" if s.get('title') else "") + f"  ({s['contests']} contests)")
-            return 0
         if args.stok_csv:
             record_external_projections(session, args.stok_csv)
             return 0

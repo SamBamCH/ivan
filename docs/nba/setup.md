@@ -61,7 +61,8 @@ The desk binds the slate from the page's address. A script takes its slate in th
 
 A script that was not given `--slate` prints the slate it took and why on its first line (stderr):
 `slate 157741 · Thu 12-03 18:30 · 3 games · locked  [IVAN_SLATE]`. `scripts/nba/slate.py` lists the held slates
-(lock, games, open or locked) and says which one a script run in that terminal would work. The pin belongs to
+(lock, games, open or locked) and says which one a script run in that terminal would work; `--lobby` puts the
+classic slates DraftKings has up now above them (held or not, and the command that loads one). The pin belongs to
 one terminal: the desk and the timers never see it. **Do not put `IVAN_SLATE` in `.env`**: every process loads
 that file, and a pin left there has the autopilot and the archive at tip work an old slate.
 
