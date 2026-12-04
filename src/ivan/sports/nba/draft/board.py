@@ -303,8 +303,9 @@ def bankroll() -> Optional[dict]:
 
 def book_of(session, dg: int, rec: dict, sp: D.DraftSpec, worlds: int, pool: Optional[D.Pool] = None) -> dict:
     """My finished teams of the slate's other drafts as one book: pay [W] what they are paid in each world together (each
-    against its own contest's field), fees, n."""
-    pay = np.zeros(int(worlds)); fees = 0.0; n = 0
+    against its own contest's field), best [W] what the best paid of them is paid in each world (the worlds already
+    covered: core.draft.new_dollars), fees, n."""
+    pay = np.zeros(int(worlds)); best = np.zeros(int(worlds)); fees = 0.0; n = 0
     for other in R.all_of(int(dg)):
         if int(other["id"]) == int(rec["id"]):
             continue
@@ -321,8 +322,9 @@ def book_of(session, dg: int, rec: dict, sp: D.DraftSpec, worlds: int, pool: Opt
         w = D.roster_pay(sp, po, ridx, field_of(int(dg), po, C.from_dict(other["contest"]), sp, before=float(other.get("before") or 0.0)))
         m = min(len(w), len(pay))
         pay = pay[:m] + w[:m]
+        best = np.maximum(best[:m], w[:m])
         fees += float(other["contest"].get("fee") or 0.0); n += 1
-    return dict(pay=pay, fees=fees, n=n)
+    return dict(pay=pay, best=best, fees=fees, n=n)
 
 
 # ----------------------------------------------------------------------------- the board
@@ -341,13 +343,16 @@ def state(session, dg: int, rec: dict, pool: Optional[D.Pool] = None, log: Optio
                  simulated pods), drafted (the share of pods he goes in), own (the share of the contest's teams that hold
                  him: drafted / the teams of a pod), p_on (the share of the worlds he is on the floor), on_mean (our mean in those), ev, gap,
                  gap_se, close (gap within two standard errors), book (the team's worth beside my other teams, in certain
-                 dollars: core.draft.book_value, less the exposure charge), held (my teams of the slate's other drafts he
-                 is on), charge (what that takes off book: team $ x battle_royale.exposure_penalty x held), overlap (what
-                 the worlds themselves say the team loses to paying when my other finished teams are paid, in certain
-                 dollars: core.draft.overlap_cost; already inside book), cash, top, first, gone_next, gone_after, legal (my roster can seat him),
-                 stack (a player of mine is in his game)
-        book     {n (my other finished teams), fees, ev (their expected pay), bankroll, source, penalty (exposure_penalty)} or
-                 None (no bankroll known)
+                 dollars: core.draft.book_value), new (what the team is paid above what the best of my other finished
+                 teams is already paid in the same world: core.draft.new_dollars; equal to ev with no finished team),
+                 held (my teams of the slate's other drafts he is on), covered (my finished teams' pay on his big nights
+                 over their pay on all nights: core.draft.big_nights; None with no finished team), cash, top, first,
+                 gone_next, gone_after, legal (my roster can seat him), stack (a player of mine is in his game)
+        cover    my other finished teams in this draft's worlds: {n, mean (the best of them is paid this on average), paid
+                 (the share of the worlds one of them is paid in), x10, x100 (... paid 10, 100 times this draft's fee),
+                 big_night (the share of the worlds that is a big night), least, most ([{name, covered, held}]: of the
+                 first 60 of the room's list, the players whose big nights my teams do worst and best in)} or None
+        book     {n (my other finished teams), fees, ev (their expected pay), bankroll, source} or None (no bankroll known)
         games    the night's games, each with on (in this draft's pool); before, moves: the draft's news
         lobby    the teams in the draft
         teams    its teams: seat, mine, players [{name, pos, team, seat_name, k, in_pool}]
@@ -444,22 +449,31 @@ def state(session, dg: int, rec: dict, pool: Optional[D.Pool] = None, log: Optio
     seed = seed_for(f"draft/rank/{dg}/{rec['id']}/{k}", default=(int(dg) * 1000 + int(rec["id"])) * 100 + k)
     rank = D.rank_candidates(sp, pool, picks, my, fld, np.random.default_rng(seed), n_cand=int(st["candidates"]), rollouts=int(st["rollouts"]))
     bank = bankroll()
-    book_val = overlap = None
-    penalty = max(0.0, float(st.get("exposure_penalty") or 0.0))
+    book_val = None
     out["book"] = None
-    if bank is not None:
-        bk = book_of(session, int(dg), rec, sp, pool.S.shape[0], pool=pool)
-        out["book"] = dict(n=bk["n"], fees=bk["fees"], ev=float(bk["pay"].mean()) if bk["n"] else 0.0, bankroll=bank["bankroll"], source=bank["source"], penalty=penalty)
-        if len(rank["cand"]):
-            pw = rank["pay"][:len(bk["pay"])]
-            book_val = D.book_value(pw, bk["pay"], bk["fees"], float(contest.fee), bank["bankroll"])
-            overlap = D.overlap_cost(pw, bk["pay"] if bk["n"] else None, bk["fees"], float(contest.fee), bank["bankroll"], np.random.default_rng(seed + 1))
-    held: Dict[str, int] = {}                                         # my teams of the slate's other drafts each player is on (finished or not)
+    bk = book_of(session, int(dg), rec, sp, pool.S.shape[0], pool=pool)
+    # coverage: my finished teams of the slate's other drafts, paid in the same worlds this draft is valued in
+    held: Dict[str, int] = {}                                         # my teams of those drafts each player is on (finished or not)
     for other in R.all_of(int(dg)):
         if int(other["id"]) != int(rec["id"]):
             for p in other["picks"]:
                 if int(p["seat"]) == int(other["seat"]):
                     held[p["player"]] = held.get(p["player"], 0) + 1
+    have = bk["best"] if bk["n"] else None
+    new_val = D.new_dollars(rank["pay"][:len(bk["best"])], have) if len(rank["cand"]) else None
+    covered = D.big_nights(pool.S[:len(bk["best"])], have, float(st.get("big_night") or 0.1)) if have is not None and have.any() else None
+    out["cover"] = None
+    if have is not None:
+        fee = max(float(contest.fee), 1e-9)
+        lead = [int(i) for i in np.argsort(lst)[:60]]
+        marks = sorted(lead, key=lambda i: float(covered[i])) if covered is not None else []
+        show = lambda ii: [dict(name=pool.meta[i]["name"], covered=float(covered[i]), held=int(held.get(pool.names[i], 0)), taken=i in set(picks)) for i in ii]   # noqa: E731
+        out["cover"] = dict(n=bk["n"], mean=float(have.mean()), paid=float((have > 0).mean()), x10=float((have >= 10 * fee).mean()), x100=float((have >= 100 * fee).mean()),
+                            big_night=float(st.get("big_night") or 0.1), least=show(marks[:8]), most=show(marks[::-1][:8]))
+    if bank is not None:
+        out["book"] = dict(n=bk["n"], fees=bk["fees"], ev=float(bk["pay"].mean()) if bk["n"] else 0.0, bankroll=bank["bankroll"], source=bank["source"])
+        if len(rank["cand"]):
+            book_val = D.book_value(rank["pay"][:len(bk["pay"])], bk["pay"], bk["fees"], float(contest.fee), bank["bankroll"])
     out["my_next"] = rank["at"]
     out["picks_until"] = None if rank["at"] is None else rank["at"] - k
     cand = {int(c): j for j, c in enumerate(rank["cand"])}
@@ -475,21 +489,21 @@ def state(session, dg: int, rec: dict, pool: Optional[D.Pool] = None, log: Optio
         def val(name):
             return None if j is None else float(rank[name][j])
         gap, se = val("gap"), val("gap_se")
-        n_held = int(held.get(pool.names[i], 0))                      # the same player again is the same bet on our number again: the worlds
-        charge = None if j is None else float(rank["ev"][j]) * penalty * n_held    # price that at cents (overlap), so it is charged by rule
         rows.append(dict(key=pool.names[i], name=m["name"], team=m["team"], opp=m["opponent"], pos=m["position"], status=m["status"], pub_source=m.get("pub_source"),
                          tip=m.get("tip"), ours=float(pool.ours[i]), pub=float(pool.public[i]), adp=float(fld.adp[i]), drafted=float(fld.drafted[i]),
                          own=float(fld.own[i]), lst=float(lst[i]), now=(None if not np.isfinite(now[i]) else float(now[i])) if now[i] != lst[i] else float(lst[i]),
                          moved=bool(now[i] != lst[i]), p_on=float(1.0 - zero[i]),
                          on_mean=float(pool.S[:, i][pool.S[:, i] > 0].mean()) if zero[i] < 1.0 else 0.0,
-                         held=n_held, charge=charge, book=None if (j is None or book_val is None) else float(book_val[j]) - (charge or 0.0),
-                         overlap=None if (j is None or overlap is None) else float(overlap[j]),
+                         book=None if (j is None or book_val is None) else float(book_val[j]),
+                         new=None if (j is None or new_val is None) else float(new_val[j]), held=int(held.get(pool.names[i], 0)),
+                         covered=None if covered is None else float(covered[i]),
                          ev=val("ev"), gap=gap, gap_se=se, close=bool(j is not None and gap is not None and abs(gap) <= 2.0 * (se or 0.0) + 1e-9),
                          cash=val("cash"), top=val("top"), first=val("first"), mean=val("mean"),
                          gone_next=float(rank["gone_next"][i]), gone_after=float(rank["gone_after"][i]), legal=bool(can[i]), stack=_game(m) in my_games))
-    by = "book" if (book_val is not None and str(st.get("rank_by") or "book") == "book") else "ev"
+    want = str(st.get("rank_by") or "book")
+    by = "new" if (want == "new" and bk["n"]) else "book" if (book_val is not None and want in ("book", "new")) else "ev"   # no finished team: nothing is covered yet
     out["rank_by"] = by
-    rows.sort(key=lambda r: (0, -(r[by] - ((r["charge"] or 0.0) if by == "ev" else 0.0))) if r["ev"] is not None else (1, -r["ours"]))   # book holds the charge already
+    rows.sort(key=lambda r: (0, -r[by]) if r["ev"] is not None else (1, -r["ours"]))
     out["rows"] = rows
     out["seconds"] = round(time.time() - t0, 2)
     return out

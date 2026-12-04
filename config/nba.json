@@ -86,11 +86,11 @@
   "_cuts_note": "cuts (2026-11-10): the soft pool (projection/cuts.py, data/nba/models/cuts.json). all = every row but a named starter carries his own chance of being cut tonight (under 8 minutes: his recent cut rate by role); a typed minutes pin or a locked row says how long he plays when he plays, not whether the coach uses him. Every available player the plan left at zero or you dropped carries his chance of playing a few minutes. unpinned = a typed minutes pin is certain too. off = the pool is hard, as before. docs/nba/notes/minutes_distribution_2026-11-10.md."
  },
  "battle_royale": {
-  "_note": "DraftKings Battle Royale (docs/nba/battle-royale.md): a snake draft in a lobby, the teams enter one tournament. lobby_size: the teams in a draft whose contest names none (each draft is started with its own: the Draft view's teams box, draft.py new --teams N). seats: narrow to wide; counted false = the bench (the lowest of the seven sits). tau: the other drafters' looseness off the room's list (P(take i) ~ list position ^ (-1/tau)) until scripts/nba/draft.py fit has written data/nba/models/draft_pick.json. bankroll_dollars: the book column's bankroll (null: from our results). rank_by: book (the team beside my other teams, in certain dollars) or ev. exposure_penalty: the share of a candidate's team $ taken off his book $ for each of my other teams tonight that already holds him (the board's mine column; 0 = off).",
+  "_note": "DraftKings Battle Royale (docs/nba/battle-royale.md): a snake draft in a lobby, the teams enter one tournament. lobby_size: the teams in a draft whose contest names none (each draft is started with its own: the Draft view's teams box, draft.py new --teams N). seats: narrow to wide; counted false = the bench (the lowest of the seven sits). tau: the other drafters' looseness off the room's list (P(take i) ~ list position ^ (-1/tau)) until scripts/nba/draft.py fit has written data/nba/models/draft_pick.json. bankroll_dollars: the book column's bankroll (null: from our results). rank_by: what the board is ordered by. book = the team beside my other teams in certain dollars; ev = team $; new = new $, what the candidate's team is paid above what the best of my other finished teams tonight is already paid in the same world (the worlds they do not cover; with no finished team: book). big_night: the share of the worlds that is a player's big night (the covered column: my finished teams' pay on those nights over all nights).",
   "tau": 0.3,
   "bankroll_dollars": null,
   "rank_by": "book",
-  "exposure_penalty": 0.03,
+  "big_night": 0.1,
   "lobby_size": 6,
   "seats": [
    {

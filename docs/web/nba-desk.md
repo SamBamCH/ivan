@@ -630,13 +630,16 @@ draft action is not an edit for the autopilot. Every button is `ivan.sports.nba.
 - **This draft's contest** (a folded panel under the warnings; open when the draft has news or a game set): its games,
   what the other drafters pick from (DraftKings' ADP, or our public number when no list is pasted) and how loosely,
   the simulated field's size and how many of its teams differ, the share drafted before the news, and the book (my
-  other finished teams and the bankroll). The Games and News forms are in it.
+  other finished teams and the bankroll). The Games and News forms are in it, and once a team of another draft is
+  finished the **Covered already** lines: how often one of my teams is paid, and the players whose big nights my
+  teams win in and do not (`core.draft.big_nights`; `draft.py board ID` prints the same).
 - **The table** (`_nba_draft_board.html`): the available players, the candidates first by **book $** (the finished
-  team beside my other finished teams, in certain dollars on the bankroll, less the **mine** column's charge: ×N =
-  on N of my teams in tonight's other drafts, and 3% of his team $ off book $ for each, config
-  `battle_royale.exposure_penalty`; the cell's hover has what the worlds themselves price the overlap at) with
+  team beside my other finished teams, in certain dollars on the bankroll: what exposure costs is in it) with
   **team $** beside it (the team's expected winnings when he is taken at my next pick; the order when no bankroll
-  is known), **gap** to the best team $ and **± 2se** (grey = these draws cannot tell them apart), cash and top-1%
+  is known), **new $** (what that team is paid above what the best of my other finished teams tonight is already
+  paid in the same world, and the share of its team $ that is) and **covered** (×N = on N of my teams in tonight's
+  other drafts; the number = how my finished teams do on his big nights against all nights: green from 1.5, a night
+  already covered, red under 0.75, a night my teams lose), **gap** to the best team $ and **± 2se** (grey = these draws cannot tell them apart), cash and top-1%
   chances, his place on the room's **list** (amber: where the news puts him now), **own** (the share of the contest's
   teams that hold him; 16.7% = taken in every pod, green under 8%), **plays** (the share of the worlds he is on the
   floor and our mean in them, shown under 97%), and the chance he is

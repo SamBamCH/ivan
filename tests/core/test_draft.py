@@ -230,12 +230,12 @@ def test_book_value_is_the_expected_pay_for_a_deep_bankroll_and_less_beside_the_
     assert abs(alone[0] - alone[1]) < 1e-6 * pay.mean()                # with no book the two are the same team
 
 
-def test_overlap_cost_is_what_paying_in_the_books_worlds_takes_off():
-    rng = np.random.default_rng(5)
-    W = 4000
-    book = np.where(rng.random(W) < 0.02, 2000.0, 0.0)                 # my other teams: a big prize in 2% of the worlds
-    same = book.copy()                                                 # a team paid in exactly those worlds
-    apart = rng.permutation(book)                                      # one paid as often and as much, in other worlds
-    cost = D.overlap_cost(np.stack([same, apart], axis=1), book, 20.0, 20.0, 1000.0, np.random.default_rng(1))
-    assert cost[0] < -10.0 and abs(cost[1]) < 2.0                    # the second shares a world or two with the book by chance
-    assert (D.overlap_cost(np.stack([same, apart], axis=1), None, 0.0, 20.0, 1000.0, np.random.default_rng(1)) == 0).all()
+def test_new_dollars_and_big_nights_read_a_team_against_the_worlds_already_won():
+    have = np.array([0.0, 0.0, 100.0, 100.0])                          # the best of my teams: paid in worlds 2 and 3
+    pay = np.array([[50.0, 0.0], [0.0, 0.0], [0.0, 120.0], [0.0, 80.0]])   # a team paid where I have nothing; one paid where I am paid
+    assert D.new_dollars(pay, None).tolist() == [12.5, 50.0]           # no team of mine: all of it is new
+    assert D.new_dollars(pay, have).tolist() == [12.5, 5.0]            # the second adds only the 20 above my 100 in world 2
+    S = np.array([[9.0, 1.0, 5.0], [8.0, 2.0, 5.0], [1.0, 9.0, 5.0], [2.0, 8.0, 5.0]])
+    cov = D.big_nights(S, have, top=0.5)
+    assert cov[0] == 0.0 and cov[1] == 2.0                             # my teams win on the second player's big nights, not the first's
+    assert (D.big_nights(S, np.zeros(4), top=0.5) == 1).all()

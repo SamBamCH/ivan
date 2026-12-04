@@ -25,7 +25,8 @@ counted, so whoever scores least among those that can be left out is the bench t
     rank_candidates(...)     each candidate taken at my next pick, the rest of the draft rolled forward (the same noise for
                              every candidate), my finished team's expected payout: the board's order
     book_value(...)          the same teams as one book with the teams I already hold: what a team adds in certain dollars
-    overlap_cost(...)        the part of that which is the team paying in the same worlds as the teams I hold
+    new_dollars(...)         what a team is paid above what the best of my teams is already paid in the same world
+    big_nights(...)          per player, how my teams do in the worlds of his big nights against all worlds
                              (log utility on a bankroll), so a team that wins in the worlds my others win in is worth less
 
 The ranking has no backtest: it is the contest sim's logic (payout by rank against a simulated field, over the same worlds
@@ -555,16 +556,27 @@ def book_value(pay: np.ndarray, book: Optional[np.ndarray], fees: float, fee: fl
     return B * (np.exp(u1 - np.log(B)) - np.exp(u0 - np.log(B))) + float(fee)
 
 
-def overlap_cost(pay: np.ndarray, book: Optional[np.ndarray], fees: float, fee: float, bankroll: float, rng: np.random.Generator, shuffles: int = 16) -> np.ndarray:
-    """
-    [C] what the candidates lose, in certain dollars, to paying in the same worlds as the teams I already hold: book_value
-    beside the book as it is, minus book_value beside the same book with its worlds shuffled (the same teams, paid as often and
-    as much, but with nothing in common with the candidate; the mean of `shuffles` shuffles). Zero for a team that shares
-    nothing with the book (no player, no game), negative the more of its pay comes when the book is already paid. No book: zeros.
-    """
+# ----------------------------------------------------------------------------- coverage: the worlds my teams already win in
+def new_dollars(pay: np.ndarray, have: Optional[np.ndarray]) -> np.ndarray:
+    """[C] what each candidate team is paid above what I already have in the same world, on average. pay [W, C] the
+    candidates' pay per world, have [W] what the best of the teams I hold is paid in each world (None: no team, so all of a
+    team's pay is new). A team that wins where a team of mine already wins as much adds nothing there."""
     pay = np.asarray(pay, dtype=np.float64)
-    if book is None or not np.any(book):
-        return np.zeros(pay.shape[1])
-    book = np.asarray(book, dtype=np.float64)[:pay.shape[0]]
-    apart = np.mean([book_value(pay, rng.permutation(book), fees, fee, bankroll) for _ in range(max(1, int(shuffles)))], axis=0)
-    return book_value(pay, book, fees, fee, bankroll) - apart
+    if have is None:
+        return pay.mean(0)
+    return np.maximum(pay - np.asarray(have, dtype=np.float64)[:pay.shape[0], None], 0.0).mean(0)
+
+
+def big_nights(S: np.ndarray, have: np.ndarray, top: float = 0.1) -> np.ndarray:
+    """[P] per player, what `have` [W] averages over his big nights (the `top` share of the worlds he scores most in),
+    divided by what it averages over all worlds: 1 = my teams do as well on his big night as on any other, above 1 = his big
+    night is one my teams win in (they hold him, a teammate or his game), under 1 = my teams lose when he goes off. All ones
+    when `have` pays nothing anywhere."""
+    S = np.asarray(S); have = np.asarray(have, dtype=np.float64)[:S.shape[0]]
+    W, P = S.shape
+    base = float(have.mean())
+    if base <= 0 or P == 0:
+        return np.ones(P)
+    k = max(1, int(round(float(top) * W)))
+    best = np.argpartition(-S, k - 1, axis=0)[:k]                      # [k, P] each player's k best worlds
+    return have[best].mean(0) / base

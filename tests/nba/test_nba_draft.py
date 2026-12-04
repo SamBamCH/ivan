@@ -264,7 +264,7 @@ def test_a_draft_over_some_games_and_its_news(slate):
         B.set_news(slate, DG, rec["id"], before=1.5)
 
 
-def test_the_board_carries_ownership_the_play_chance_and_the_book(slate):
+def test_the_board_carries_ownership_the_play_chance_the_book_and_the_coverage(slate, monkeypatch):
     c = C.by_hand(1200, 5, PAYOUTS)
     one = B.new(slate, DG, 1, c)
     names = [p for p in P.load_pool(slate, DG).names]
@@ -275,7 +275,20 @@ def test_the_board_carries_ownership_the_play_chance_and_the_book(slate):
     assert st["book"]["n"] == 1 and st["book"]["fees"] == 5.0 and st["book"]["bankroll"] == 400.0 and st["rank_by"] == "book"
     cand = [r for r in st["rows"] if r["ev"] is not None]
     assert all(r["book"] is not None and r["book"] <= r["ev"] + 1e-6 for r in cand)          # risk only takes away
-    assert [r["book"] for r in cand] == sorted((r["book"] for r in cand), reverse=True)
+    # coverage: my finished team paid in this draft's worlds; a candidate's new $ is what it wins above that team, world by world
+    assert all(0.0 <= r["new"] <= r["ev"] + 1e-9 for r in cand) and any(r["new"] < r["ev"] - 1e-6 for r in cand)
+    assert [r["book"] for r in cand] == sorted((r["book"] for r in cand), reverse=True)      # the board's order
+    mine = {p["player"] for p in R.load(DG, one["id"])["picks"] if p["seat"] == 1}
+    row = {r["key"]: r for r in st["rows"]}
+    assert all(row[k]["held"] == 1 for k in mine) and sum(r["held"] for r in st["rows"]) == 7
+    assert np.mean([row[k]["covered"] for k in mine]) > 1.2 > np.mean([r["covered"] for r in st["rows"] if not r["held"]])   # my team wins on its own players' big nights
+    cv = st["cover"]
+    assert cv["n"] == 1 and 0 <= cv["x100"] <= cv["x10"] <= cv["paid"] < 1 and cv["mean"] > 0 and len(cv["most"]) == 8 and cv["most"][0]["covered"] >= cv["least"][0]["covered"]
+    monkeypatch.setattr(B, "settings", lambda config=None: {**P.settings(), "rank_by": "new"})
+    by_new = [r["new"] for r in B.state(slate, DG, R.load(DG, two["id"]))["rows"] if r["ev"] is not None]
+    assert by_new == sorted(by_new, reverse=True)
+    solo = B.state(slate, DG, dict(R.load(DG, one["id"]), picks=[]))   # the first draft at its start: the second holds no finished team
+    assert solo["cover"] is None and solo["rank_by"] == "book" and all(r["covered"] is None and abs(r["new"] - r["ev"]) < 1e-3 for r in solo["rows"] if r["ev"] is not None)
     assert all(0.0 <= r["own"] <= 1 / 6 + 1e-9 and r["p_on"] > 0.9 for r in st["rows"])
     kept = R.load(DG, one["id"])
     assert kept["list_source"] == "public number" and len(kept["list"]) == 47
@@ -359,23 +372,3 @@ def test_a_draft_has_its_contests_number_of_teams(slate, tmp_path, monkeypatch):
     ex = B.exposure(slate, DG)
     assert [(d["n_picks"], d["over"], d["full"]) for d in ex["drafts"]] == [(28, True, True), (42, False, False)]
 
-
-
-def test_a_player_on_my_other_teams_is_charged_on_the_board(slate, tmp_path, monkeypatch):
-    monkeypatch.setattr(C, "saved_path", lambda: tmp_path / "draft_contests.json")
-    contest = C.by_hand(4704, 5, PAYOUTS)
-    for _ in range(2):                                                 # two other drafts of mine, the same first pick in both
-        other = B.new(slate, DG, 1, contest)
-        B.pick(slate, DG, other["id"], "aaa player0")
-    rec = B.new(slate, DG, 1, contest)
-    st = B.state(slate, DG, rec)
-    row = {r["key"]: r for r in st["rows"]}
-    a, b = row["aaa player0"], row["bbb player0"]
-    assert st["book"]["penalty"] == 0.03 and a["held"] == 2 and b["held"] == 0 and b["charge"] == 0.0
-    assert abs(a["charge"] - 0.06 * a["ev"]) < 1e-9                    # 3% of his team $ for each of my teams that holds him
-    monkeypatch.setattr(B, "settings", lambda config=None: {**P.settings(), "exposure_penalty": 0.0})
-    free = {r["key"]: r for r in B.state(slate, DG, rec)["rows"]}
-    assert abs(free["aaa player0"]["book"] - a["book"] - a["charge"]) < 1e-9 and free["bbb player0"]["book"] == b["book"]
-    monkeypatch.setattr(B, "settings", lambda config=None: {**P.settings(), "exposure_penalty": 0.9})
-    hard = B.state(slate, DG, rec)["rows"]
-    assert [r["key"] for r in hard if r["ev"] is not None][-1] == "aaa player0"       # charged enough, he is the last candidate
