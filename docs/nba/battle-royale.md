@@ -194,7 +194,20 @@ drawn as certain to play.
    It is equal to team $ for a bankroll far above the prizes and falls below it the more of the team's pay
    comes in worlds my other teams already win in. **The board is ordered by book $** (`rank_by: "book"`;
    `"ev"` for team $, which is also the order when no bankroll is known).
-4. **gone before / gone after**: the share of 256 rolled drafts in which somebody takes him before my next
+4. **mine** (the exposure charge): how many of my teams in the slate's other drafts already hold the player
+   (finished or still drafting), and what that takes off his book $: `battle_royale.exposure_penalty` (3%) of
+   his team $ for each of them. Of two players worth the same the one I do not hold yet is first, and one I
+   hold twice has to be 6% better to be taken a third time. It is a rule, not a result of the worlds: the
+   worlds price the overlap at cents (`core.draft.overlap_cost`, the cell's hover: the team's book value
+   beside my other finished teams minus the same with their worlds shuffled; on the 42 picks of the six
+   drafts of 2026-12-02 and 12-03 it averaged -$0.12 for a player on none of my teams, -$0.33 on one,
+   -$0.64 on two or more, on teams worth about $50), because seven-man teams sharing one player still win in
+   different worlds. What the worlds do not hold is that the same player again is the same bet on our number
+   for him again, on every team at once. On those 42 picks the board's first row was a player already mine on
+   40% of them with no charge, 29% at 3% (5 picks changed, team $ of the first row 0.17 lower on average),
+   14% at 5% (11 changed, 0.56 lower), 5% at 10% (15 changed, 1.47 lower). With no bankroll known, or
+   `rank_by: "ev"`, the charge comes off team $ in the order instead.
+5. **gone before / gone after**: the share of 256 rolled drafts in which somebody takes him before my next
    pick, and before my pick after that one if I pass.
 
 The value already holds the chance that a player comes back: taking A now and finding B at the next turn is
@@ -229,7 +242,8 @@ room's list at its last pick), `created_at`, `updated_at`.
 
 `lobby_size` 6 (the teams of a draft whose contest names none: the form's empty **teams** box) · `seats` (name, count, positions, `counted: false` for the bench) · `pool_size` 120 ·
 `field_lobbies` 2000 · `rollouts` 48 · `candidates` 24 · `contest_match` "royale" · `tau` 0.3 (until a fit is
-written) · `bankroll_dollars` null (from our results) · `rank_by` "book".
+written) · `bankroll_dollars` null (from our results) · `rank_by` "book" · `exposure_penalty` 0.03 (the share of team $
+off book $ per other team of mine holding the player; 0 = off).
 
 ## Commands
 

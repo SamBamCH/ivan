@@ -228,3 +228,14 @@ def test_book_value_is_the_expected_pay_for_a_deep_bankroll_and_less_beside_the_
     assert thin[0] < thin[1] < pay.mean(0)[1] + 1e-9                   # the team that wins with my others adds less
     alone = D.book_value(pay, None, 0.0, 20.0, 500.0)
     assert abs(alone[0] - alone[1]) < 1e-6 * pay.mean()                # with no book the two are the same team
+
+
+def test_overlap_cost_is_what_paying_in_the_books_worlds_takes_off():
+    rng = np.random.default_rng(5)
+    W = 4000
+    book = np.where(rng.random(W) < 0.02, 2000.0, 0.0)                 # my other teams: a big prize in 2% of the worlds
+    same = book.copy()                                                 # a team paid in exactly those worlds
+    apart = rng.permutation(book)                                      # one paid as often and as much, in other worlds
+    cost = D.overlap_cost(np.stack([same, apart], axis=1), book, 20.0, 20.0, 1000.0, np.random.default_rng(1))
+    assert cost[0] < -10.0 and abs(cost[1]) < 2.0                    # the second shares a world or two with the book by chance
+    assert (D.overlap_cost(np.stack([same, apart], axis=1), None, 0.0, 20.0, 1000.0, np.random.default_rng(1)) == 0).all()

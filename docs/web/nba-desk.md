@@ -632,7 +632,9 @@ draft action is not an edit for the autopilot. Every button is `ivan.sports.nba.
   the simulated field's size and how many of its teams differ, the share drafted before the news, and the book (my
   other finished teams and the bankroll). The Games and News forms are in it.
 - **The table** (`_nba_draft_board.html`): the available players, the candidates first by **book $** (the finished
-  team beside my other finished teams, in certain dollars on the bankroll: what exposure costs is in it) with
+  team beside my other finished teams, in certain dollars on the bankroll, less the **mine** column's charge: ×N =
+  on N of my teams in tonight's other drafts, and 3% of his team $ off book $ for each, config
+  `battle_royale.exposure_penalty`; the cell's hover has what the worlds themselves price the overlap at) with
   **team $** beside it (the team's expected winnings when he is taken at my next pick; the order when no bankroll
   is known), **gap** to the best team $ and **± 2se** (grey = these draws cannot tell them apart), cash and top-1%
   chances, his place on the room's **list** (amber: where the news puts him now), **own** (the share of the contest's

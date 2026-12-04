@@ -25,6 +25,7 @@ counted, so whoever scores least among those that can be left out is the bench t
     rank_candidates(...)     each candidate taken at my next pick, the rest of the draft rolled forward (the same noise for
                              every candidate), my finished team's expected payout: the board's order
     book_value(...)          the same teams as one book with the teams I already hold: what a team adds in certain dollars
+    overlap_cost(...)        the part of that which is the team paying in the same worlds as the teams I hold
                              (log utility on a bankroll), so a team that wins in the worlds my others win in is worth less
 
 The ranking has no backtest: it is the contest sim's logic (payout by rank against a simulated field, over the same worlds
@@ -552,3 +553,18 @@ def book_value(pay: np.ndarray, book: Optional[np.ndarray], fees: float, fee: fl
     u0 = np.log(np.maximum(B + book - fees, floor)).mean()
     u1 = np.log(np.maximum(B + book[:, None] + pay - fees - fee, floor)).mean(0)
     return B * (np.exp(u1 - np.log(B)) - np.exp(u0 - np.log(B))) + float(fee)
+
+
+def overlap_cost(pay: np.ndarray, book: Optional[np.ndarray], fees: float, fee: float, bankroll: float, rng: np.random.Generator, shuffles: int = 16) -> np.ndarray:
+    """
+    [C] what the candidates lose, in certain dollars, to paying in the same worlds as the teams I already hold: book_value
+    beside the book as it is, minus book_value beside the same book with its worlds shuffled (the same teams, paid as often and
+    as much, but with nothing in common with the candidate; the mean of `shuffles` shuffles). Zero for a team that shares
+    nothing with the book (no player, no game), negative the more of its pay comes when the book is already paid. No book: zeros.
+    """
+    pay = np.asarray(pay, dtype=np.float64)
+    if book is None or not np.any(book):
+        return np.zeros(pay.shape[1])
+    book = np.asarray(book, dtype=np.float64)[:pay.shape[0]]
+    apart = np.mean([book_value(pay, rng.permutation(book), fees, fee, bankroll) for _ in range(max(1, int(shuffles)))], axis=0)
+    return book_value(pay, book, fees, fee, bankroll) - apart

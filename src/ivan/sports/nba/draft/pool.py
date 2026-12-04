@@ -36,6 +36,7 @@ DEFAULT = {
     "pool_size": 120, "field_lobbies": 2000, "rollouts": 48, "candidates": 24, "contest_match": "royale",
     "tau": 0.3,                       # the pick model's looseness until draft/fit.py has written data/nba/models/draft_pick.json
     "bankroll_dollars": None,         # the book column's bankroll; None: read from our results (ivan.core.bankroll)
+    "exposure_penalty": 0.03,         # the share of a candidate's team $ taken off his book $ for each of my other teams tonight that holds him
     "questionable": ["Q", "D", "GTD", "DTD"],
 }
 OUT = ("O", "OUT", "IR", "INJ", "SUSP")

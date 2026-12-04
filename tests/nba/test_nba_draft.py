@@ -359,3 +359,23 @@ def test_a_draft_has_its_contests_number_of_teams(slate, tmp_path, monkeypatch):
     ex = B.exposure(slate, DG)
     assert [(d["n_picks"], d["over"], d["full"]) for d in ex["drafts"]] == [(28, True, True), (42, False, False)]
 
+
+
+def test_a_player_on_my_other_teams_is_charged_on_the_board(slate, tmp_path, monkeypatch):
+    monkeypatch.setattr(C, "saved_path", lambda: tmp_path / "draft_contests.json")
+    contest = C.by_hand(4704, 5, PAYOUTS)
+    for _ in range(2):                                                 # two other drafts of mine, the same first pick in both
+        other = B.new(slate, DG, 1, contest)
+        B.pick(slate, DG, other["id"], "aaa player0")
+    rec = B.new(slate, DG, 1, contest)
+    st = B.state(slate, DG, rec)
+    row = {r["key"]: r for r in st["rows"]}
+    a, b = row["aaa player0"], row["bbb player0"]
+    assert st["book"]["penalty"] == 0.03 and a["held"] == 2 and b["held"] == 0 and b["charge"] == 0.0
+    assert abs(a["charge"] - 0.06 * a["ev"]) < 1e-9                    # 3% of his team $ for each of my teams that holds him
+    monkeypatch.setattr(B, "settings", lambda config=None: {**P.settings(), "exposure_penalty": 0.0})
+    free = {r["key"]: r for r in B.state(slate, DG, rec)["rows"]}
+    assert abs(free["aaa player0"]["book"] - a["book"] - a["charge"]) < 1e-9 and free["bbb player0"]["book"] == b["book"]
+    monkeypatch.setattr(B, "settings", lambda config=None: {**P.settings(), "exposure_penalty": 0.9})
+    hard = B.state(slate, DG, rec)["rows"]
+    assert [r["key"] for r in hard if r["ev"] is not None][-1] == "aaa player0"       # charged enough, he is the last candidate
