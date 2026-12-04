@@ -278,7 +278,7 @@ venv/bin/python scripts/nba/draft.py fit [--dry]           # tau from the record
 venv/bin/python scripts/nba/draft.py sim --seat 3 --entries 4704 --fee 5 --payouts "1:2500, 2:1000, 3-5:300"   # a mock draft, nothing written
 ```
 
-Every command takes `--slate DG` (default: today's main held slate).
+Every command takes `--slate DG` (default: the terminal's pin `IVAN_SLATE`, else today's main held slate).
 
 ## Not built
 

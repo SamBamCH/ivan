@@ -53,8 +53,17 @@ A consumer gets all of this from the reference bundle of the feed instead (`scri
 
 Everything that belongs to one slate lives under `data/nba/slates/<draft group>/` (its own `slate.sqlite` with the
 history attached, its edits, published layer, projection store, entries, outputs, `slate.json`; [data.md](data.md)).
-Scripts take `--slate DG`
-(default: today's main held slate); the desk binds the slate from the page's address.
+The desk binds the slate from the page's address. A script takes its slate in this order (`slates.resolved`):
+
+1. `--slate DG` on the command;
+2. the slate its terminal is pinned to, `export IVAN_SLATE=DG` (`unset IVAN_SLATE` drops it);
+3. today's main held slate (open, the most games).
+
+A script that was not given `--slate` prints the slate it took and why on its first line (stderr):
+`slate 157741 · Thu 12-03 18:30 · 3 games · locked  [IVAN_SLATE]`. `scripts/nba/slate.py` lists the held slates
+(lock, games, open or locked) and says which one a script run in that terminal would work. The pin belongs to
+one terminal: the desk and the timers never see it. **Do not put `IVAN_SLATE` in `.env`**: every process loads
+that file, and a pin left there has the autopilot and the archive at tip work an old slate.
 
 ## Timers (user systemd units)
 

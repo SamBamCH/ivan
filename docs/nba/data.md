@@ -11,7 +11,7 @@ notes, lineups, sims, contests), its edits, its published layer, its projection 
 `slate.json` (lock, day, games, when it was refreshed and by what, when it was published or pulled). A slate's engine
 opens `slate.sqlite` as *main* and attaches the history database as `hist`; SQLite resolves an unqualified table name
 in main first, then in the attached file, so the same queries read the slate's `nba_player` and the shared `nba_stats`.
-Two slates never displace each other: the desk holds as many as were opened, scripts take `--slate DG`, the autopilot
+Two slates never displace each other: the desk holds as many as were opened, scripts take `--slate DG` (or the terminal's pin, `IVAN_SLATE`: [setup.md](setup.md)), the autopilot
 refreshes every held slate that has not locked, and a slate's directory is its pre-lock record (nothing deletes it).
 The design note is [notes/plan_slates_2026-11-03.md](notes/plan_slates_2026-11-03.md).
 

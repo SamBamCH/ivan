@@ -208,3 +208,31 @@ def test_market_rates_are_current_only_for_the_odds_table_they_were_built_from(r
         assert not I.market_rates_current(sess)
     sess.close()
 
+
+
+
+def test_a_terminals_pin_names_the_slate_when_the_command_does_not(root, monkeypatch, capsys):
+    now = datetime(2026, 11, 4, 12, 0)
+    monkeypatch.delenv(S.PIN_ENV, raising=False)
+    S.create(100, lock=now - timedelta(days=1), games=8)                                       # yesterday: held, locked
+    with pytest.raises(S.NoSlate) as e:
+        S.resolved(None, now=now)                                                              # nothing open: the error says how to pick one
+    assert "IVAN_SLATE" in str(e.value) and "slate.py" in str(e.value)
+    S.create(102, lock=now + timedelta(hours=7), games=10)
+    assert S.resolved(None, now=now) == (102, "today's main") and S.pinned() is None
+    monkeypatch.setenv(S.PIN_ENV, "100")
+    assert S.pinned() == 100 and S.resolved(None, now=now) == (100, "IVAN_SLATE") and S.resolve(None, now=now) == 100
+    assert S.resolved("102", now=now) == (102, "--slate")                                      # the command wins over the pin
+    assert S.describe(100, now=now) == "100 · Tue 11-03 12:00 · 8 games · locked" and S.describe(102, now=now).endswith("10 games · open")
+    dg, sess = S.open(None); sess.close()
+    assert dg == 100 and "slate 100" in capsys.readouterr().err and "[IVAN_SLATE]" not in capsys.readouterr().out
+    dg, sess = S.open(102); sess.close()
+    assert dg == 102 and capsys.readouterr().err == ""                                         # named on the command: nothing to say
+    dg, sess = S.open_any(None); sess.close()
+    assert dg == 100                                                                           # the pin, not the newest held
+    monkeypatch.setenv(S.PIN_ENV, "999")
+    with pytest.raises(S.NoSlate):
+        S.open(None)                                                                           # pinned to a slate not held here
+    monkeypatch.setenv(S.PIN_ENV, "tonight")
+    with pytest.raises(S.NoSlate):
+        S.resolved(None, now=now)

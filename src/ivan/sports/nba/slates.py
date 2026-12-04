@@ -24,14 +24,18 @@ the shared history with no query changed. ensure_slate_schema creates the slate 
 ingest.ensure_schema creates the rest in the history file only (a history table created in a slate file would shadow
 the real one).
 
-The *current slate* is a context variable: a script sets it once (`use(dg)`, from --slate), the web per request. Every
-path below is a function of it; code that needs a slate with none set raises NoSlate, loudly.
+The *current slate* is a context variable: a script sets it once (`use(dg)`), the web per request. Every path below is a
+function of it; code that needs a slate with none set raises NoSlate, loudly. A script's slate (resolved): --slate DG, else
+the slate its terminal is pinned to (the IVAN_SLATE environment variable), else today's main held slate; a script that was
+not given --slate prints the slate it took and why (open). scripts/nba/slate.py lists the held slates and says which one
+a script run there would work.
 """
 from __future__ import annotations
 
 import contextvars
 import json
 import os
+import sys
 import threading
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -299,28 +303,69 @@ def main_slate_today(now: Optional[datetime] = None, root: Optional[Path] = None
     return best[1] if best else None
 
 
-def resolve(arg: Optional[str] = None, root: Optional[Path] = None, now: Optional[datetime] = None) -> int:
-    """The slate a script works: --slate DG when given, else today's main held slate; NoSlate with the held list otherwise."""
+PIN_ENV = "IVAN_SLATE"       # a slate pinned for one terminal: `export IVAN_SLATE=DG`. Not for .env: everything loads that file
+                             # (the desk, the timers), and a pin left there has the autopilot and the archive work an old slate
+
+
+def pinned() -> Optional[int]:
+    """The slate this terminal is pinned to (the IVAN_SLATE environment variable), or None. NoSlate when it is not a number."""
+    raw = os.environ.get(PIN_ENV, "").strip()
+    if not raw:
+        return None
+    if not raw.isdigit():
+        raise NoSlate(f"{PIN_ENV}={raw!r} is not a draft group (scripts/nba/slate.py lists the held slates; `unset {PIN_ENV}` drops the pin)")
+    return int(raw)
+
+
+def resolved(arg: Optional[str] = None, root: Optional[Path] = None, now: Optional[datetime] = None) -> tuple[int, str]:
+    """(the slate a script works, how it was chosen): `--slate` when given, else the terminal's pin (`IVAN_SLATE`), else
+    `today's main` held slate; NoSlate, with how to pick one, otherwise."""
     if arg not in (None, ""):
-        return int(arg)
+        return int(arg), "--slate"
+    pin = pinned()
+    if pin is not None:
+        return pin, PIN_ENV
     dg = main_slate_today(now, root=root)
     if dg is None:
-        have = ", ".join(str(d) for d in held(root)) or "none"
-        raise NoSlate(f"no open slate today on this machine; give --slate DG (held: {have})")
-    return dg
+        recent = ", ".join(str(d) for d in held(root)[:6]) or "none"
+        raise NoSlate(f"no open slate today on this machine: give --slate DG, or pin one for this terminal with `export {PIN_ENV}=DG` "
+                      f"(scripts/nba/slate.py lists the held slates; the newest: {recent})")
+    return dg, "today's main"
+
+
+def resolve(arg: Optional[str] = None, root: Optional[Path] = None, now: Optional[datetime] = None) -> int:
+    """The slate a script works (resolved()): --slate DG, else the terminal's pin, else today's main held slate."""
+    return resolved(arg, root, now)[0]
+
+
+def describe(dg: int, root: Optional[Path] = None, now: Optional[datetime] = None) -> str:
+    """One line on a held slate: its day and lock, its games, whether it has locked ("157741 · Thu 12-03 18:30 · 3 games · locked")."""
+    now = now or datetime.now()
+    m = read_meta(dg, root)
+    lock = meta_time(m, "lock")
+    parts = [str(int(dg)), f"{lock:%a %m-%d %H:%M}" if lock else str(m.get("day") or "no lock known")]
+    if m.get("title"):
+        parts.append(str(m["title"]))
+    if m.get("games"):
+        parts.append(f"{m['games']} games")
+    parts.append("not held here" if not holds(dg, root) else "open" if (lock is None or lock > now) else "locked")
+    return " · ".join(parts)
 
 
 # ------------------------------------------------------------------------------ scripts
 def add_arg(ap) -> None:
-    """`--slate DG` on a script's parser: the slate it works (default: today's main held slate, resolve())."""
-    ap.add_argument("--slate", type=int, default=None, help="the slate (DraftKings draft group) this works; default: today's main held slate")
+    """`--slate DG` on a script's parser: the slate it works (default: the terminal's pin, else today's main held slate: resolved())."""
+    ap.add_argument("--slate", type=int, default=None,
+                    help="the slate (DraftKings draft group) this works; default: the one this terminal is pinned to (export IVAN_SLATE=DG), else today's main held slate")
 
 
 def open(arg=None, *, create: bool = False):
     """A script's entry: resolve the slate, make it current, make sure the history schema exists, and return (dg, the slate's
     session). `create` allows a slate this machine does not hold yet (ingest); otherwise a slate not held is an error."""
     from ivan.sports.nba.ingest import ensure_schema
-    dg = resolve(str(arg) if arg is not None else None)
+    dg, how = resolved(str(arg) if arg is not None else None)
+    if how != "--slate":                                             # not named on the command: say which slate this is, on stderr (stdout may be piped)
+        print(f"slate {describe(dg)}  [{how}]", file=sys.stderr, flush=True)
     if not create and not holds(dg):
         have = ", ".join(str(d) for d in held()) or "none"
         raise NoSlate(f"slate {dg} is not held on this machine (held: {have}); scripts/nba/ingest.py --draft-group {dg} fetches it")
@@ -333,7 +378,7 @@ def open_any(arg=None, root: Optional[Path] = None):
     """The entry of a script that spans slates (standings, the field backtest): --slate DG when given, else today's main held
     slate, else the newest held slate (2026-11-06: `standings.py status` refused to run the morning after, when no slate was
     open). Any held slate's session reaches the shared history, which is what these scripts read."""
-    if arg in (None, "") and main_slate_today(root=root) is None:
+    if arg in (None, "") and pinned() is None and main_slate_today(root=root) is None:
         have = held(root)
         if not have:
             raise NoSlate("no slate held on this machine; scripts/nba/ingest.py --draft-group DG fetches one")
