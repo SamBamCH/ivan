@@ -1,6 +1,7 @@
-{# one draft's board (ivan.sports.nba.draft.board.state = scripts/nba/draft.py board ID). A click on a row gives the player to the
+{# one draft's board (ivan.core.drafts.board.Board.state = scripts/<sport>/draft.py board ID), shared by every sport's Draft view
+   (ivan.web.drafts; draft.w holds the sport's words). A click on a row gives the player to the
    seat on the clock (POST /draft/<id>/pick with plain JSON hx-vals) and swaps this partial back into #draft-board. #}
-{% set d = draft %}{% set st = d.st %}
+{% set d = draft %}{% set st = d.st %}{% set w = d.w if d.w is defined else {} %}
 {% if d.error and st %}<div class="dr-err"><b class="bad">{{ d.error }}</b></div>{% endif %}
 {% if not st %}
   <p class="muted">{% if d.drafts %}Pick a draft above, or start a new one.{% else %}No draft yet: start one above. The board ranks the players still available by what my finished team would be worth in the contest.{% endif %}</p>
@@ -15,15 +16,15 @@
     <span class="dr-clock {% if st.mine %}me{% endif %}">{% if st.mine %}MY PICK{% else %}on the clock: seat {{ st.on_clock }}{% endif %}</span>
     {% if not st.mine and st.picks_until is not none %}<span class="muted">mine in {{ st.picks_until }} pick{{ '' if st.picks_until == 1 else 's' }}</span>{% endif %}{% endif %}
   {% if st.last %}<span class="muted">last: seat {{ st.last.seat }} took <b>{{ st.last.name }}</b></span>
-    <button hx-post="{{ root }}/draft/{{ st.draft }}/undo" hx-target="#draft-board" hx-swap="innerHTML" title="take the last pick back (scripts/nba/draft.py undo {{ st.draft }})">Undo</button>{% endif %}
+    <button hx-post="{{ root }}/draft/{{ st.draft }}/undo" hx-target="#draft-board" hx-swap="innerHTML" title="take the last pick back ({{ w.script }} undo {{ st.draft }})">Undo</button>{% endif %}
   <span class="spacer" style="flex:1"></span>
   <span class="muted small" title="the pool is read from the projection store on every pick; the field is rebuilt when the projection or the public numbers move">
     {% if st.info.projected_at %}projection of {{ st.info.projected_at.strftime('%H:%M:%S') }} · {{ st.info.players }} players · {{ st.info.worlds }} worlds{% endif %}{% if st.seconds is defined %} · {{ st.seconds }}s{% endif %}</span>
 </div>
 {% for w in st.warn %}<div class="dr-warn">{{ w }}</div>{% endfor %}
-{% if st.info.games is defined %}<div class="muted small" style="margin-bottom:6px" title="the pool is every held slate of tonight; the draft covers every game of the night, so a game missing here has no projection: load its slate (the bar's slate picker), then the board holds its players">
+{% if st.info.games is defined %}<div class="muted small" style="margin-bottom:6px" title="{{ w.pool_title }}">
   <b>{{ st.info.games|length }} games</b> from slate{{ '' if st.info.slates|length == 1 else 's' }} {{ st.info.slates|join(', ') }}: {{ st.info.games|join(' · ') }}{% if st.info.slates|length > 1 and st.info.oldest_at %} · oldest projection {{ st.info.oldest_at.strftime('%H:%M') }}{% endif %}
-  <span class="warn">· a game of the night not listed has no projection: load its slate</span></div>{% endif %}
+  {% if w.missing_game %}<span class="warn">· {{ w.missing_game }}</span>{% endif %}</div>{% endif %}
 {% if st.games is defined %}
 <details class="dr-card dr-setup" {% if st.before or st.moves or (st.games|selectattr('on')|list|length) < (st.games|length) %}open{% endif %}>
   <summary><b>This draft's contest</b> <span class="muted">games {{ st.games|selectattr('on')|list|length }} of {{ st.games|length }}
@@ -31,21 +32,21 @@
     · field {{ '{:,}'.format(st.info.field_teams) }} teams in simulated pods, {{ '{:,}'.format(st.info.field_distinct) }} different
     {% if st.before_used %} · <b>{{ '%.0f'|format(100 * st.before_used) }}% drafted before the news</b>{% endif %}
     {% if st.book %} · book: {{ st.book.n }} other finished team{{ '' if st.book.n == 1 else 's' }}, bankroll ${{ '{:,.0f}'.format(st.book.bankroll) }} ({{ st.book.source }}){% endif %}</span></summary>
-  {% if st.cover %}<div style="margin-top:8px" title="my other finished teams tonight, paid in the same worlds this draft is valued in (scripts/nba/draft.py board {{ st.draft }}). A player's number: how those teams do on his big nights (his best {{ '%.0f'|format(100 * st.cover.big_night) }}% of the worlds) as a multiple of all nights">
+  {% if st.cover %}<div style="margin-top:8px" title="my other finished teams {{ w.when }}, paid in the same worlds this draft is valued in ({{ w.script }} board {{ st.draft }}). A player's number: how those teams do on his big nights (his best {{ '%.0f'|format(100 * st.cover.big_night) }}% of the worlds) as a multiple of all nights">
     <b>Covered already</b> <span class="muted">by my {{ st.cover.n }} finished team{{ '' if st.cover.n == 1 else 's' }}:</span> one of them is paid in {{ '%.0f'|format(100 * st.cover.paid) }}% of the worlds,
     10× this fee in {{ '%.1f'|format(100 * st.cover.x10) }}%, 100× in {{ '%.1f'|format(100 * st.cover.x100) }}% <span class="muted">(the best of them averages ${{ '%.2f'|format(st.cover.mean) }} a world)</span><br>
     <span class="muted">big nights my teams win in:</span> {% for p in st.cover.most %}<span class="{{ 'muted' if p.taken else '' }}">{{ p.name }}</span> <b class="ok">{{ '%.1f'|format(p.covered) }}</b>{% if p.held %}<span class="muted small"> ×{{ p.held }}</span>{% endif %}{{ '' if loop.last else ' · ' }}{% endfor %}<br>
     <span class="muted">big nights not covered:</span> {% for p in st.cover.least %}<span class="{{ 'muted' if p.taken else '' }}">{{ p.name }}</span> <b class="bad">{{ '%.1f'|format(p.covered) }}</b>{{ '' if loop.last else ' · ' }}{% endfor %}
     <span class="muted small">(of the first 60 on the list; grey = gone in this draft)</span></div>{% endif %}
   <form class="dr-new" style="margin-top:8px" hx-post="{{ root }}/draft/{{ st.draft }}/games" hx-target="#draft-board" hx-swap="innerHTML"
-        title="the games this draft is over: the pool, the field and the board hold only their players (scripts/nba/draft.py games {{ st.draft }} KEYS)">
+        title="the games this draft is over: the pool, the field and the board hold only their players ({{ w.script }} games {{ st.draft }} KEYS)">
     <b>Games</b>
     {% for g in st.games %}<label><input type="checkbox" name="games" value="{{ g.key }}" {% if g.on %}checked{% endif %}> {{ g.key }}</label>{% endfor %}
     <button>Set games</button>
-    <span class="muted">a game not listed is on no held slate: load it (Load every game tonight)</span>
+    <span class="muted">{{ w.games_note }}</span>
   </form>
   <form class="dr-new" style="margin-top:8px" hx-post="{{ root }}/draft/{{ st.draft }}/news" hx-target="#draft-board" hx-swap="innerHTML"
-        title="the contest fills over the day: the pods that drafted before some news went by the list as it was. Give the share of the contest already drafted then, and where the news puts a player on the list for everybody drafting after (scripts/nba/draft.py news {{ st.draft }} --before S --move PLAYER=POSITION)">
+        title="the contest fills over the day: the pods that drafted before some news went by the list as it was. Give the share of the contest already drafted then, and where the news puts a player on the list for everybody drafting after ({{ w.script }} news {{ st.draft }} --before S --move PLAYER=POSITION)">
     <b>News</b>
     <label>drafted before it <input name="before" size="3" value="{{ '%.0f'|format(100 * st.before) if st.before else '' }}" inputmode="numeric" placeholder="0"> %</label>
     <label>move <input name="player" size="16" placeholder="player" autocomplete="off"></label>
@@ -76,20 +77,20 @@
         {% if st.my_next is not none %} · the values are of my pick {{ st.my_next + 1 }}{% endif %}</span>
       {% if not st.over or fixc.cell %}<form class="dr-new" style="margin-left:auto" hx-post="{{ root }}/draft/{{ st.draft }}/pick" hx-target="#draft-board" hx-swap="innerHTML">
         <input type="hidden" name="outside" value="1">{% if fixc.cell %}<input type="hidden" name="at" value="{{ fixc.cell.n }}">{% endif %}
-        <input name="player" size="18" placeholder="not listed: full name" autocomplete="off" title="a player taken who is not in the table (his game is on no held slate, or he is ruled out): type his name and he goes to seat {{ st.on_clock }}">
-        <button title="record him as taken by seat {{ st.on_clock }} (scripts/nba/draft.py pick {{ st.draft }} NAME --outside)">Taken</button></form>{% endif %}
+        <input name="player" size="18" placeholder="not listed: full name" autocomplete="off" title="a player taken who is not in the table ({{ w.outside or 'the slate does not hold him, or he is ruled out' }}): type his name and he goes to seat {{ st.on_clock }}">
+        <button title="record him as taken by seat {{ st.on_clock }} ({{ w.script }} pick {{ st.draft }} NAME --outside)">Taken</button></form>{% endif %}
     </div>
     <div class="dr-scroll"><table class="dr-avail sortable" id="draft-avail"><thead><tr>
       <th class="l">player</th><th class="l">pos</th><th class="l">team</th>
-      <th title="our projection: the mean of the World's draws (pins and the public blend in it)">ours</th>
-      <th title="the public projection (pub_fpts)">pub</th>
+      <th title="{{ w.ours or 'our projection: the mean of the draws' }}">ours</th>
+      <th title="{{ w.pub or 'the public number' }}">pub</th>
       <th title="his place on the room's list: DraftKings' ADP when a list is pasted, else the public number's order. The other drafters pick off this. In amber: where the news puts him for the pods still to draft">list</th>
       <th title="the share of the contest's teams that hold him: the share of simulated pods he is drafted in, over the {{ st.lobby }} teams of a pod ({{ '%.1f'|format(100 / st.lobby) }}% = taken in every pod)">own</th>
-      <th title="the share of the worlds he is on the floor (the team page's play %, or the draw's own sit chance), and our mean in those worlds; blank when he plays in nearly all">plays</th>
+      {% if w.plays %}<th title="{{ w.plays }}">plays</th>{% endif %}
       <th title="what my finished team is expected to win in this contest when I take him at my next pick and the rest of the draft is rolled forward (the others by the pick model, my later picks by our mean)">team $</th>
-      <th title="the same team beside my other finished teams tonight, in certain dollars on the bankroll (log utility): below team $ the more it wins in the worlds my other teams already win in. {% if st.rank_by == 'book' %}The table is ordered by this.{% endif %}">book $</th>
-      <th title="the dollars this team adds in the worlds my other finished teams tonight do not already win: in each world, what it is paid above what the best of those teams is paid there, averaged. Equal to team $ with no finished team; under it the more of the team's winning nights are nights I already have a winner. In grey beside it: the share of its team $ that is new. {% if st.rank_by == 'new' %}The table is ordered by this.{% endif %}">new $</th>
-      <th title="×N: on N of my teams in tonight's other drafts. The number: how my finished teams do on his big nights (the {{ '%.0f'|format(100 * (st.cover.big_night if st.cover else 0.1)) }}% of the worlds he scores most in), as a multiple of how they do on all nights. Above 1 (green) = his big night is already covered: my teams win in it, through him, a teammate or his game. Under 1 (red) = my teams lose when he goes off: an outcome not covered yet">covered</th>
+      <th title="the same team beside my other finished teams {{ w.when }}, in certain dollars on the bankroll (log utility): below team $ the more it wins in the worlds my other teams already win in. {% if st.rank_by == 'book' %}The table is ordered by this.{% endif %}">book $</th>
+      <th title="the dollars this team adds in the worlds my other finished teams {{ w.when }} do not already win: in each world, what it is paid above what the best of those teams is paid there, averaged. Equal to team $ with no finished team; under it the more of the team's winning nights are nights I already have a winner. In grey beside it: the share of its team $ that is new. {% if st.rank_by == 'new' %}The table is ordered by this.{% endif %}">new $</th>
+      <th title="×N: on N of my teams in the other drafts {{ w.when }}. The number: how my finished teams do on his big nights (the {{ '%.0f'|format(100 * (st.cover.big_night if st.cover else 0.1)) }}% of the worlds he scores most in), as a multiple of how they do on all nights. Above 1 (green) = his big night is already covered: my teams win in it, through him, a teammate or his game. Under 1 (red) = my teams lose when he goes off: an outcome not covered yet">covered</th>
       <th title="his team $ minus the best candidate's; grey when the gap is within two standard errors (these draws cannot tell them apart)">gap</th>
       <th title="two standard errors of the gap, over the worlds">± 2se</th>
       <th title="the finished team's chance to cash">cash</th><th title="the finished team's chance to finish in the top 1%">top 1%</th>
@@ -104,11 +105,11 @@
       <td data-v="{{ r.ours }}">{{ '%.1f'|format(r.ours) }}</td><td data-v="{{ r.pub }}" {% if r.pub_source %}title="public number from: {{ r.pub_source }}"{% endif %}>{{ '%.1f'|format(r.pub) }}</td>
       <td data-v="{{ r.lst }}" title="mean pick in the simulated pods: {{ '%.1f'|format(r.adp) }}">{{ '%.1f'|format(r.lst) }}{% if r.moved %} <b class="warn">→ {{ 'out' if r.now is none else '%g'|format(r.now) }}</b>{% endif %}</td>
       <td data-v="{{ r.own }}" {% if r.own < 0.15 %}class="{{ 'ok' if r.own < 0.08 else '' }}"{% endif %} title="drafted in {{ '%.0f'|format(100 * r.drafted) }}% of pods">{{ '%.1f'|format(100 * r.own) }}%</td>
-      <td data-v="{{ r.p_on }}">{% if r.p_on < 0.97 %}<span class="warn">{{ '%.0f'|format(100 * r.p_on) }}%</span> <span class="muted small">{{ '%.1f'|format(r.on_mean) }}</span>{% endif %}</td>
+      {% if w.plays %}<td data-v="{{ r.p_on }}">{% if r.p_on < 0.97 %}<span class="warn">{{ '%.0f'|format(100 * r.p_on) }}%</span> <span class="muted small">{{ '%.1f'|format(r.on_mean) }}</span>{% endif %}</td>{% endif %}
       <td data-v="{{ r.ev if r.ev is not none else -1 }}">{% if r.ev is not none %}{% if st.rank_by == 'ev' %}<b>{% endif %}${{ '%.2f'|format(r.ev) }}{% if st.rank_by == 'ev' %}</b>{% endif %}{% endif %}</td>
       <td data-v="{{ r.book if r.book is not none else -1 }}">{% if r.book is not none %}{% if st.rank_by == 'book' %}<b>{% endif %}${{ '%.2f'|format(r.book) }}{% if st.rank_by == 'book' %}</b>{% endif %}{% endif %}</td>
       <td data-v="{{ r.new if r.new is not none else -1 }}">{% if r.new is not none %}{% if st.rank_by == 'new' %}<b>{% endif %}${{ '%.2f'|format(r.new) }}{% if st.rank_by == 'new' %}</b>{% endif %}{% if st.cover and r.ev %} <span class="muted small">{{ '%.0f'|format(100 * r.new / r.ev) }}%</span>{% endif %}{% endif %}</td>
-      <td data-v="{{ r.covered if r.covered is not none else -1 }}">{% if r.held %}<span class="tag q" title="on {{ r.held }} of my teams in tonight's other drafts">×{{ r.held }}</span> {% endif %}{% if r.covered is not none %}<span class="{{ 'ok' if r.covered >= 1.5 else 'bad' if r.covered < 0.75 else 'muted' }}">{{ '%.1f'|format(r.covered) }}</span>{% endif %}</td>
+      <td data-v="{{ r.covered if r.covered is not none else -1 }}">{% if r.held %}<span class="tag q" title="on {{ r.held }} of my teams in the other drafts {{ w.when }}">×{{ r.held }}</span> {% endif %}{% if r.covered is not none %}<span class="{{ 'ok' if r.covered >= 1.5 else 'bad' if r.covered < 0.75 else 'muted' }}">{{ '%.1f'|format(r.covered) }}</span>{% endif %}</td>
       <td class="gap" data-v="{{ r.gap if r.gap is not none else -9999 }}">{% if r.gap is not none %}{{ '%+.2f'|format(r.gap) }}{% endif %}</td>
       <td class="muted" data-v="{{ 2 * r.gap_se if r.gap_se is not none else -1 }}">{% if r.gap_se is not none %}{{ '%.2f'|format(2 * r.gap_se) }}{% endif %}</td>
       <td data-v="{{ r.cash if r.cash is not none else -1 }}">{% if r.cash is not none %}{{ '%.0f'|format(100 * r.cash) }}%{% endif %}</td>
@@ -124,7 +125,7 @@
       <table class="dr-mini"><tbody>
         {% for s in st.my_seats %}<tr class="{% if not s.player %}open{% endif %}"><td style="width:54px"><b>{{ s.seat }}</b></td>
           {% if s.player %}<td>{{ s.player.name }}</td><td>{{ s.player.pos }}</td><td>{{ s.player.team }}</td><td class="n">{% if s.player.ours is not none %}{{ '%.1f'|format(s.player.ours) }}{% endif %}</td>
-          {% else %}<td colspan="4">open{% if not s.counted %} <span class="muted">(not counted: the lowest of the seven sits)</span>{% endif %}</td>{% endif %}</tr>{% endfor %}
+          {% else %}<td colspan="4">open{% if not s.counted %} <span class="muted">(not counted: the lowest scorer who can be left out sits)</span>{% endif %}</td>{% endif %}</tr>{% endfor %}
       </tbody></table>
     </div>
   </div>

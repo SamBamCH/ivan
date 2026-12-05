@@ -7,7 +7,8 @@ about one slate (the backtest runs, models, validation, dupes, jobs). FastAPI + 
 the site's (ivan.web.auth, installed by main). One job at a time.
 
     /                 the picker: the NFL days, then a day's slates (ivan.web.frame)
-    /<day>/<key>/     one slate, ?view= desk | contests | choose | exposures | backtest
+    /<day>/<key>/     one slate, ?view= desk | draft | contests | choose | exposures | backtest (draft: ivan.web.nfl.draft, the
+                      Battle Royale draft board, with its actions under /<day>/<key>/draft)
     /desk             the working slate's desk (/pipeline redirects here); /desk/game, /desk/pair, /desk/job its partials
     /contests /choose /exposures /players /downloads     the working slate's report pages
     /backtest ...     the runs hub, /models, /validate, /dupes, /jobs: the sport's tools
@@ -1000,17 +1001,9 @@ def download(name: str):
 def _working() -> tuple[Optional[str], Optional[datetime], str, int]:
     """(slate key, first lock, mode, players) of the slate in the working tables: its lock is the pool's first game time and its
     key the ingest capture archived at that lock (nfl_player carries no draft group)."""
-    from ivan.core import archive
+    from ivan.sports.nfl.working import working
     with _session() as session:
-        from sqlalchemy import text
-        n, lock, cpt = session.execute(text("SELECT count(*), min(gametime), sum(CASE WHEN roster_slot_id = 511 OR slot_label = 'CPT' THEN 1 ELSE 0 END) FROM nfl_player")).one()
-        if not n:
-            return None, None, "", 0
-        lock = datetime.fromisoformat(lock) if isinstance(lock, str) else lock
-        caps = [c for c in archive.captures(session, "nfl", since=lock - timedelta(minutes=1), until=lock + timedelta(minutes=1)) if c.source == "ingest"] if lock else []
-        key = max(caps, key=lambda c: c.captured_at).slate_key if caps else (f"lock-{lock:%Y%m%d-%H%M}" if lock else "working")
-        mode = (caps[-1].mode if caps else ("showdown" if cpt else "classic"))
-        return str(key), lock, mode, int(n)
+        return working(session)
 
 
 def nfl_days(now: datetime) -> list[Day]:
@@ -1100,6 +1093,9 @@ def slate_page(request: Request, day: str, key: str, view: Optional[str] = None)
         return _slate_backtest_page(request, s)
     if view in ("desk", "pipeline"):
         return _desk_page(request, s, request.query_params.get("game"))
+    if view == "draft":                                               # the Battle Royale draft board (ivan.web.nfl.draft): the producer's only
+        from ivan.web.nfl import draft as draft_view
+        return draft_view.page(request, s)
     notice = None if s.loaded else f"{s.label} is not the working slate: this page shows the working slate's data. Its own builds are under backtest."
     if view == "players":
         return players(request, slate=s, notice=notice)

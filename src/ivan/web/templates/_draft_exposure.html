@@ -1,7 +1,8 @@
-{# tonight's drafts and my exposure across them in money (ivan.sports.nba.draft.board.exposure = scripts/nba/draft.py exposure).
+{# the slate's drafts and my exposure across them in money (ivan.core.drafts.board.Board.exposure = scripts/<sport>/draft.py exposure).
+   Shared by every sport's Draft view (ivan.web.drafts); draft.w holds the sport's words.
    Read again after every pick (the board's response fires draft-changed). #}
-{% set d = draft %}{% set ex = d.ex %}
-<h3 style="margin-top:0">Tonight's drafts <span class="muted">{% if ex and ex.n_drafts %}{{ ex.n_drafts }} · fees in ${{ '%.2f'|format(ex.fees) }}{% if ex.valued %} · expected winnings ${{ '%.2f'|format(ex.ev) }} on the {{ ex.valued }} finished{% endif %}{% else %}none yet{% endif %}</span></h3>
+{% set d = draft %}{% set ex = d.ex %}{% set w = d.w if d.w is defined else {} %}
+<h3 style="margin-top:0">{{ w.drafts_title or "The slate's drafts" }} <span class="muted">{% if ex and ex.n_drafts %}{{ ex.n_drafts }} · fees in ${{ '%.2f'|format(ex.fees) }}{% if ex.valued %} · expected winnings ${{ '%.2f'|format(ex.ev) }} on the {{ ex.valued }} finished{% endif %}{% else %}none yet{% endif %}</span></h3>
 {% if ex and ex.drafts %}
 <table class="dr-mini"><thead><tr><th>draft</th><th>contest</th><th class="n">seat</th><th class="n">picks</th><th class="n">fee</th><th class="n" title="the finished team's expected winnings against its contest's simulated field">expected</th><th class="n">cash</th><th></th></tr></thead><tbody>
   {% for r in ex.drafts|reverse %}<tr class="{% if r.id == d.open_id %}on{% endif %}">
@@ -11,7 +12,7 @@
     <td class="n">{% if r.ev is not none %}${{ '%.2f'|format(r.ev) }}{% endif %}</td><td class="n">{% if r.cash is not none %}{{ '%.0f'|format(100 * r.cash) }}%{% endif %}</td>
     <td><button class="x" hx-post="{{ root }}/draft/{{ r.id }}/delete" hx-target="#draft-sec" hx-swap="innerHTML"
           {% if r.picks %}hx-confirm="Remove draft #{{ r.id }} ({{ r.contest.name }}, seat {{ r.seat }}, {{ r.picks }} picks{% if r.full %}, my team finished{% endif %})? Its record is deleted: the team leaves the exposure and the book, and its picks are no longer there for the pick model's fit."{% endif %}
-          title="remove this draft{% if r.picks %} and its {{ r.picks }} recorded picks (asks first){% endif %} (scripts/nba/draft.py delete {{ r.id }})">✕</button></td></tr>{% endfor %}
+          title="remove this draft{% if r.picks %} and its {{ r.picks }} recorded picks (asks first){% endif %} ({{ w.script }} delete {{ r.id }})">✕</button></td></tr>{% endfor %}
 </tbody></table>
 {% endif %}
 {% if ex and ex.players %}

@@ -1,6 +1,7 @@
-{# the Draft view's section (ivan.web.nba.draft.draft_section = scripts/nba/draft.py): tonight's drafts and the exposure in
+{# the Draft view's section, shared by every sport (ivan.web.drafts = scripts/<sport>/draft.py; draft.w holds the sport's
+   words, draft.night the NBA's night of slates): the slate's drafts and the exposure in
    money, the new-draft form, the open draft's board. Loaded into #draft-sec; every element names its own hx-target. #}
-{% set d = draft %}
+{% set d = draft %}{% set w = d.w if d.w is defined else {} %}
 <style>
   .draft h3 { font-size:14px; margin:14px 0 6px } .draft .dr-top { display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start }
   .draft .dr-card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin-bottom:14px }
@@ -39,57 +40,57 @@
     <div class="dr-card" style="flex:1 1 520px">
       <h3 style="margin-top:0">New draft <span class="muted">a Battle Royale draft tied to its DraftKings contest: the field is simulated at that contest's size and payouts</span></h3>
       <form class="dr-new" hx-post="{{ root }}/draft/new" hx-target="#draft-sec" hx-swap="innerHTML">
-        <label title="how many teams this draft has (tonight's room: 4, 6, ...). Empty: the saved contest's own number, else {{ d.lobby }} (config battle_royale.lobby_size). The snake order, the picks in the draft and the contest's simulated pods all follow it; a saved contest started at another number is saved as a contest of its own (scripts/nba/draft.py new --teams N)"><b>teams</b>
+        <label title="how many teams this draft has (the room's: 4, 6, ...). Empty: the saved contest's own number, else {{ d.lobby }} (config battle_royale.lobby_size). The snake order, the picks in the draft and the contest's simulated pods all follow it; a saved contest started at another number is saved as a contest of its own ({{ w.script }} new --teams N)"><b>teams</b>
           <input name="teams" value="{{ d.form.teams or '' }}" size="2" inputmode="numeric" placeholder="{{ d.lobby }}"></label>
         <label title="my seat in the lobby: seat 1 picks first, the order turns round every round; no higher than the draft's teams">seat
           <select name="seat">{% for i in range(1, d.lobby_max + 1) %}<option value="{{ i }}" {% if d.form.seat == i %}selected{% endif %}>{{ i }}</option>{% endfor %}</select></label>
         {% if d.saved %}<label title="the contests drafts were started in before (a contest typed by hand is saved when its draft starts): pick one and Start draft; the fields to the right are not needed"><b>saved contest</b>
           <select name="saved"><option value="">…</option>{% for c in d.saved %}<option value="{{ c.key }}" {% if d.form.saved == c.key %}selected{% endif %}>{{ c.name }} · {{ c.lobby }} teams · ${{ '%g'|format(c.fee) }} · {{ '{:,}'.format(c.entries) }} entries · 1st ${{ '{:,.0f}'.format(c.first) }} · pays {{ '{:,}'.format(c.paid) }}</option>{% endfor %}</select></label>
-          <button type="button" class="x" hx-post="{{ root }}/draft/saved/forget" hx-include="closest form" hx-target="#draft-sec" hx-swap="innerHTML" hx-confirm="Forget the saved contest picked in the list? Drafts already started in it keep their own copy." title="drop the picked contest from this list (scripts/nba/draft.py saved --forget KEY)">forget</button>
+          <button type="button" class="x" hx-post="{{ root }}/draft/saved/forget" hx-include="closest form" hx-target="#draft-sec" hx-swap="innerHTML" hx-confirm="Forget the saved contest picked in the list? Drafts already started in it keep their own copy." title="drop the picked contest from this list ({{ w.script }} saved --forget KEY)">forget</button>
           <span class="muted">or</span>{% endif %}
         {% if d.listed %}<label title="the Battle Royale contests on file for this slate">contest
           <select name="contest_pick"><option value="">by id or by hand…</option>{% for c in d.listed %}<option value="{{ c.contest_id }}">{{ c.name }} · ${{ '%g'|format(c.fee) }} · {{ '{:,}'.format(c.entries) }} entries</option>{% endfor %}</select></label>{% endif %}
-        <label title="the contest's id on DraftKings (the number in its address): its size, fee and payouts are fetched. With a saved contest picked it is only recorded as tonight's id">contest id <input name="contest_id" value="{{ d.form.contest_id or '' }}" size="11" inputmode="numeric"></label>
+        <label title="the contest's id on DraftKings (the number in its address): its size, fee and payouts are fetched. With a saved contest picked it is only recorded as this slate's id">contest id <input name="contest_id" value="{{ d.form.contest_id or '' }}" size="11" inputmode="numeric"></label>
         <span class="muted">or by hand:</span>
-        <label title="what the saved-contest picker will call it">name <input name="name" value="{{ d.form.name or '' }}" size="18" placeholder="Battle Royale $20"></label>
+        <label title="what the saved-contest picker will call it">name <input name="name" value="{{ d.form.name or '' }}" size="18" placeholder="{{ w.contest_example or 'Battle Royale $20' }}"></label>
         <label>entries <input name="entries" value="{{ d.form.entries or '' }}" size="6" inputmode="numeric"></label>
         <label>fee $ <input name="fee" value="{{ d.form.fee or '' }}" size="4"></label>
         <label title="rank or rank range : prize, e.g. 1:2500, 2:1000, 3-5:300, 6-20:60">payouts <input name="payouts" value="{{ d.form.payouts or '' }}" size="34" placeholder="1:2500, 2:1000, 3-5:300, 6-20:60"></label>
-        <button class="primary" title="start the draft and open its board; a contest typed by hand is saved for next time (scripts/nba/draft.py new)">Start draft</button>
+        <button class="primary" title="start the draft and open its board; a contest typed by hand is saved for next time ({{ w.script }} new)">Start draft</button>
       </form>
       <form class="dr-new" style="margin-top:6px" hx-post="{{ root }}/draft/contests" hx-target="#draft-sec" hx-swap="innerHTML">
-        <button title="read the DraftKings lobby for this slate's Battle Royale contests (name or game type holds '{{ d.cfg.contest_match }}'; scripts/nba/draft.py contests --fetch; free)">Find contests in the lobby</button>
+        <button title="read the DraftKings lobby for this slate's Battle Royale contests (name or game type holds '{{ d.cfg.contest_match }}'; {{ w.script }} contests --fetch; free)">Find contests in the lobby</button>
         <span class="muted">{{ d.listed|length }} on file</span>
       </form>
       <details class="dr-night" title="DraftKings sorts the draft room by ADP, and that list is what the other drafters are simulated picking from. Copy the room's player table (name and ADP columns) and paste it here; with nothing pasted they pick off our public number">
         <summary><b>The room's list (ADP):</b> {% if d.lst %}<span class="ok">{{ d.lst.n }} players, loaded {{ d.lst.at[11:16] }}</span> <span class="muted">({{ d.lst.source }})</span>{% else %}<b class="warn">none pasted: the other drafters pick off our public number</b>{% endif %}</summary>
         <form class="dr-new" style="margin-top:6px" hx-post="{{ root }}/draft/list" hx-encoding="multipart/form-data" hx-target="#draft-sec" hx-swap="innerHTML">
           {% if d.open_id %}<input type="hidden" name="draft" value="{{ d.open_id }}">{% endif %}
-          <label class="btn" title="DraftKings' rankings download from the draft lobby (a csv with a header: the name column and the ADP column are found by their headers; scripts/nba/draft.py adp FILE)"><b>Upload the ADP csv</b>
+          <label class="btn" title="DraftKings' rankings download from the draft lobby (a csv with a header: the name column and the ADP column are found by their headers; {{ w.script }} adp FILE)"><b>Upload the ADP csv</b>
             <input type="file" name="file" accept=".csv,.tsv,.txt" onchange="this.form.requestSubmit()"></label>
           <span class="muted">the file is read as soon as it is chosen</span>
         </form>
         <form class="dr-new" style="margin-top:6px;align-items:flex-start" hx-post="{{ root }}/draft/list" hx-target="#draft-sec" hx-swap="innerHTML">
           {% if d.open_id %}<input type="hidden" name="draft" value="{{ d.open_id }}">{% endif %}
-          <textarea name="text" rows="6" cols="60" placeholder="one player a line, his name and his ADP in any order:&#10;Victor Wembanyama  C  SAS  1.2&#10;Nikola Jokic  C  DEN  1.9&#10;(names only, top first, also works)" style="font:12px ui-monospace,monospace"></textarea>
-          <button class="primary" title="store the pasted list for tonight's drafts (scripts/nba/draft.py adp FILE); an empty box clears the list on file (scripts/nba/draft.py adp --clear)">Save pasted list</button>
+          <textarea name="text" rows="6" cols="60" placeholder="one player a line, his name and his ADP in any order:&#10;{{ w.list_example or 'First Player  1.2&#10;Second Player  1.9'|safe }}&#10;(names only, top first, also works)" style="font:12px ui-monospace,monospace"></textarea>
+          <button class="primary" title="store the pasted list for the slate's drafts ({{ w.script }} adp FILE); an empty box clears the list on file ({{ w.script }} adp --clear)">Save pasted list</button>
         </form>
       </details>
-      <div class="dr-night" title="the draft room lists every game of the night; the board's pool is every held slate of the day">
+      {% if d.night %}<div class="dr-night" title="the draft room lists every game of the night; the board's pool is every held slate of the day">
         <b>Tonight's games:</b> the pool is read from slate{{ '' if d.night.slates|length == 1 else 's' }} {{ d.night.slates|join(', ') }}.
         {% if d.night.loading %}<span class="warn"><span class="spin"></span> loading the night's other slates (the bar's job strip has the progress; the board picks them up as they arrive)</span>
         {% elif d.night.missing %}<b class="bad">{{ d.night.missing|length }} slate{{ '' if d.night.missing|length == 1 else 's' }} of tonight not held</b>
           ({% for m in d.night.missing %}{{ m.lock.strftime('%H:%M') }}{% if m.games %} · {{ m.games }} games{% endif %}{% if m.title %} · {{ m.title }}{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}): their games have no players on the board.
           <form style="display:inline" hx-post="{{ root }}/draft/night" hx-target="#draft-sec" hx-swap="innerHTML">
-            <button class="primary" title="load every classic slate of tonight this machine does not hold, each into its own directory, projected (scripts/nba/draft.py night; free: no props are fetched, so those players are projected from history until their slate is refreshed with odds)">Load every game tonight</button></form>
+            <button class="primary" title="load every classic slate of tonight this machine does not hold, each into its own directory, projected ({{ w.script }} night; free: no props are fetched, so those players are projected from history until their slate is refreshed with odds)">Load every game tonight</button></form>
         {% else %}<span class="ok">every classic slate the lobby lists for tonight is held.</span>{% endif %}
-      </div>
+      </div>{% elif w.pool_note %}<div class="dr-night">{{ w.pool_note }}</div>{% endif %}
     </div>
     <div class="dr-card" style="flex:1 1 420px" id="draft-exposure" hx-get="{{ root }}/draft/exposure" hx-trigger="draft-changed from:body" hx-target="#draft-exposure" hx-swap="innerHTML">
-      {% include "_nba_draft_exposure.html" %}
+      {% include "_draft_exposure.html" %}
     </div>
   </div>
-  <div id="draft-board">{% include "_nba_draft_board.html" %}</div>
+  <div id="draft-board">{% include "_draft_board.html" %}</div>
 </div>
 <script>
   // the board's search box: type a few letters, the table narrows; Enter takes the one row left; the box keeps the focus after a pick

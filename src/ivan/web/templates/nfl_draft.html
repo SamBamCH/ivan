@@ -1,0 +1,42 @@
+{% from "_frame.html" import bar %}
+{# The NFL Draft page (ivan.web.nfl.draft.page): the frame's bar and the Battle Royale draft section of one slate, which loads
+   itself (GET <slate>/draft: ivan.web.drafts, _draft.html) and swaps its own parts after every action. Every button is a
+   command of scripts/nfl/draft.py (docs/nfl/battle-royale.md). #}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ivan · NFL · draft · {{ slate.label if slate else '' }}</title>
+<link rel="icon" type="image/svg+xml" href="{{ frame.site }}/static/favicon.svg">
+<link rel="stylesheet" href="{{ frame.site }}/static/ivan.css?v={{ frame.v }}">
+<link rel="stylesheet" href="{{ frame.site }}/static/nfl_desk.css">
+<script src="{{ frame.site }}/static/htmx.min.js"></script>
+<style>
+  .loading { padding:40px 0; text-align:center; color:var(--muted); font-size:14px }
+  .spin { display:inline-block; width:14px; height:14px; border:2px solid #ccc; border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; margin-right:6px }
+  @keyframes spin { to { transform:rotate(360deg) } }
+</style>
+</head>
+<body class="desk">
+<header>
+{% call bar(frame) %}<span class="extra"><span class="pill info">draft</span> <span class="muted clock">{{ frame.now.strftime('%H:%M:%S') }}</span></span>{% endcall %}
+</header>
+<main>
+  {% if notice %}<div class="flash">{{ notice }}</div>{% endif %}
+  <div id="draft-sec" hx-get="{{ droot }}/draft" hx-trigger="load" hx-target="#draft-sec" hx-swap="innerHTML"><div class="loading"><span class="spin"></span> loading the draft board (the first load of a slate draws its worlds: a few seconds)…</div></div>
+</main>
+<script>
+  // sortable tables: click a header to sort by that column (numbers as numbers, via data-v on the cells)
+  document.body.addEventListener("click", e => {
+    const th = e.target.closest("table.sortable thead th"); if (!th) return;
+    const table = th.closest("table"); const idx = Array.from(th.parentNode.children).indexOf(th);
+    const desc = !th.classList.contains("desc");
+    table.querySelectorAll(":scope > thead th").forEach(h => h.classList.remove("asc", "desc")); th.classList.add(desc ? "desc" : "asc");
+    const rows = Array.from(table.querySelectorAll(":scope > tbody > tr"));
+    const val = tr => { const td = tr.children[idx]; const v = td ? (td.dataset.v ?? td.textContent.trim()) : ""; const n = parseFloat(v); return isNaN(n) || v === "" ? v : n; };
+    rows.sort((a, b) => { const x = val(a), y = val(b); if (typeof x === "number" && typeof y === "number") return desc ? y - x : x - y; return desc ? String(y).localeCompare(String(x)) : String(x).localeCompare(String(y)); });
+    const tb = table.querySelector(":scope > tbody"); rows.forEach(r => tb.appendChild(r));
+  });
+</script>
+</body>
+</html>

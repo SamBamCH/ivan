@@ -171,7 +171,7 @@ def test_the_board_template_renders_the_state_and_posts_plain_json(slate):
     rec = B.new(slate, DG, 1, C.by_hand(4704, 5, PAYOUTS))
     st = B.state(slate, DG, rec)
     env = Environment(loader=FileSystemLoader(Path(web.__file__).parent / "templates"), autoescape=True)
-    html = env.get_template("_nba_draft_board.html").render(root="/nba/2026-12-02/990001", draft=dict(st=st, error=None, drafts=[1], open_id=1))
+    html = env.get_template("_draft_board.html").render(root="/nba/2026-12-02/990001", draft=dict(st=st, error=None, drafts=[1], open_id=1))
     assert "MY PICK" in html and html.count('hx-post="/nba/2026-12-02/990001/draft/1/pick"') == len(st["rows"]) + 1      # every row, and the not-listed box
     assert "hx-vals='{\"player\": \"" + st["rows"][0]["key"] + "\"}'" in html and 'hx-target="#draft-board"' in html and "js:" not in html
     assert f"{len(st['info']['games'])} games" in html and 'name="outside" value="1"' in html
@@ -181,7 +181,7 @@ def test_the_board_template_renders_the_state_and_posts_plain_json(slate):
     st = B.state(slate, DG, rec)
     assert [c["name"] for c in st["grid"][0]["cells"][:3]] == [rec["picks"][0]["name"], rec["picks"][1]["name"], None] and st["grid"][0]["cells"][2]["current"]
     assert [c["n"] for c in st["grid"][1]["cells"]] == [12, 11, 10, 9, 8, 7] and not st["grid"][1]["forward"]      # the second round runs back
-    html = env.get_template("_nba_draft_board.html").render(root="/r", draft=dict(st=st, error=None, drafts=[1], open_id=1, fix=1))
+    html = env.get_template("_draft_board.html").render(root="/r", draft=dict(st=st, error=None, drafts=[1], open_id=1, fix=1))
     assert "Correcting pick 1" in html and '{"at": 1, "player": ' in html and html.count("?fix=") == 2
     # correcting pick 1 in place: the others stand, a taken player is refused
     third = st["rows"][0]["key"]
