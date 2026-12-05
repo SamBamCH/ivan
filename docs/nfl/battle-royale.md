@@ -24,7 +24,9 @@ beside each player and the highest book $ highlighted: the user picks by eye, le
 like for a later turn when his ADP is rounds away (in a three-team draft most of the value is in that wait).
 A dashed line in the table marks each of my next two turns (the rows above it are gone by then, straight down
 the list). Only the next `candidates` (24) in ADP order carry dollars; a draft's **Sims** line raises that for the draft
-([../nba/battle-royale.md](../nba/battle-royale.md), What the board computes, 5 and 6).
+([../nba/battle-royale.md](../nba/battle-royale.md), What the board computes, 5 and 6). The **win** and **with
+mine** columns (7 there) show whether a pick helps the team finish where the money is and whether his ceiling
+comes with my team's.
 
 ## The format, and what is confirmed
 

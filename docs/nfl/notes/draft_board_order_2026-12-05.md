@@ -73,6 +73,36 @@ the worlds are drawn from our projection: read the rows against each other, not 
   $151.63 ± 10.52 a team, top 1% 7.18%, cash 53.8%, against $164.39 ± 13.98, 7.02% and 51.9% with the
   candidates by our mean: no difference these drafts can tell.
 
+## Does the even table hide the win? (the same day)
+
+The user's worry: paying every top-1% place alike could overvalue players who lift the cash rate without
+making the team able to win. On this contest the even table credits $920 for any top-1% place, where places
+1 to 12 really average $8,250 (half the prize pool) and places 13 to 118 average $90.
+
+Test: the same mock drafts (42 an arm, my seat takes the highest book $, candidates the next 24 of the list),
+the board valuing on a sharper table and on more worlds; the finished teams paid off the real table on 24,000
+held-out worlds (a new draw of 32,000, seed 778; the board's worlds are its first 4,000 or 8,000).
+
+| the board's worlds x rollouts | the table the board values on | real $ | ± se | against the first row (paired) | first | top 0.1% | top 1% | cash |
+|---|---|---|---|---|---|---|---|---|
+| 1,000 x 48 (the board) | top 1% share | 157.13 | 11.26 | | 0.146% | 1.30% | 7.21% | 54.1% |
+| 4,000 x 12 | top 1% share | 164.33 | 12.19 | +7.20 ± 7.95 | 0.154% | 1.37% | 7.34% | 53.7% |
+| 4,000 x 12 | two bands: top 0.1%, then to 1% | 146.70 | 11.41 | -10.44 ± 7.60 | 0.136% | 1.22% | 6.73% | 51.9% |
+| 4,000 x 12 | the real table | 139.85 | 9.86 | -17.28 ± 7.78 | 0.129% | 1.16% | 6.46% | 50.5% |
+| 8,000 x 12 | two bands | 152.93 | 9.73 | -4.20 ± 8.82 | 0.142% | 1.28% | 6.90% | 52.2% |
+| 8,000 x 12 | the real table | 146.18 | 10.05 | -10.95 ± 8.97 | 0.135% | 1.21% | 6.66% | 51.2% |
+
+The sharper the table, the fewer wins: the teams drafted off the top-1% table finish first and in the top
+0.1% at least as often as any other arm's, with four or eight times the worlds too. A team's rate of reaching
+the top 1% is the best guide to its winning that these worlds give; what a sharper table adds is mostly the
+noise of the few worlds a team wins in. Four times the worlds at a quarter of the rollouts was no different
+from the board as it is (+$7 ± 8).
+
+Kept: the top-1% table (`core.draft.EVEN_BANDS`), 1,000 worlds, 48 rollouts. `even_tiers` takes bands, so the
+test can be repeated. Added to the table instead, for the user to read the shape: **win** (the finished
+team's chance of the top 0.1%) beside cash and top 1%, and **with mine** (what the players I hold score on a
+player's big nights over what they score on all nights).
+
 ## Limits
 
 One slate, one contest size, 42 drafts an order. The test is inside the sim: its worlds, its field, its pick

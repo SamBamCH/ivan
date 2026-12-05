@@ -272,7 +272,16 @@ drawn as certain to play.
    now), so straight down the list the n rows above the line are gone by then. It is the list read
    literally; gone before / gone after are each player's own chance from the pick model. A click on a
    column to order by it takes the lines away.
-7. **gone before / gone after**: the share of 256 rolled drafts in which somebody takes him before my next
+7. **The shape of the team.** Beside cash and **top 1%**, **win** is the finished team's chance of the top
+   0.1% of the contest, the places that hold most of the money (half of the $200K NFL contest's prizes are
+   in its first 12 of 11,800): a player who lifts cash and not win is not helping the team win. **with
+   mine** is what the players I already hold in this draft score together on his big nights (`big_night`,
+   the 10% of the worlds he scores most in) over what they score on all nights (`core.draft.big_nights`):
+   above 1 his ceiling arrives with my team's, under 1 against it. **own** is how many of the contest's
+   teams hold him. The dollars stay on the top-1% table: valuing on a table that pays the top 0.1% apart, or
+   on the contest's own, drafted teams that won less often, at 4,000 and 8,000 worlds too
+   ([../nfl/notes/draft_board_order_2026-12-05.md](../nfl/notes/draft_board_order_2026-12-05.md)).
+8. **gone before / gone after**: the share of 256 rolled drafts in which somebody takes him before my next
    pick, and before my pick after that one if I pass.
 
 The value holds the chance that a player comes back: taking A now and finding B at the next turn is inside

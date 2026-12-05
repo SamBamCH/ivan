@@ -642,8 +642,8 @@ functions as `scripts/nba/draft.py`:
   is known), **new $** (what that team is paid above what the best of my other finished teams tonight is already
   paid in the same world, and the share of its team $ that is) and **covered** (×N = on N of my teams in tonight's
   other drafts; the number = how my finished teams do on his big nights against all nights: green from 1.5, a night
-  already covered, red under 0.75, a night my teams lose), **gap** to the best team $ and **± 2se** (grey = these draws cannot tell them apart), cash and top-1%
-  chances, **own** (the share of the contest's
+  already covered, red under 0.75, a night my teams lose), **gap** to the best team $ and **± 2se** (grey = these draws cannot tell them apart), cash, top-1% and **win** (top 0.1%)
+  chances, **with mine** (how the players I hold in this draft score on his big nights against all nights), **own** (the share of the contest's
   teams that hold him; 16.7% = taken in every pod, green under 8%), **plays** (the share of the worlds he is on the
   floor and our mean in them, shown under 97%), and the chance he is
   **gone before** my next pick and **gone after** it. Grey rows are players my roster has no seat for (they can
