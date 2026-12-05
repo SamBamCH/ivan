@@ -23,7 +23,7 @@ table were mostly noise at 1,000 worlds and asked for players rounds before the 
 beside each player and the highest book $ highlighted: the user picks by eye, leaving a player the values
 like for a later turn when his ADP is rounds away (in a three-team draft most of the value is in that wait).
 A dashed line in the table marks each of my next two turns (the rows above it are gone by then, straight down
-the list). Only the `candidates` (24) carry dollars; a draft's **Sims** line raises that for the draft
+the list). Only the next `candidates` (24) in ADP order carry dollars; a draft's **Sims** line raises that for the draft
 ([../nba/battle-royale.md](../nba/battle-royale.md), What the board computes, 5 and 6).
 
 ## The format, and what is confirmed

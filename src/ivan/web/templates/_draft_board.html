@@ -57,7 +57,7 @@
     <span class="muted">a player ruled out on his slate is off the list by his status: no move needed</span>
   </form>
   {% if st.sims %}<form class="dr-new" style="margin-top:8px" hx-post="{{ root }}/draft/{{ st.draft }}/sims" hx-target="#draft-board" hx-swap="innerHTML"
-        title="how much the board computes at every pick of this draft ({{ w.script }} sims {{ st.draft }} --rollouts N --candidates N). candidates: the players that get dollar values (the best by our mean, plus a quarter as many next in ADP order); the others show none. rollouts: the finished drafts rolled for each candidate. The board's time grows with candidates x rollouts. Empty: the config's ({{ st.sims.default.candidates }} and {{ st.sims.default.rollouts }})">
+        title="how much the board computes at every pick of this draft ({{ w.script }} sims {{ st.draft }} --rollouts N --candidates N). candidates: the players that get dollar values, the next in ADP order that my roster can seat; the rows after them show none. rollouts: the finished drafts rolled for each candidate. The board's time grows with candidates x rollouts. Empty: the config's ({{ st.sims.default.candidates }} and {{ st.sims.default.rollouts }})">
     <b>Sims</b>
     <label>candidates <input name="candidates" size="4" inputmode="numeric" value="{{ st.sims.own.candidates or '' }}" placeholder="{{ st.sims.default.candidates }}"></label>
     <label>rollouts <input name="rollouts" size="4" inputmode="numeric" value="{{ st.sims.own.rollouts or '' }}" placeholder="{{ st.sims.default.rollouts }}"></label>

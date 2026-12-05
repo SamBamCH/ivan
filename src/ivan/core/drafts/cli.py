@@ -134,7 +134,7 @@ def main(board: Board, *, doc: str, add_slate_arg: Callable, open_slate: Callabl
     p.add_argument("--move", action="append", default=[], metavar="PLAYER=POSITION", help="his place on the list for the pods still to draft: a number, 'out', or empty to drop the move")
     p = sub.add_parser("sims"); p.add_argument("draft", type=int)
     p.add_argument("--rollouts", type=int, default=None, help="the finished drafts rolled for each candidate at every pick of this draft")
-    p.add_argument("--candidates", type=int, default=None, help="the players valued at every pick (the best by our mean, plus a quarter as many next off the list)")
+    p.add_argument("--candidates", type=int, default=None, help="the players valued at every pick: the next off the room's list that my roster can seat")
     p.add_argument("--reset", action="store_true", help="back to config battle_royale's")
     p = sub.add_parser("fit"); p.add_argument("--dry", action="store_true", help="print the fit, write nothing")
     for name, (add_args, _) in (extra or {}).items():

@@ -67,6 +67,12 @@ the worlds are drawn from our projection: read the rows against each other, not 
   at 7 and Tony Pollard at 18 (the user took Chase, Jefferson, Pollard); two standard errors of a gap are $3
   to $8 where they were $20 to $90.
 
+- Later the same day the candidates became the next 24 of the room's list that my roster can seat (they were
+  the best 24 by our mean plus 6 off the list, mostly quarterbacks: the user reads the table in ADP order and
+  half its first 40 rows had no value). The same 42 mock drafts off the highest book $ with those candidates:
+  $151.63 ± 10.52 a team, top 1% 7.18%, cash 53.8%, against $164.39 ± 13.98, 7.02% and 51.9% with the
+  candidates by our mean: no difference these drafts can tell.
+
 ## Limits
 
 One slate, one contest size, 42 drafts an order. The test is inside the sim: its worlds, its field, its pick

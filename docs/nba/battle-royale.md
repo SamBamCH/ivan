@@ -200,8 +200,10 @@ drawn as certain to play.
 
 ## What the board computes
 
-1. **The candidates** (`rank_candidates`, every pick, about 0.5 s): the best `candidates` (24) legal players
-   by our mean plus the next few off the room's list. Each is taken at my next pick and the rest of the draft
+1. **The candidates** (`rank_candidates`, every pick, about 0.5 s): the next `candidates` (24) players
+   of the room's list that my roster can seat: the ones the room is about to take, at every position (the
+   best by our mean were mostly quarterbacks on an NFL slate, and a player far down the list is still there
+   at a later turn). Each is taken at my next pick and the rest of the draft
    is rolled forward `rollouts` (48) times, the same rollouts for every candidate, the other seats by the
    pick model. My finished team is valued against the field.
    - **My later picks go down the board's own order**, a starting seat before the bench. The candidates are
@@ -259,13 +261,11 @@ drawn as certain to play.
    order by new $ (`rank_by: "new"`) is close to the order by team $ (the first row's team $ 0.02 behind the
    best on average; it differs from the book order on 13 of 42 picks, by leaving the bankroll out more than
    by coverage). The highlighted row stays the highest book $; the two columns sort by a click.
-5. **Who has values, and how many sims.** Only the candidates carry dollars: `candidates` (24) by our mean
-   and a quarter as many next off the list, so a row high in ADP order that is not among our best 24 shows
-   none (at my pick 19 of the NFL draft of 2026-12-05, 20 of the first 40 rows in ADP order had values at
-   24 candidates, 39 at 60). A draft can set its own candidates and rollouts (the **Sims** line of its
+5. **Who has values, and how many sims.** Only the candidates carry dollars: the first `candidates` (24) rows
+   of the ADP order that my roster can seat; the rows after them show none. A draft can set its own candidates and rollouts (the **Sims** line of its
    panel, `draft.py sims ID --candidates N --rollouts N`, kept in the record's `sims`; empty or `--reset`:
-   the config's). The board's time grows with candidates x rollouts (that pick: 0.6 s at 24 x 48, 1.4 s at
-   60 x 48, 2.9 s at 140 x 48, 2.4 s at 24 x 200). More rollouts did not narrow ± 2se there (7.6 at 48, 8.0
+   the config's). The board's time grows with candidates x rollouts (at my pick 19 of the NFL draft of 2026-12-05: 0.6 s at 24 x 48, 1.4 s
+   at 60 x 48, 2.9 s at 140 x 48, 2.4 s at 24 x 200). More rollouts did not narrow ± 2se there (7.6 at 48, 8.0
    at 200): what is left is the worlds (`worlds`, the slate's draw), not the rollouts.
 6. **My turns in the list.** In ADP order a dashed line stands above the row where one of my turns falls:
    the room makes n picks before my next pick (and n before the one after it, when I take one player

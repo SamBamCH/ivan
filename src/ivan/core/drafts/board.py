@@ -274,7 +274,7 @@ class Board:
 
     def sims_of(self, rec: dict) -> dict:
         """What a draft's board computes at every pick: {rollouts (finished drafts rolled per candidate), candidates (the
-        players valued: the best by our mean, plus a quarter as many next off the room's list), own (the ones set on this
+        players valued: the next off the room's list that my roster can seat), own (the ones set on this
         draft; the rest are config battle_royale's)}."""
         st = self.room.settings()
         own = {k: int(v) for k, v in (rec.get("sims") or {}).items() if k in self.SIMS and v}
@@ -337,7 +337,7 @@ class Board:
             rows     the available players in the order of rank_by: "list" (the default) as the room's list has them, else
                      the candidates by that value (book, ev or new) and the rest by our mean. best marks the candidate with
                      the highest value (value_by: book, ev or new), wherever he is in the table. Only the candidates carry
-                     values (sims.candidates: the best by our mean and the next off the list); the rest have ev None. In
+                     values (sims.candidates: the next off the list that my roster can seat); the rest have ev None. In
                      the list's order a row's turn {pick, n} says one of my turns falls above it: the room makes n picks
                      before my pick `pick`, so straight down the list the n rows above are gone by then (turns: the same)
             sims     {rollouts, candidates, own (set on this draft), default (the config's), limits} key, name, team, opp, pos, status, pub_source, ours, pub, lst (his place on the room's list),

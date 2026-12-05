@@ -499,7 +499,9 @@ def rank_candidates(spec: DraftSpec, pool: Pool, picks: Sequence[int], my_seat: 
                     n_cand: int = 24, rollouts: int = 48, gone_lobbies: int = 256, plan: bool = True, by: str = "even") -> dict:
     """
     Each candidate taken at my next pick (now, when I am on the clock), the rest of the draft rolled forward `rollouts` times with
-    the same noise for every candidate, my finished team valued against the field.
+    the same noise for every candidate, my finished team valued against the field. The candidates are the next `n_cand`
+    players of the room's list that my roster can seat: the ones the room is about to take, at every position. (The best by
+    our mean were mostly quarterbacks, and a player far down the list is still there at a later turn.)
 
     The candidates are ordered by `by`: "even", the team's expected pay off the even table (even_tiers), unless asked for
     "ev" (the real table), "top", "cash" or "mean". My later picks in a rollout (`plan`) go by that order too, not by our
@@ -529,9 +531,8 @@ def rank_candidates(spec: DraftSpec, pool: Pool, picks: Sequence[int], my_seat: 
     if not ok.any():
         return out
     after = next_pick_of(spec, my_seat, at + 1)
-    by_ours = np.argsort(-np.where(ok, pool.ours, NEG))[:n_cand]
-    by_list = np.argsort(np.where(ok, pool_pos(pool), np.inf))[:max(4, n_cand // 4)]          # the next off the room's list: what the others take
-    cand = np.array([i for i in dict.fromkeys(list(by_ours) + list(by_list)) if ok[i]], dtype=np.int64)
+    cand = np.argsort(np.where(ok, pool_pos(pool), np.inf), kind="stable")[:n_cand]            # the next off the room's list: who is going now
+    cand = cand[ok[cand]].astype(np.int64)
     C, R = len(cand), int(rollouts)
     W = pool.S.shape[0]
     state = rng.bit_generator.state
