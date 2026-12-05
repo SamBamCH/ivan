@@ -135,6 +135,9 @@ def test_the_even_table_pays_the_same_prizes_with_the_top_sharing_theirs():
     n = round(CONTEST.entries * D.TOP_SHARE)
     assert tiers[0][:2] == (1, n) and abs(sum((hi - lo + 1) * p for lo, hi, p in tiers) - CONTEST.prizes) < 1e-6
     assert tiers[0][2] < CONTEST.tiers[0][2] and all(lo > n for lo, _, _ in tiers[1:])
+    two = D.even_tiers(CONTEST, (0.001, 0.01))                                      # two bands: the top 0.1% share theirs, the rest of the top 1% theirs
+    assert [t[:2] for t in two[:2]] == [(1, 5), (6, n)] and two[0][2] > tiers[0][2] > two[1][2] and abs(sum((hi - lo + 1) * p for lo, hi, p in two) - CONTEST.prizes) < 1e-6
+    assert D.even_tiers(CONTEST, (1e-9,))[:len(CONTEST.tiers)] == tuple((a, b, float(p)) for a, b, p in CONTEST.tiers)   # a band of one place: the contest's own table
     pool = make_pool()
     fld = D.build_field(SPEC, pool, CONTEST, np.random.default_rng(4), n_lobbies=300)
     rosters, _ = D.simulate(SPEC, pool, [], 300, np.random.default_rng(4))
@@ -144,6 +147,7 @@ def test_the_even_table_pays_the_same_prizes_with_the_top_sharing_theirs():
     assert abs(v["even"].mean() - per) / per < 0.1                                  # the same dollars over the field
     assert fld.payout(sc, even=True).std(0).mean() < fld.payout(sc).std(0).mean()         # a team's pay moves less from world to world
     hi = np.full((pool.S.shape[0], 1), 1e6, dtype=np.float32)
+    assert (v["win"] <= v["top"] + 1e-12).all() and 0.0005 < v["win"].mean() < 0.002 and fld.value(hi)["win"][0] > 0.9
     assert fld.value(hi)["even"][0] <= tiers[0][2] + 1e-6 and np.allclose(fld.payout(hi, even=True)[:, 0], fld.value(hi)["even"][0], atol=1e-3)
 
 

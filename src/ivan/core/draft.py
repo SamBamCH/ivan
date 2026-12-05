@@ -361,6 +361,7 @@ class Field:
     even: np.ndarray                 # [F + 1] the same off the even table (even_tiers: the top places share their prizes)
     p_cash: np.ndarray               # [F + 1] chance of a paid place
     p_top: np.ndarray                # [F + 1] chance of the top 1%
+    p_win: np.ndarray                # [F + 1] chance of the top 0.1%: the places that hold most of the money
     p_first: np.ndarray              # [F + 1] chance of first
     cash: np.ndarray                 # [W] about the score that cashes
     first: np.ndarray                # [W] about the score that wins
@@ -397,26 +398,41 @@ class Field:
         winning the contest), mean (points)."""
         hi, lo = self.above(scores)
         return dict(ev=self._read(self.pay, hi, lo).mean(0), even=self._read(self.even, hi, lo).mean(0), cash=self._read(self.p_cash, hi, lo).mean(0),
-                    top=self._read(self.p_top, hi, lo).mean(0), first=self._read(self.p_first, hi, lo).mean(0), mean=np.asarray(scores).mean(0))
+                    top=self._read(self.p_top, hi, lo).mean(0), win=self._read(self.p_win, hi, lo).mean(0), first=self._read(self.p_first, hi, lo).mean(0), mean=np.asarray(scores).mean(0))
 
 
-TOP_SHARE = 0.01                     # the top of a contest: the "top 1%" chance, and the places that share their prizes in the even table
+TOP_SHARE = 0.01                     # the top of a contest: the "top 1%" chance
+WIN_SHARE = 0.001                    # the places that hold most of the money: the "win" chance (top 0.1%)
+EVEN_BANDS = (TOP_SHARE,)            # the even table's bands: the places of each share their prizes (even_tiers)
 
 
-def even_tiers(contest: Contest, share: float = TOP_SHARE) -> Tuple[Tuple[int, int, float], ...]:
-    """The contest's prize table with its top places (the first `share` of the entries) paid alike: each gets their prizes'
-    average, every place under them its own prize. The same dollars are paid out, to the same top; who among the top takes
-    first is left out. A team's expected pay off this table moves with how often it reaches the top, which a thousand
-    worlds can tell; off the real table most of it is first place, a handful of worlds (rank_candidates)."""
-    n = max(1, int(round(float(share) * max(1, int(contest.entries)))))
-    total = sum((min(hi, n) - lo + 1) * float(prize) for lo, hi, prize in contest.tiers if lo <= n)
-    rest = tuple((max(lo, n + 1), hi, float(prize)) for lo, hi, prize in contest.tiers if hi > n)
-    return ((1, n, total / n),) + rest
+def _bands(shares) -> Tuple[float, ...]:
+    return tuple(sorted(float(x) for x in (shares if isinstance(shares, (tuple, list)) else (shares,))))
 
 
-def rank_tables(contest: Contest, F: int, share: float = TOP_SHARE) -> dict:
+def even_tiers(contest: Contest, shares=EVEN_BANDS) -> Tuple[Tuple[int, int, float], ...]:
+    """The contest's prize table with its top places paid alike in bands: `shares` are shares of the entries, lowest first
+    ((0.001, 0.01): the top 0.1% of places share their prizes, the rest of the top 1% share theirs), every place under the
+    last band its own prize. The same dollars are paid out, to the same bands; who within a band takes which place is
+    left out. A team's expected pay off this table moves with how often it reaches each band, which the worlds can tell
+    when a band is reached often enough; off the real table most of it is first place, a handful of worlds
+    (rank_candidates)."""
+    N = max(1, int(contest.entries))
+    out, lo = [], 1
+    for share in _bands(shares):
+        hi = max(lo, int(round(share * N)))
+        if hi < lo or lo > N:
+            continue
+        total = sum((min(b, hi) - max(a, lo) + 1) * float(prize) for a, b, prize in contest.tiers if a <= hi and b >= lo)
+        out.append((lo, hi, total / (hi - lo + 1)))
+        lo = hi + 1
+    return tuple(out) + tuple((max(a, lo), b, float(prize)) for a, b, prize in contest.tiers if b >= lo)
+
+
+def rank_tables(contest: Contest, F: int, shares=EVEN_BANDS) -> dict:
     """By g = 0..F simulated teams above: the expected prize (off the contest's table, and off the even one), and the chances
-    of a paid place, the top `share` and first, when the rank in the contest is 1 + Binomial(entries - 1, (g + 0.5) / (F + 1))."""
+    of a paid place, the top 1%, the top 0.1% (win) and first, when the rank in the contest is
+    1 + Binomial(entries - 1, (g + 0.5) / (F + 1))."""
     from scipy.stats import binom
     N = max(1, int(contest.entries))
     K = 6                                                              # the share above is somewhere in its cell: averaged over it, so a
@@ -435,12 +451,12 @@ def rank_tables(contest: Contest, F: int, share: float = TOP_SHARE) -> dict:
             pay += float(prize) * (within(min(hi, N)) - within(lo - 1))
         return pay
 
-    return dict(pay=table(contest.tiers), even=table(even_tiers(contest, share)), p_cash=within(min(max(1, contest.paid), N)),
-                p_top=within(max(1.0, round(N * float(share)))), p_first=within(1))
+    return dict(pay=table(contest.tiers), even=table(even_tiers(contest, shares)), p_cash=within(min(max(1, contest.paid), N)),
+                p_top=within(max(1.0, round(N * TOP_SHARE))), p_win=within(max(1.0, round(N * WIN_SHARE))), p_first=within(1))
 
 
 def build_field(spec: DraftSpec, pool: Pool, contest: Contest, rng: np.random.Generator, *, n_lobbies: int = 2000,
-                model: Optional[PickModel] = None, before: float = 0.0, share: float = TOP_SHARE) -> Field:
+                model: Optional[PickModel] = None, before: float = 0.0, shares=EVEN_BANDS) -> Field:
     """Pods drafted by the pick model from an empty board, every team scored in every world. `before`: the share of the
     contest's pods that drafted before the news, on the pool's earlier list (pos_before: a player ruled out since can be on
     those teams and on no other; a player the news moved up is where he was)."""
@@ -464,7 +480,7 @@ def build_field(spec: DraftSpec, pool: Pool, contest: Contest, rng: np.random.Ge
 
     undrafted = taken >= spec.n_picks
     drafted = 1.0 - undrafted.mean(0)
-    return Field(contest=contest, asc=asc, **rank_tables(contest, F, share), cash=line(max(1, contest.paid)), first=line(1),
+    return Field(contest=contest, asc=asc, **rank_tables(contest, F, shares), cash=line(max(1, contest.paid)), first=line(1),
                  adp=np.where(undrafted, spec.n_picks, taken).mean(0) + 1.0, drafted=drafted, own=drafted / spec.lobby_size, n_teams=F,
                  distinct=len({tuple(t) for t in np.sort(teams, axis=1).tolist()}), before=before if n_before else 0.0, model=model)
 
@@ -514,7 +530,7 @@ def rank_candidates(spec: DraftSpec, pool: Pool, picks: Sequence[int], my_seat: 
     Returns
         at          the pick I am valuing (None: my roster is full)
         cand        [C] player indices, best first
-        ev, even, cash, top, first, mean   [C] the finished team's value (Field.value), averaged over the rollouts
+        ev, even, cash, top, win, first, mean   [C] the finished team's value (Field.value), averaged over the rollouts
         gap, gap_se [C] even minus the best candidate's, and its standard error over the worlds (paired world by world: a
                     gap within two standard errors is not a difference these draws can tell)
         pay         [W, C] each candidate's pay off the even table in each world (over the rollouts): what book_value reads
@@ -544,7 +560,7 @@ def rank_candidates(spec: DraftSpec, pool: Pool, picks: Sequence[int], my_seat: 
         scores = team_scores(spec, pool, rosters[:, my_seat])
         hi, lo = fld.above(scores)
         v = dict(ev=fld._read(fld.pay, hi, lo).mean(0), cash=fld._read(fld.p_cash, hi, lo).mean(0), top=fld._read(fld.p_top, hi, lo).mean(0),
-                 first=fld._read(fld.p_first, hi, lo).mean(0), mean=scores.mean(0))
+                 win=fld._read(fld.p_win, hi, lo).mean(0), first=fld._read(fld.p_first, hi, lo).mean(0), mean=scores.mean(0))
         res = {key: np.asarray(val).reshape(C, R).mean(1) for key, val in v.items()}
         res["pay"] = fld._read(fld.even, hi, lo).reshape(W, C, R).mean(2)        # [W, C]: each candidate's pay per world, over the shared rollouts
         res["even"] = res["pay"].mean(0)

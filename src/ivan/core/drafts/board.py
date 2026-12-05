@@ -351,7 +351,10 @@ class Board:
                      the best of my other finished teams is already paid in the same world: core.draft.new_dollars; equal to
                      ev with no finished team), held (my teams of the slate's other drafts he is on), covered (my finished
                      teams' pay on his big nights over their pay on all nights: core.draft.big_nights; None with no finished
-                     team), cash, top, first, gone_next, gone_after, legal (my roster can seat him), stack (a player of mine
+                     team), cash, top (the finished team's chance of the top 1%), win (of the top 0.1%: the places that hold most of
+                     the money), with_mine (what the players I hold score together on his big nights over what they score on
+                     all nights, core.draft.big_nights: above 1 his ceiling comes with my team's, under 1 against it; None
+                     before my first pick), first, gone_next, gone_after, legal (my roster can seat him), stack (a player of mine
                      is in his game)
             cover    my other finished teams in this draft's worlds: {n, mean (the best of them is paid this on average), paid
                      (the share of the worlds one of them is paid in), x10, x100 (... paid 10, 100 times this draft's fee),
@@ -489,6 +492,8 @@ class Board:
         taken = set(i for i in picks if i >= 0)
         can = D.legal(sp, pool, picks, my) if rank["at"] is not None else np.zeros(len(pool), dtype=bool)
         my_games = {_game(pool.meta[i]) for i in my_idx}
+        # his ceiling beside my team's: what the players I hold score together on his big nights, over what they score on all
+        with_mine = D.big_nights(pool.S, pool.S[:, my_idx].sum(1).astype(np.float64), float(st.get("big_night") or 0.1)) if my_idx else None
         rows = []
         for i in range(len(pool)):
             if i in taken:
@@ -506,7 +511,8 @@ class Board:
                              new=None if (j is None or new_val is None) else float(new_val[j]), held=int(held.get(pool.names[i], 0)),
                              covered=None if covered is None else float(covered[i]),
                              ev=val("even"), real=val("ev"), gap=gap, gap_se=se, close=bool(j is not None and gap is not None and abs(gap) <= 2.0 * (se or 0.0) + 1e-9),
-                             cash=val("cash"), top=val("top"), first=val("first"), mean=val("mean"),
+                             cash=val("cash"), top=val("top"), win=val("win"), first=val("first"), mean=val("mean"),
+                             with_mine=None if with_mine is None else float(with_mine[i]),
                              gone_next=float(rank["gone_next"][i]), gone_after=float(rank["gone_after"][i]), legal=bool(can[i]), stack=_game(m) in my_games))
         valued = [r for r in rows if r["ev"] is not None]
         for r in rows:

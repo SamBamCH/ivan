@@ -126,6 +126,8 @@ def test_a_draft_through_new_pick_undo_and_its_board(slate):
         BOARD.pick(slate, KEY, 1, "aaa rb2")                              # taken
     rec = BOARD.pick(slate, KEY, 1, "aaa dst12")                          # known to the slate, not in the pool: recorded, nobody's candidate
     st = BOARD.state(slate, KEY, rec)
+    cand = [r for r in st["rows"] if r["ev"] is not None]
+    assert all(0.0 <= r["win"] <= r["top"] <= 1.0 for r in cand) and all(r["with_mine"] is not None and r["with_mine"] > 0 for r in st["rows"])
     assert st["k"] == 3 and any("not in the pool" in w for w in st["warn"]) and st["my"]["n"] == 1
     assert len(BOARD.undo(KEY, 1)["picks"]) == 2
     while len(BOARD.record(KEY, 1)["picks"]) < 28:                        # the whole draft: every seat takes its best legal player
@@ -182,6 +184,7 @@ def test_the_shared_template_renders_the_board_in_the_nfls_words(slate):
     assert "MY PICK" in html and html.count('hx-post="/nfl/2026-12-06/990077/draft/1/pick"') == len(st["rows"]) + 1
     assert "scripts/nfl/draft.py undo" not in html and "scripts/nfl/draft.py games 1 KEYS" in html and "scripts/nba" not in html
     assert html.count('class="turnlab"') == len(st["turns"]) >= 1 and 'draft/1/sims' in html
+    assert ">win</th>" in html and ">with mine</th>" in html
     assert ">plays</th>" not in html and "what his salary says" in html and html.count('<span class="pn">') == 42
     sec = env.get_template("_draft.html").render(root="/r", draft=drafts.draft_ctx(BOARD, KEY, w=w)["draft"])
     assert "scripts/nfl/draft.py new --teams N" in sec and "Tonight" not in sec and "Load every game tonight" not in sec and "NFL Battle Royale $20" in sec

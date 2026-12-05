@@ -101,7 +101,8 @@
       <th title="×N: on N of my teams in the other drafts {{ w.when }}. The number: how my finished teams do on his big nights (the {{ '%.0f'|format(100 * (st.cover.big_night if st.cover else 0.1)) }}% of the worlds he scores most in), as a multiple of how they do on all nights. Above 1 (green) = his big night is already covered: my teams win in it, through him, a teammate or his game. Under 1 (red) = my teams lose when he goes off: an outcome not covered yet">covered</th>
       <th title="his team $ minus the best candidate's; grey when the gap is within two standard errors (these draws cannot tell them apart)">gap</th>
       <th title="two standard errors of the gap, over the worlds">± 2se</th>
-      <th title="the finished team's chance to cash">cash</th><th title="the finished team's chance to finish in the top 1%">top 1%</th>
+      <th title="the players I already hold in this draft, on his big nights (the {{ '%.0f'|format(100 * (st.cover.big_night if st.cover else 0.1)) }}% of the worlds he scores most in): what they score together there as a multiple of what they score on all nights. Above 1 (green): his ceiling arrives with my team's (a teammate, his game). Under 1: he goes off when my players do not. Beside own, this is the shape of the team: own says how many of the contest's teams hold him">with mine</th>
+      <th title="the finished team's chance to cash">cash</th><th title="the finished team's chance to finish in the top 1%">top 1%</th><th title="the finished team's chance to finish in the top 0.1% of the contest: the places that hold most of the prize money. A player who lifts cash and the top 1% but not this is not helping the team win">win</th>
       <th title="the chance somebody takes him before my next pick">gone before</th>
       <th title="the chance he is gone by my pick after that one, if I pass on him now">gone after</th></tr></thead>
     <tbody>
@@ -120,8 +121,10 @@
       <td data-v="{{ r.covered if r.covered is not none else -1 }}">{% if r.held %}<span class="tag q" title="on {{ r.held }} of my teams in the other drafts {{ w.when }}">×{{ r.held }}</span> {% endif %}{% if r.covered is not none %}<span class="{{ 'ok' if r.covered >= 1.5 else 'bad' if r.covered < 0.75 else 'muted' }}">{{ '%.1f'|format(r.covered) }}</span>{% endif %}</td>
       <td class="gap" data-v="{{ r.gap if r.gap is not none else -9999 }}">{% if r.gap is not none %}{{ '%+.2f'|format(r.gap) }}{% endif %}</td>
       <td class="muted" data-v="{{ 2 * r.gap_se if r.gap_se is not none else -1 }}">{% if r.gap_se is not none %}{{ '%.2f'|format(2 * r.gap_se) }}{% endif %}</td>
+      <td data-v="{{ r.with_mine if r.with_mine is not none else -1 }}">{% if r.with_mine is not none %}<span class="{{ 'ok' if r.with_mine >= 1.03 else 'muted' }}">{{ '%.2f'|format(r.with_mine) }}</span>{% endif %}</td>
       <td data-v="{{ r.cash if r.cash is not none else -1 }}">{% if r.cash is not none %}{{ '%.0f'|format(100 * r.cash) }}%{% endif %}</td>
       <td data-v="{{ r.top if r.top is not none else -1 }}">{% if r.top is not none %}{{ '%.1f'|format(100 * r.top) }}%{% endif %}</td>
+      <td data-v="{{ r.win if r.win is not none else -1 }}">{% if r.win is not none %}{{ '%.2f'|format(100 * r.win) }}%{% endif %}</td>
       <td class="gone {% if r.gone_next >= 0.5 %}hi{% endif %}" data-v="{{ r.gone_next }}">{% if st.mine %}<span class="muted">—</span>{% else %}{{ '%.0f'|format(100 * r.gone_next) }}%{% endif %}</td>
       <td class="gone {% if r.gone_after >= 0.7 %}hi{% elif r.gone_after <= 0.3 %}lo{% endif %}" data-v="{{ r.gone_after }}">{{ '%.0f'|format(100 * r.gone_after) }}%</td>
     </tr>{% endfor %}
