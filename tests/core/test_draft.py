@@ -138,10 +138,11 @@ def test_the_even_table_pays_the_same_prizes_with_the_top_sharing_theirs():
     pool = make_pool()
     fld = D.build_field(SPEC, pool, CONTEST, np.random.default_rng(4), n_lobbies=300)
     rosters, _ = D.simulate(SPEC, pool, [], 300, np.random.default_rng(4))
-    v = fld.value(D.team_scores(SPEC, pool, rosters.reshape(-1, 7)))
+    sc = D.team_scores(SPEC, pool, rosters.reshape(-1, 7))
+    v = fld.value(sc)
     per = CONTEST.prizes / CONTEST.entries
     assert abs(v["even"].mean() - per) / per < 0.1                                  # the same dollars over the field
-    assert v["even"].std() < v["ev"].std()                                          # spread over more teams: steadier per team
+    assert fld.payout(sc, even=True).std(0).mean() < fld.payout(sc).std(0).mean()         # a team's pay moves less from world to world
     hi = np.full((pool.S.shape[0], 1), 1e6, dtype=np.float32)
     assert fld.value(hi)["even"][0] <= tiers[0][2] + 1e-6 and np.allclose(fld.payout(hi, even=True)[:, 0], fld.value(hi)["even"][0], atol=1e-3)
 
