@@ -13,9 +13,12 @@ pool, `contests.py` the DraftKings contests, `room.py` the NFL's `Room` and `BOA
 ([../web/nfl-app.md](../web/nfl-app.md#draft-viewdraft)), the same from a terminal `scripts/nfl/draft.py`.
 Tests: `tests/nfl/test_nfl_draft.py`, `tests/core/test_draft.py`.
 
-**Nothing here is backtested.** No NFL draft has been recorded yet, so the
-pick model runs on its default (`tau` 0.3) and the ranking has never been compared with a result. Read the
-board as an ordered shortlist with the uncertainty it prints.
+**Nothing here is backtested against a result.** One NFL draft is on file (2026-12-05), too few picks to fit
+the pick model, which runs on its default (`tau` 0.3). The board's order was measured inside the sim on that
+slate ([notes/draft_board_order_2026-12-05.md](notes/draft_board_order_2026-12-05.md)): it is ordered off the
+even prize table with my later picks down the same order, because the order by the contest's own table was
+mostly noise at 1,000 worlds and asked for players rounds before the room would take them. Read the board as
+an ordered shortlist with the uncertainty it prints.
 
 ## The format, and what is confirmed
 

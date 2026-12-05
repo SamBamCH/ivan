@@ -200,27 +200,44 @@ drawn as certain to play.
 
 ## What the board computes
 
-1. **The candidates** (`rank_candidates`, every pick, about 0.3 s): the best `candidates` (24) legal players
+1. **The candidates** (`rank_candidates`, every pick, about 0.5 s): the best `candidates` (24) legal players
    by our mean plus the next few off the room's list. Each is taken at my next pick and the rest of the draft
-   is rolled forward `rollouts` (48) times, the same rollouts for every candidate: the other seats by the
-   pick model, my later picks the best available by our mean. My finished team is valued against the field:
-   **team $**, its expected payout.
+   is rolled forward `rollouts` (48) times, the same rollouts for every candidate, the other seats by the
+   pick model. My finished team is valued against the field.
+   - **My later picks go down the board's own order**, a starting seat before the bench. The candidates are
+     valued once with my later picks by our mean, then again with my later picks taking the highest of that
+     first order still there (`my_order`). So a player the room leaves until my next turn is on my team in
+     the rollouts of whoever I take first, and taking him now is worth more than taking another only by what
+     would be gone otherwise. (With my later picks by our mean, a player the board liked for more than his
+     mean reached my team only when taken now, and the board asked for him rounds early.)
+   - **team $** is the team's expected pay off the **even table** (`even_tiers`): the contest's prizes with
+     the top 1% of places sharing theirs equally, every place under them its own prize. The same dollars are
+     paid, to the same top; who among the top takes first is left out. Off the contest's own table most of a
+     team's dollars are first place, which a team reaches in a handful of the 1,000 worlds: at my pick 7 of
+     the NFL draft of 2026-12-05 the candidates' real-table dollars at 1,000 worlds agreed with the same at
+     10,000 worlds at correlation 0.84, at pick 19 0.29, and two independent sets of 10,000 worlds still
+     differed by $5 to $20 a candidate, where the top-1% chance agreed at 0.97 to 0.99. The real-table figure
+     is the hover on team $ (`real` in the terminal). Measured in
+     [../nfl/notes/draft_board_order_2026-12-05.md](../nfl/notes/draft_board_order_2026-12-05.md): mock drafts
+     off the board's first row, the finished teams valued on 20,000 other worlds, were worth $163 a team under
+     this order and $92 under the order by real-table dollars with later picks by our mean.
 2. **gap, ± 2se**: a candidate's team $ minus the best one's, and two standard errors of that gap, paired
-   world by world. The payouts are top-heavy and the store holds 1,000 worlds, so a handful of worlds carry
-   most of a team's dollars: a gap inside ± 2se (greyed) is not a difference these draws can tell.
+   world by world. A gap inside ± 2se (greyed) is not a difference these draws can tell.
 3. **book $** (`core.draft.book_value`): the same team beside my other finished teams of the slate's drafts,
    in certain dollars. Expected dollars add up whatever the teams share, so they cannot see exposure; the cost
    of holding the same player on every team is that the teams win and lose in the same worlds. The book is
    log utility on a bankroll (config `battle_royale.bankroll_dollars`, else our results through
    `ivan.core.bankroll`): the mean over the worlds of `log(bankroll + what the night nets)`, and a team's
-   book $ is the certain amount worth as much as adding it, with its fee back so it reads beside team $.
+   book $ is the certain amount worth as much as adding it, with its fee back so it reads beside team $
+   (the candidate's team and my other teams both paid off the even table).
    It is equal to team $ for a bankroll far above the prizes and falls below it the more of the team's pay
    comes in worlds my other teams already win in. **The board is ordered by book $** (`rank_by: "book"`;
    `"ev"` for team $, which is also the order when no bankroll is known).
 4. **Coverage** (`core.draft.new_dollars`, `big_nights`; no sport in either, so a best ball board reads the
    same two): my finished teams of the slate's other drafts are paid in the same worlds this draft is valued
    in, each against its own contest's field, and `have` is what the best paid of them is paid in each world.
-   - **new $** per candidate: what his finished team is paid above `have` in the same world, averaged, with
+   - **new $** per candidate: what his finished team is paid above `have` in the same world (both off the
+     even table), averaged, with
      the share of his team $ that is beside it. A team that wins on the nights a team of mine already wins as
      much adds nothing there. Equal to team $ before any team is finished.
    - **covered** per player: `have` averaged over his big nights (the `big_night` share, 10%, of the worlds
@@ -242,14 +259,17 @@ drawn as certain to play.
 5. **gone before / gone after**: the share of 256 rolled drafts in which somebody takes him before my next
    pick, and before my pick after that one if I pass.
 
-The value already holds the chance that a player comes back: taking A now and finding B at the next turn is
-inside A's rollouts. It also holds the seats: a third guard sits at UTIL and counts, a fifth can only be the
-bench, and a build that leaves both F/C seats to the last rounds takes what is left there.
+The value holds the chance that a player comes back: taking A now and finding B at the next turn is inside
+A's rollouts, B taken there when he is the highest of the board's order left. It also holds the seats: a
+third guard sits at UTIL and counts, a fifth can only be the bench (my last pick in a rollout), and a build
+that leaves both F/C seats to the last rounds takes what is left there.
 
 Known limits: our projection sits above the public number for the players we like, and selecting on that
 gap inflates the claimed dollars (the chooser replay's finding, [notes/](notes/)); the worlds of different
 games are independent draws; nobody in the field drafts on a projection like ours; my later picks in the
-rollouts do not plan for the seats.
+rollouts follow the order of the first valuation, made before the pick being valued, so they do not react to
+what that pick changes (a second quarterback stays high in it after the first is taken; only the seats stop
+him); the order was measured on one NFL slate, in the sim's own worlds, and not on an NBA night.
 
 ## Exposure, in money
 
