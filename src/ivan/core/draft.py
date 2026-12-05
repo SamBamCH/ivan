@@ -225,18 +225,21 @@ class PickModel:
 
 def simulate(spec: DraftSpec, pool: Pool, picks: Sequence[int], n: int, rng: np.random.Generator, *, model: Optional[PickModel] = None,
              pos: Optional[np.ndarray] = None, my_seat: Optional[int] = None, forced: Optional[np.ndarray] = None,
-             forced_at: Optional[int] = None, until: Optional[int] = None, repeat: int = 1, skip: Optional[int] = None):
+             forced_at: Optional[int] = None, until: Optional[int] = None, repeat: int = 1, skip: Optional[int] = None,
+             mine: Optional[np.ndarray] = None):
     """
     The draft from `picks` (player index per pick made so far, -1 = a player outside the pool) rolled forward in n lobbies.
     Every seat picks by the pick model off the list `pos` (default: the pool's list now) among the players his roster can
-    still seat; `my_seat` takes the best by our mean instead. forced [n] at pick forced_at: that lobby's pick there is that
-    player (he is held back from the seats before it). `repeat`: the noise is drawn for n / repeat lobbies and repeated, so
-    lobby i and i + n/repeat... share it (the same draft around every candidate). Stops before pick `until`; pick `skip` is
-    not made (a hole). Returns (rosters [n, seats, rounds] with -1 for a hole, taken [n, P]: the pick each player went at,
-    n_picks when he did not).
+    still seat. `my_seat` does not: it takes the highest of `mine` [P] (default: our mean) among the players that still fit
+    a starting seat of his roster, and the bench only once nothing does (my_order: the board's own order). forced [n] at
+    pick forced_at: that lobby's pick there is that player (he is held back from the seats before it). `repeat`: the noise
+    is drawn for n / repeat lobbies and repeated, so lobby i and i + n/repeat... share it (the same draft around every
+    candidate). Stops before pick `until`; pick `skip` is not made (a hole). Returns (rosters [n, seats, rounds] with -1 for
+    a hole, taken [n, P]: the pick each player went at, n_picks when he did not).
     """
     model = model or PickModel()
     hall = _Hall(spec, counted_only=False)
+    starts = _Hall(spec, counted_only=True)
     avail, cnt, rosters = _start(spec, pool, picks, n, hall)
     P = len(pool)
     taken = np.full((n, P), spec.n_picks, dtype=np.int64)
@@ -250,7 +253,7 @@ def simulate(spec: DraftSpec, pool: Pool, picks: Sequence[int], n: int, rng: np.
         forced = np.asarray(forced, dtype=np.int64)
         avail[rows, forced] = False                                   # nobody else takes him before the pick he is forced at
     end = spec.n_picks if until is None else min(spec.n_picks, int(until))
-    ours = np.asarray(pool.ours, dtype=np.float32)
+    ours = np.asarray(pool.ours if mine is None else mine, dtype=np.float32)
     exact = float(model.tau) <= 0.0
     for k in range(len(picks), end):
         seat = spec.seat_of_pick(k)
@@ -262,6 +265,8 @@ def simulate(spec: DraftSpec, pool: Pool, picks: Sequence[int], n: int, rng: np.
         else:
             allowed = avail & on[None, :] & hall.can_add(cnt[:, seat])[:, pool.mask]
             if seat == my_seat:
+                start = allowed & starts.can_add(cnt[:, seat])[:, pool.mask]      # a starting seat while one is open for somebody left
+                allowed = np.where(start.any(1, keepdims=True), start, allowed)
                 u = np.broadcast_to(ours, (n, P))
             elif exact:
                 u = np.broadcast_to(-pos.astype(np.float32), (n, P))
@@ -353,6 +358,7 @@ class Field:
     contest: Contest
     asc: np.ndarray                  # [W, F] float32, each world sorted, to 0.01
     pay: np.ndarray                  # [F + 1] expected prize with g simulated teams above
+    even: np.ndarray                 # [F + 1] the same off the even table (even_tiers: the top places share their prizes)
     p_cash: np.ndarray               # [F + 1] chance of a paid place
     p_top: np.ndarray                # [F + 1] chance of the top 1%
     p_first: np.ndarray              # [F + 1] chance of first
@@ -381,20 +387,36 @@ class Field:
         cum = np.concatenate([[0.0], np.cumsum(table, dtype=np.float64)])
         return (cum[lo + 1] - cum[hi]) / (lo - hi + 1)
 
-    def payout(self, scores: np.ndarray) -> np.ndarray:
-        """scores [W, T] -> [W, T] float32: what each team is paid in each world (expected over its rank in the contest)."""
-        return self._read(self.pay, *self.above(scores)).astype(np.float32)
+    def payout(self, scores: np.ndarray, even: bool = False) -> np.ndarray:
+        """scores [W, T] -> [W, T] float32: what each team is paid in each world (expected over its rank in the contest), off
+        the contest's prize table or (even) the even one."""
+        return self._read(self.even if even else self.pay, *self.above(scores)).astype(np.float32)
 
     def value(self, scores: np.ndarray) -> dict:
-        """scores [W, T] -> per team: ev (dollars paid), cash, top (1%), first (chance of winning the contest), mean (points)."""
+        """scores [W, T] -> per team: ev (dollars paid), even (dollars off the even table), cash, top (1%), first (chance of
+        winning the contest), mean (points)."""
         hi, lo = self.above(scores)
-        return dict(ev=self._read(self.pay, hi, lo).mean(0), cash=self._read(self.p_cash, hi, lo).mean(0), top=self._read(self.p_top, hi, lo).mean(0),
-                    first=self._read(self.p_first, hi, lo).mean(0), mean=np.asarray(scores).mean(0))
+        return dict(ev=self._read(self.pay, hi, lo).mean(0), even=self._read(self.even, hi, lo).mean(0), cash=self._read(self.p_cash, hi, lo).mean(0),
+                    top=self._read(self.p_top, hi, lo).mean(0), first=self._read(self.p_first, hi, lo).mean(0), mean=np.asarray(scores).mean(0))
 
 
-def rank_tables(contest: Contest, F: int) -> dict:
-    """By g = 0..F simulated teams above: the expected prize, and the chances of a paid place, the top 1% and first, when the
-    rank in the contest is 1 + Binomial(entries - 1, (g + 0.5) / (F + 1))."""
+TOP_SHARE = 0.01                     # the top of a contest: the "top 1%" chance, and the places that share their prizes in the even table
+
+
+def even_tiers(contest: Contest, share: float = TOP_SHARE) -> Tuple[Tuple[int, int, float], ...]:
+    """The contest's prize table with its top places (the first `share` of the entries) paid alike: each gets their prizes'
+    average, every place under them its own prize. The same dollars are paid out, to the same top; who among the top takes
+    first is left out. A team's expected pay off this table moves with how often it reaches the top, which a thousand
+    worlds can tell; off the real table most of it is first place, a handful of worlds (rank_candidates)."""
+    n = max(1, int(round(float(share) * max(1, int(contest.entries)))))
+    total = sum((min(hi, n) - lo + 1) * float(prize) for lo, hi, prize in contest.tiers if lo <= n)
+    rest = tuple((max(lo, n + 1), hi, float(prize)) for lo, hi, prize in contest.tiers if hi > n)
+    return ((1, n, total / n),) + rest
+
+
+def rank_tables(contest: Contest, F: int, share: float = TOP_SHARE) -> dict:
+    """By g = 0..F simulated teams above: the expected prize (off the contest's table, and off the even one), and the chances
+    of a paid place, the top `share` and first, when the rank in the contest is 1 + Binomial(entries - 1, (g + 0.5) / (F + 1))."""
     from scipy.stats import binom
     N = max(1, int(contest.entries))
     K = 6                                                              # the share above is somewhere in its cell: averaged over it, so a
@@ -407,14 +429,18 @@ def rank_tables(contest: Contest, F: int) -> dict:
             seen[r] = binom.cdf(r - 1, N - 1, p).mean(1) if r >= 1 else np.zeros(F + 1)
         return seen[r]
 
-    pay = np.zeros(F + 1)
-    for lo, hi, prize in contest.tiers:
-        pay += float(prize) * (within(min(hi, N)) - within(lo - 1))
-    return dict(pay=pay, p_cash=within(min(max(1, contest.paid), N)), p_top=within(max(1.0, N / 100.0)), p_first=within(1))
+    def table(tiers) -> np.ndarray:
+        pay = np.zeros(F + 1)
+        for lo, hi, prize in tiers:
+            pay += float(prize) * (within(min(hi, N)) - within(lo - 1))
+        return pay
+
+    return dict(pay=table(contest.tiers), even=table(even_tiers(contest, share)), p_cash=within(min(max(1, contest.paid), N)),
+                p_top=within(max(1.0, round(N * float(share)))), p_first=within(1))
 
 
 def build_field(spec: DraftSpec, pool: Pool, contest: Contest, rng: np.random.Generator, *, n_lobbies: int = 2000,
-                model: Optional[PickModel] = None, before: float = 0.0) -> Field:
+                model: Optional[PickModel] = None, before: float = 0.0, share: float = TOP_SHARE) -> Field:
     """Pods drafted by the pick model from an empty board, every team scored in every world. `before`: the share of the
     contest's pods that drafted before the news, on the pool's earlier list (pos_before: a player ruled out since can be on
     those teams and on no other; a player the news moved up is where he was)."""
@@ -438,7 +464,7 @@ def build_field(spec: DraftSpec, pool: Pool, contest: Contest, rng: np.random.Ge
 
     undrafted = taken >= spec.n_picks
     drafted = 1.0 - undrafted.mean(0)
-    return Field(contest=contest, asc=asc, **rank_tables(contest, F), cash=line(max(1, contest.paid)), first=line(1),
+    return Field(contest=contest, asc=asc, **rank_tables(contest, F, share), cash=line(max(1, contest.paid)), first=line(1),
                  adp=np.where(undrafted, spec.n_picks, taken).mean(0) + 1.0, drafted=drafted, own=drafted / spec.lobby_size, n_teams=F,
                  distinct=len({tuple(t) for t in np.sort(teams, axis=1).tolist()}), before=before if n_before else 0.0, model=model)
 
@@ -456,18 +482,40 @@ def next_pick_of(spec: DraftSpec, seat: int, k: int) -> Optional[int]:
     return next((j for j in spec.picks_of(seat) if j >= k), None)
 
 
+def my_order(pool: Pool, cand: Sequence[int], value: Sequence[float]) -> np.ndarray:
+    """[P] what my later picks go by in a rollout: the candidates in the order of their value (highest first), then every
+    other player by our mean. Higher is taken first."""
+    P = len(pool)
+    cand = np.asarray(cand, dtype=np.int64)
+    first = cand[np.argsort(-np.asarray(value, dtype=float), kind="stable")]
+    rest = np.setdiff1d(np.arange(P), first)
+    rest = rest[np.argsort(-np.asarray(pool.ours, dtype=float)[rest], kind="stable")]
+    out = np.empty(P, dtype=np.float32)
+    out[np.concatenate([first, rest])] = -np.arange(P, dtype=np.float32)
+    return out
+
+
 def rank_candidates(spec: DraftSpec, pool: Pool, picks: Sequence[int], my_seat: int, fld: Field, rng: np.random.Generator, *,
-                    n_cand: int = 24, rollouts: int = 48, gone_lobbies: int = 256) -> dict:
+                    n_cand: int = 24, rollouts: int = 48, gone_lobbies: int = 256, plan: bool = True, by: str = "even") -> dict:
     """
     Each candidate taken at my next pick (now, when I am on the clock), the rest of the draft rolled forward `rollouts` times with
-    the same noise for every candidate, my finished team valued against the field. Returns
+    the same noise for every candidate, my finished team valued against the field.
+
+    The candidates are ordered by `by`: "even", the team's expected pay off the even table (even_tiers), unless asked for
+    "ev" (the real table), "top", "cash" or "mean". My later picks in a rollout (`plan`) go by that order too, not by our
+    mean: the candidates are valued once with my later picks by our mean, and again with my later picks taking the highest
+    of that first order still there (my_order), a starting seat before the bench. So a candidate's value holds what I can
+    still get after him: a player the room leaves until my next turn is on my team in the rollouts of everybody I could take
+    first, and taking him now is worth more than taking another only by what would be gone otherwise. plan False: the first
+    valuation alone.
+
+    Returns
         at          the pick I am valuing (None: my roster is full)
         cand        [C] player indices, best first
-        ev, cash, top, first, mean   [C] the finished team's value (Field.value), averaged over the rollouts
-        gap, gap_se [C] ev minus the best candidate's, and its standard error over the worlds (paired world by world; the
-                    payouts are top-heavy, so a few worlds carry most of an ev: a gap within two standard errors is
-                    not a difference these draws can tell)
-        pay         [W, C] each candidate's pay in each world (over the rollouts): what book_value reads
+        ev, even, cash, top, first, mean   [C] the finished team's value (Field.value), averaged over the rollouts
+        gap, gap_se [C] even minus the best candidate's, and its standard error over the worlds (paired world by world: a
+                    gap within two standard errors is not a difference these draws can tell)
+        pay         [W, C] each candidate's pay off the even table in each world (over the rollouts): what book_value reads
         gone_next   [P] the chance each player is taken before that pick (0 when I am on the clock)
         gone_after  [P] the chance he is taken before my pick after it, when I do not take him
     """
@@ -480,25 +528,37 @@ def rank_candidates(spec: DraftSpec, pool: Pool, picks: Sequence[int], my_seat: 
     ok = legal(spec, pool, picks, my_seat)
     if not ok.any():
         return out
+    after = next_pick_of(spec, my_seat, at + 1)
     by_ours = np.argsort(-np.where(ok, pool.ours, NEG))[:n_cand]
     by_list = np.argsort(np.where(ok, pool_pos(pool), np.inf))[:max(4, n_cand // 4)]          # the next off the room's list: what the others take
     cand = np.array([i for i in dict.fromkeys(list(by_ours) + list(by_list)) if ok[i]], dtype=np.int64)
     C, R = len(cand), int(rollouts)
-    rosters, _ = simulate(spec, pool, picks, C * R, rng, model=fld.model, my_seat=my_seat, forced=np.repeat(cand, R), forced_at=at, repeat=C)
-    scores = team_scores(spec, pool, rosters[:, my_seat])
-    hi, lo = fld.above(scores)
-    v = dict(cash=fld._read(fld.p_cash, hi, lo).mean(0), top=fld._read(fld.p_top, hi, lo).mean(0), first=fld._read(fld.p_first, hi, lo).mean(0), mean=scores.mean(0))
-    res = {key: np.asarray(val).reshape(C, R).mean(1) for key, val in v.items()}
-    W = scores.shape[0]
-    pw = fld._read(fld.pay, hi, lo).reshape(W, C, R).mean(2)          # [W, C]: each candidate's pay per world, over the shared rollouts
-    res["ev"] = pw.mean(0)
-    d = pw - pw[:, [int(res["ev"].argmax())]]                         # paired with the best candidate world by world
+    W = pool.S.shape[0]
+    state = rng.bit_generator.state
+
+    def value(mine=None) -> dict:
+        """Each candidate's finished team over the same C x R rollouts, my later picks by `mine`."""
+        rng.bit_generator.state = state                               # the same room around both valuations
+        rosters, _ = simulate(spec, pool, picks, C * R, rng, model=fld.model, my_seat=my_seat, forced=np.repeat(cand, R), forced_at=at, repeat=C, mine=mine)
+        scores = team_scores(spec, pool, rosters[:, my_seat])
+        hi, lo = fld.above(scores)
+        v = dict(ev=fld._read(fld.pay, hi, lo).mean(0), cash=fld._read(fld.p_cash, hi, lo).mean(0), top=fld._read(fld.p_top, hi, lo).mean(0),
+                 first=fld._read(fld.p_first, hi, lo).mean(0), mean=scores.mean(0))
+        res = {key: np.asarray(val).reshape(C, R).mean(1) for key, val in v.items()}
+        res["pay"] = fld._read(fld.even, hi, lo).reshape(W, C, R).mean(2)        # [W, C]: each candidate's pay per world, over the shared rollouts
+        res["even"] = res["pay"].mean(0)
+        return res
+
+    res = value()
+    if plan and after is not None:
+        res = value(mine=my_order(pool, cand, res[by]))
+    pw = res.pop("pay")
+    order = np.argsort(-res[by], kind="stable")
+    d = pw - pw[:, [int(res["even"].argmax())]]                       # paired with the best candidate world by world
     res["gap"] = d.mean(0, dtype=np.float64)
     res["gap_se"] = d.std(0, ddof=1) / np.sqrt(W) if W > 1 else np.zeros(C)
-    order = np.argsort(-res["ev"])
     out.update(cand=cand[order], pay=pw[:, order], **{key: val[order] for key, val in res.items()})
     # who is gone by my picks: the draft with my pick at `at` left unmade, so every player has an honest chance of coming back
-    after = next_pick_of(spec, my_seat, at + 1)
     _, taken = simulate(spec, pool, picks, int(gone_lobbies), rng, model=fld.model, my_seat=my_seat, until=after, skip=at)
     out["gone_next"] = (taken < at).mean(0)
     out["gone_after"] = (taken < (after if after is not None else spec.n_picks)).mean(0)
@@ -542,11 +602,11 @@ def roster_value(spec: DraftSpec, pool: Pool, roster: Sequence[int], fld: Field)
     return {k: float(v[0]) for k, v in fld.value(team_scores(spec, pool, r)).items()}
 
 
-def roster_pay(spec: DraftSpec, pool: Pool, roster: Sequence[int], fld: Field) -> np.ndarray:
-    """[W] what one team is paid in each world."""
+def roster_pay(spec: DraftSpec, pool: Pool, roster: Sequence[int], fld: Field, even: bool = False) -> np.ndarray:
+    """[W] what one team is paid in each world (even: off the even table)."""
     r = np.full((1, spec.rounds), -1, dtype=np.int64)
     r[0, :len(roster)] = [i if i is not None else -1 for i in roster][:spec.rounds]
-    return fld.payout(team_scores(spec, pool, r))[:, 0].astype(np.float64)
+    return fld.payout(team_scores(spec, pool, r), even=even)[:, 0].astype(np.float64)
 
 
 def book_value(pay: np.ndarray, book: Optional[np.ndarray], fees: float, fee: float, bankroll: float) -> np.ndarray:

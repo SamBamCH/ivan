@@ -88,8 +88,9 @@ def print_board(st: dict, rows: int) -> None:
         log(f"  R{g['round']} {'>' if g['forward'] else '<'} " + "".join(f"{(('[' + str(c['n']) + ']') if c['current'] else (c['name'] or '.'))[:18]:<20}" for c in g["cells"]))
     if st["my_next"] is None:
         return
-    log(f"valuing my pick {st['my_next'] + 1}" + ("" if st["mine"] else f" ({st['picks_until']} picks away)") + f"  [{st['seconds']}s]")
-    log(f"{'':>3} {'player':<26} {'pos':<6} {'team':<4} {'ours':>5} {'pub':>5} {'list':>5} {'own':>6} {'plays':>5} {'ev':>8} {'book':>8} {'new':>8} {'mine':>4} {'cov':>4} {'gap':>7} {'±':>5} {'cash':>5} {'gone@next':>9} {'gone after':>10}")
+    log(f"valuing my pick {st['my_next'] + 1}" + ("" if st["mine"] else f" ({st['picks_until']} picks away)") + f"  [{st['seconds']}s]"
+        + "  team $: off the even prize table (the top 1% share their prizes), my later picks down this order; real $: the contest's own table")
+    log(f"{'':>3} {'player':<26} {'pos':<6} {'team':<4} {'ours':>5} {'pub':>5} {'list':>5} {'own':>6} {'plays':>5} {'team $':>8} {'real $':>8} {'book':>8} {'new':>8} {'mine':>4} {'cov':>4} {'gap':>7} {'±':>5} {'cash':>5} {'gone@next':>9} {'gone after':>10}")
     for i, r in enumerate(st["rows"][:rows], 1):
         ev = money(r["ev"]); gap = "" if r["gap"] is None else f"{r['gap']:+.2f}"; se = "" if r["gap_se"] is None else f"{2 * r['gap_se']:.2f}"
         cash = "" if r["cash"] is None else f"{r['cash']:.0%}"
@@ -97,7 +98,7 @@ def print_board(st: dict, rows: int) -> None:
         flag += (f" (list now: {'off' if r['now'] is None else format(r['now'], 'g')})" if r.get("moved") else "")
         plays = "" if r["p_on"] >= 0.97 else f"{r['p_on']:.0%}"
         mine = f"x{r['held']}" if r["held"] else ""; cov = "" if r["covered"] is None else f"{r['covered']:.1f}"
-        log(f"{i:>3} {r['name']:<26} {r['pos']:<6} {r['team']:<4} {r['ours']:>5.1f} {r['pub']:>5.1f} {r['lst']:>5.1f} {r['own']:>6.1%} {plays:>5} {ev:>8} {money(r['book']):>8} {money(r['new']):>8} {mine:>4} {cov:>4} {gap:>7} {se:>5} {cash:>5} {r['gone_next']:>9.0%} {r['gone_after']:>10.0%}{flag}")
+        log(f"{i:>3} {r['name']:<26} {r['pos']:<6} {r['team']:<4} {r['ours']:>5.1f} {r['pub']:>5.1f} {r['lst']:>5.1f} {r['own']:>6.1%} {plays:>5} {ev:>8} {money(r.get('real')):>8} {money(r['book']):>8} {money(r['new']):>8} {mine:>4} {cov:>4} {gap:>7} {se:>5} {cash:>5} {r['gone_next']:>9.0%} {r['gone_after']:>10.0%}{flag}")
 
 
 Extra = Dict[str, Tuple[Callable, Callable]]

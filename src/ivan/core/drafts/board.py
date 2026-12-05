@@ -9,7 +9,8 @@ The draft board over a sport's Room: what a desk's Draft view (ivan.web.drafts) 
     replace(session, slate, draft_id, k, name)   correct one earlier pick in place
     undo(slate, draft_id)                    take the last pick back
     state(session, slate, rec)               the board: who is on the clock, the available players in the board's order (each
-                                             candidate's finished-team value when taken at my next pick), the draft's teams, my team
+                                             candidate's finished-team value when taken at my next pick, my later picks
+                                             following the same order: core.draft.rank_candidates), the draft's teams, my team
     exposure(session, slate)                 across the slate's drafts: per player the drafts I hold him in, the fees in on
                                              those teams and the expected winnings riding on them
     mock(session, slate, seat, contest)      a whole draft against the pick model, my seat taking the board's first every time
@@ -271,8 +272,10 @@ class Board:
     def book_of(self, session, slate, rec: dict, sp: D.DraftSpec, worlds: int, pool: Optional[D.Pool] = None) -> dict:
         """My finished teams of the slate's other drafts as one book: pay [W] what they are paid in each world together (each
         against its own contest's field), best [W] what the best paid of them is paid in each world (the worlds already
-        covered: core.draft.new_dollars), fees, n."""
-        pay = np.zeros(int(worlds)); best = np.zeros(int(worlds)); fees = 0.0; n = 0
+        covered), pay_even and best_even the same off each contest's even table (what a candidate's book $ and new $ are
+        read beside: core.draft.book_value, new_dollars), fees, n."""
+        W = int(worlds)
+        pay = np.zeros(W); best = np.zeros(W); pay_even = np.zeros(W); best_even = np.zeros(W); fees = 0.0; n = 0
         for other in self.records(slate):
             if int(other["id"]) == int(rec["id"]):
                 continue
@@ -286,12 +289,13 @@ class Board:
             ridx = [idx[p["player"]] for p in mine if p["player"] in idx]
             if not ridx or not len(po):
                 continue
-            w = D.roster_pay(sp, po, ridx, self.field_of(slate, po, C.from_dict(other["contest"]), sp, before=float(other.get("before") or 0.0)))
+            fld = self.field_of(slate, po, C.from_dict(other["contest"]), sp, before=float(other.get("before") or 0.0))
+            w = D.roster_pay(sp, po, ridx, fld); e = D.roster_pay(sp, po, ridx, fld, even=True)
             m = min(len(w), len(pay))
-            pay = pay[:m] + w[:m]
-            best = np.maximum(best[:m], w[:m])
+            pay = pay[:m] + w[:m]; pay_even = pay_even[:m] + e[:m]
+            best = np.maximum(best[:m], w[:m]); best_even = np.maximum(best_even[:m], e[:m])
             fees += float(other["contest"].get("fee") or 0.0); n += 1
-        return dict(pay=pay, best=best, fees=fees, n=n)
+        return dict(pay=pay, best=best, pay_even=pay_even, best_even=best_even, fees=fees, n=n)
 
     # ------------------------------------------------------------------------- the board
     def state(self, session, slate, rec: dict, pool: Optional[D.Pool] = None, log: Optional[Log] = None) -> dict:
@@ -299,12 +303,14 @@ class Board:
         The draft as the board shows it:
             draft, contest, seat (1-based), k (picks made), n_picks, round, over, on_clock (1-based seat or None), mine (I am on it),
             my_next (the pick I am valuing, 0-based; None when my team is full), picks_until (picks before it),
-            rows     the available players, the board's order: candidates by the finished team's expected payout, then the rest
-                     by our mean. key, name, team, opp, pos, status, pub_source, ours, pub, lst (his place on the room's list),
+            rows     the available players, the board's order: candidates by rank_by (book, ev or new), then the rest by our
+                     mean. key, name, team, opp, pos, status, pub_source, ours, pub, lst (his place on the room's list),
                      now (his place for the pods still to draft, when the news moved it; None: off it), adp (the mean pick in
                      the simulated pods), drafted (the share of pods he goes in), own (the share of the contest's teams that
                      hold him: drafted / the teams of a pod), p_on (the share of the worlds he plays in: Room.plays), on_mean
-                     (our mean in those), ev, gap, gap_se, close (gap within two standard errors), book (the team's worth
+                     (our mean in those), ev (team $: the finished team's expected pay off the even table, core.draft.even_tiers; what
+                     book, new and gap are read from), real (its expected pay off the contest's own table: mostly first
+                     place, so a few worlds), gap, gap_se, close (gap within two standard errors), book (the team's worth
                      beside my other teams, in certain dollars: core.draft.book_value), new (what the team is paid above what
                      the best of my other finished teams is already paid in the same world: core.draft.new_dollars; equal to
                      ev with no finished team), held (my teams of the slate's other drafts he is on), covered (my finished
@@ -421,7 +427,7 @@ class Board:
                     if int(p["seat"]) == int(other["seat"]):
                         held[p["player"]] = held.get(p["player"], 0) + 1
         have = bk["best"] if bk["n"] else None
-        new_val = D.new_dollars(rank["pay"][:len(bk["best"])], have) if len(rank["cand"]) else None
+        new_val = D.new_dollars(rank["pay"][:len(bk["best"])], bk["best_even"] if bk["n"] else None) if len(rank["cand"]) else None
         covered = D.big_nights(pool.S[:len(bk["best"])], have, float(st.get("big_night") or 0.1)) if have is not None and have.any() else None
         out["cover"] = None
         if have is not None:
@@ -434,9 +440,12 @@ class Board:
         if bank is not None:
             out["book"] = dict(n=bk["n"], fees=bk["fees"], ev=float(bk["pay"].mean()) if bk["n"] else 0.0, bankroll=bank["bankroll"], source=bank["source"])
             if len(rank["cand"]):
-                book_val = D.book_value(rank["pay"][:len(bk["pay"])], bk["pay"], bk["fees"], float(contest.fee), bank["bankroll"])
+                book_val = D.book_value(rank["pay"][:len(bk["pay"])], bk["pay_even"], bk["fees"], float(contest.fee), bank["bankroll"])
         out["my_next"] = rank["at"]
         out["picks_until"] = None if rank["at"] is None else rank["at"] - k
+        want = str(st.get("rank_by") or "book")
+        by = "new" if (want == "new" and bk["n"]) else "book" if (book_val is not None and want in ("book", "new")) else "ev"   # no finished team: nothing is covered yet
+        out["rank_by"] = by
         cand = {int(c): j for j, c in enumerate(rank["cand"])}
         taken = set(i for i in picks if i >= 0)
         can = D.legal(sp, pool, picks, my) if rank["at"] is not None else np.zeros(len(pool), dtype=bool)
@@ -457,12 +466,9 @@ class Board:
                              book=None if (j is None or book_val is None) else float(book_val[j]),
                              new=None if (j is None or new_val is None) else float(new_val[j]), held=int(held.get(pool.names[i], 0)),
                              covered=None if covered is None else float(covered[i]),
-                             ev=val("ev"), gap=gap, gap_se=se, close=bool(j is not None and gap is not None and abs(gap) <= 2.0 * (se or 0.0) + 1e-9),
+                             ev=val("even"), real=val("ev"), gap=gap, gap_se=se, close=bool(j is not None and gap is not None and abs(gap) <= 2.0 * (se or 0.0) + 1e-9),
                              cash=val("cash"), top=val("top"), first=val("first"), mean=val("mean"),
                              gone_next=float(rank["gone_next"][i]), gone_after=float(rank["gone_after"][i]), legal=bool(can[i]), stack=_game(m) in my_games))
-        want = str(st.get("rank_by") or "book")
-        by = "new" if (want == "new" and bk["n"]) else "book" if (book_val is not None and want in ("book", "new")) else "ev"   # no finished team: nothing is covered yet
-        out["rank_by"] = by
         rows.sort(key=lambda r: (0, -r[by]) if r["ev"] is not None else (1, -r["ours"]))
         out["rows"] = rows
         out["seconds"] = round(time.time() - t0, 2)
@@ -513,7 +519,7 @@ class Board:
     # ------------------------------------------------------------------------- a mock draft, for checking
     def mock(self, session, slate, seat: int, contest: D.Contest, seed: int = 0, log: Log = print) -> dict:
         """A whole draft with nothing written: the other seats are drafters of the pick model, my seat takes the board's first
-        (by expected pay) at every pick. Returns {picks: [(k, seat, name, mine)], my: roster_value, seconds: [per my pick]}."""
+        (by team $) at every pick. Returns {picks: [(k, seat, name, mine)], my: roster_value, seconds: [per my pick]}."""
         room = self.room
         sp = room.spec_of(contest)
         if not 1 <= int(seat) <= sp.lobby_size:
@@ -534,7 +540,7 @@ class Board:
                 rank = D.rank_candidates(sp, pool, picks, my, fld, np.random.default_rng(seed * 1000 + k), n_cand=int(st["candidates"]), rollouts=int(st["rollouts"]))
                 secs.append(time.time() - t0)
                 i = int(rank["cand"][0])
-                note = f"ev ${rank['ev'][0]:.2f}" + (f", next ${rank['ev'][1]:.2f} ({pool.meta[int(rank['cand'][1])]['name']})" if len(rank["cand"]) > 1 else "")
+                note = f"team ${rank['even'][0]:.2f}" + (f", next ${rank['even'][1]:.2f} ({pool.meta[int(rank['cand'][1])]['name']})" if len(rank["cand"]) > 1 else "")
             else:
                 i = D.pick_one(sp, pool, picks, s, fld.model, rng); note = ""
             picks.append(i)

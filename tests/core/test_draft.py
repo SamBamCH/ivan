@@ -115,7 +115,8 @@ def test_rank_puts_a_dominant_player_first_and_is_quick():
     assert time.time() - t0 < 5.0
     # the public has him 41st, so he comes back at pick 12: taking someone else first is worth more, and the board says so
     assert out["at"] == 0 and out["cand"][0] != 40 and out["gone_after"][40] < 0.2
-    assert (np.diff(out["ev"]) <= 1e-9).all() and out["gone_next"].max() == 0.0
+    assert (np.diff(out["even"]) <= 1e-9).all() and out["gone_next"].max() == 0.0 and out["pay"].shape == (pool.S.shape[0], len(out["cand"]))
+    assert np.allclose(out["pay"].mean(0), out["even"]) and (np.diff(D.rank_candidates(SPEC, pool, [], 0, fld, np.random.default_rng(6), by="ev")["ev"]) <= 1e-9).all()
     pool.public[40] = pool.public.max() + 5.0                          # the public wants him first too: he does not come back
     fld = D.build_field(SPEC, pool, CONTEST, np.random.default_rng(5), n_lobbies=300)
     out = D.rank_candidates(SPEC, pool, [], 0, fld, np.random.default_rng(6))
@@ -127,6 +128,34 @@ def test_rank_puts_a_dominant_player_first_and_is_quick():
     out = D.rank_candidates(SPEC, pool, picks, 0, fld, np.random.default_rng(7))
     assert out["at"] == 11 and not set(picks) & set(out["cand"].tolist())
     assert out["gone_next"][np.argsort(-pool.public)[3]] > 0.6
+
+
+def test_the_even_table_pays_the_same_prizes_with_the_top_sharing_theirs():
+    tiers = D.even_tiers(CONTEST)
+    n = round(CONTEST.entries * D.TOP_SHARE)
+    assert tiers[0][:2] == (1, n) and abs(sum((hi - lo + 1) * p for lo, hi, p in tiers) - CONTEST.prizes) < 1e-6
+    assert tiers[0][2] < CONTEST.tiers[0][2] and all(lo > n for lo, _, _ in tiers[1:])
+    pool = make_pool()
+    fld = D.build_field(SPEC, pool, CONTEST, np.random.default_rng(4), n_lobbies=300)
+    rosters, _ = D.simulate(SPEC, pool, [], 300, np.random.default_rng(4))
+    v = fld.value(D.team_scores(SPEC, pool, rosters.reshape(-1, 7)))
+    per = CONTEST.prizes / CONTEST.entries
+    assert abs(v["even"].mean() - per) / per < 0.1                                  # the same dollars over the field
+    assert v["even"].std() < v["ev"].std()                                          # spread over more teams: steadier per team
+    hi = np.full((pool.S.shape[0], 1), 1e6, dtype=np.float32)
+    assert fld.value(hi)["even"][0] <= tiers[0][2] + 1e-6 and np.allclose(fld.payout(hi, even=True)[:, 0], fld.value(hi)["even"][0], atol=1e-3)
+
+
+def test_my_later_picks_follow_the_order_given_and_fill_the_starting_seats_first():
+    pool = make_pool()
+    order = D.my_order(pool, [30, 20, 10], [1.0, 3.0, 2.0])
+    assert list(np.argsort(-order)[:3]) == [20, 10, 30] and np.argsort(-order)[3] == int(np.argsort(-pool.ours)[0])   # the candidates by value, then our mean
+    rosters, _ = D.simulate(SPEC, pool, [], 40, np.random.default_rng(3), my_seat=0, mine=order)
+    assert (rosters[:, 0, 0] == 20).all()                                           # my first pick: the order's first, not our mean's
+    mine = rosters[:, 0]
+    starts = D._Hall(SPEC, counted_only=True)
+    onehot = (pool.mask[mine[:, :SPEC.n_counted]][..., None] == np.arange(starts.n)).sum(1)
+    assert starts.fits(onehot).all()                                                # the first six fit the starting seats: the bench is the last pick
 
 
 def test_roster_value_of_a_partial_team():
