@@ -6,8 +6,11 @@ one slate with no salary cap. The drafted teams of every lobby then play one lar
 swap after the draft. The board ranks the players still available, during the draft, by what my finished
 team would be worth in that tournament, from the slate's own projection and score draws.
 
-Code: `src/ivan/core/draft.py` (the numerics, no sport and no I/O), `src/ivan/sports/nba/draft/` (`pool.py`,
-`contests.py`, `records.py`, `board.py`, `night.py`, `lists.py`, `fit.py`), the desk's Draft view `src/ivan/web/nba/draft.py`
+Code: `src/ivan/core/draft.py` (the numerics, no sport and no I/O), `src/ivan/core/drafts/` (the board every sport shares:
+`records.py`, `lists.py`, `contests.py`, `fit.py`, `board.py` the `Board`, `room.py` the `Room` a sport implements, `cli.py`
+the terminal commands), `src/ivan/sports/nba/draft/` (`pool.py` and `night.py` the NBA's pool, `room.py` its `Room`;
+`board.py`, `contests.py`, `records.py`, `lists.py`, `fit.py` are the shared ones bound to it, under the names this page
+uses), the desk's Draft view `src/ivan/web/nba/draft.py` on the shared `src/ivan/web/drafts.py`
 ([../web/nba-desk.md](../web/nba-desk.md)), the same from a terminal `scripts/nba/draft.py`. Tests:
 `tests/core/test_draft.py`, `tests/nba/test_nba_draft.py`.
 
@@ -18,7 +21,8 @@ the uncertainty it prints, not as a measured edge. What was measured when the fi
 [notes/battle_royale_field_2026-12-03.md](notes/battle_royale_field_2026-12-03.md).
 
 The engine (`core/draft.py`) knows no sport: a format (seats), a pool (players, their seats, the draws, the
-room's list) and a contest. Another sport's Battle Royale is a pool adapter on the same functions.
+room's list) and a contest. Another sport's Battle Royale is a `Room` (its pool, its paths, its contests) on the
+same board: the NFL's is [../nfl/battle-royale.md](../nfl/battle-royale.md).
 
 ## The format, and what is confirmed
 
@@ -283,4 +287,4 @@ Every command takes `--slate DG` (default: the terminal's pin `IVAN_SLATE`, else
 ## Not built
 
 Fetching the ADP and reading the picks off DraftKings (the csv is downloaded and uploaded, the picks are clicked in by hand), the
-contest's filled share read from DraftKings for `before`, an NFL pool adapter, a backtest of the ranking.
+contest's filled share read from DraftKings for `before`, a backtest of the ranking.

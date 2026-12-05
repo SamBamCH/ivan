@@ -596,13 +596,15 @@ The section loads after the board and its switches reload only the section; a jo
 shows what the job wrote. While the slate refreshes it says so and comes back with the page. `GET /exposures` is the
 same section (its address before the two tables were one).
 
-## Draft (view `draft`, `_nba_draft.html`, `ivan.web.nba.draft`)
+## Draft (view `draft`, `_draft.html`, `ivan.web.nba.draft` on `ivan.web.drafts`)
 
 The Battle Royale draft board ([../nba/battle-royale.md](../nba/battle-royale.md): the format, how a pick is
 valued, the pick model, what is unconfirmed). Not offered on a consumer desk. The board partial loads the section
 itself (`GET /draft`); nothing of the desk is built for it, each request opens its own session on the slate, and a
-draft action is not an edit for the autopilot. Every button is `ivan.sports.nba.draft.board`, the same functions as
-`scripts/nba/draft.py`:
+draft action is not an edit for the autopilot. The routes and the three templates (`_draft.html`, `_draft_board.html`,
+`_draft_exposure.html`) are shared with the NFL's Draft view (`ivan.web.drafts.install`; the sport's wording comes in as
+`draft.w`); the NBA adds the night block and `POST /draft/night`. Every button is `ivan.sports.nba.draft.board`, the same
+functions as `scripts/nba/draft.py`:
 
 | On the page | Route | Script |
 |---|---|---|
@@ -633,7 +635,7 @@ draft action is not an edit for the autopilot. Every button is `ivan.sports.nba.
   other finished teams and the bankroll). The Games and News forms are in it, and once a team of another draft is
   finished the **Covered already** lines: how often one of my teams is paid, and the players whose big nights my
   teams win in and do not (`core.draft.big_nights`; `draft.py board ID` prints the same).
-- **The table** (`_nba_draft_board.html`): the available players, the candidates first by **book $** (the finished
+- **The table** (`_draft_board.html`): the available players, the candidates first by **book $** (the finished
   team beside my other finished teams, in certain dollars on the bankroll: what exposure costs is in it) with
   **team $** beside it (the team's expected winnings when he is taken at my next pick; the order when no bankroll
   is known), **new $** (what that team is paid above what the best of my other finished teams tonight is already
@@ -652,7 +654,7 @@ draft action is not an edit for the autopilot. Every button is `ivan.sports.nba.
   filled cell puts the board in correction mode (amber banner, Cancel): the next player clicked, or typed in the not
   listed box, replaces that pick.
 - **My team**: seat by seat with the open ones, and its value once the seven are in.
-- **Tonight's drafts / Exposure** (`_nba_draft_exposure.html`): fees in, the expected winnings of the finished
+- **Tonight's drafts / Exposure** (`_draft_exposure.html`): fees in, the expected winnings of the finished
   teams, and per player the drafts, the fees and the expected winnings riding on him.
 
 A yellow line under the status says when a recorded team does not fit the configured seats (the slot

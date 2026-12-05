@@ -40,5 +40,26 @@
       "max_team_players": 3,
       "jitter": 0.05
     }
+  },
+  "battle_royale": {
+    "_note": "DraftKings Battle Royale (docs/nfl/battle-royale.md): a snake draft in a lobby, the teams enter one tournament. seats: the roster, narrow to wide (NOT confirmed against DraftKings' NFL rules: check the draft room's roster and correct it here before the first real draft). lobby_size: the teams in a draft whose contest names none (each draft is started with its own: the Draft view's teams box, draft.py new --teams N). worlds: the correlated draws of the slate a team is valued in (the contest sim's own sampler; drawn once per ingest, kept in data/nfl/drafts/<slate>/pool.npz). pool_size: the players on the board (the best by our mean or the public number, plus enough of each seat's positions for a lobby). tau: the other drafters' looseness off the room's list (P(take i) ~ list position ^ (-1/tau)) until scripts/nfl/draft.py fit has written data/nfl/models/draft_pick.json. bankroll_dollars: the book column's bankroll (null: from our results). rank_by: book | ev | new. big_night: the share of the worlds that is a player's big night (the covered column).",
+    "tau": 0.3,
+    "bankroll_dollars": null,
+    "rank_by": "book",
+    "big_night": 0.1,
+    "lobby_size": 6,
+    "seats": [
+      {"name": "QB", "count": 1, "positions": ["QB"]},
+      {"name": "RB", "count": 1, "positions": ["RB"]},
+      {"name": "WR", "count": 2, "positions": ["WR"]},
+      {"name": "TE", "count": 1, "positions": ["TE"]},
+      {"name": "FLEX", "count": 1, "positions": ["RB", "WR", "TE"]}
+    ],
+    "pool_size": 140,
+    "worlds": 1000,
+    "field_lobbies": 2000,
+    "rollouts": 48,
+    "candidates": 24,
+    "contest_match": "royale"
   }
 }

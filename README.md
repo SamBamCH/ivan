@@ -41,6 +41,7 @@ python scripts/nba/draft.py board 1                          # a Battle Royale d
 
 # NFL: the five steps (docs/nfl/pipeline.md), or the same five as buttons under http://127.0.0.1:8000/nfl/
 python scripts/nfl/ingest.py -p --update-odds true
+python scripts/nfl/draft.py board 1                          # a Battle Royale draft's board on the working slate (docs/nfl/battle-royale.md)
 python scripts/nfl/get_contest_ids.py && python scripts/nfl/get_payouts.py
 python scripts/nfl/generate_lineups.py 10000 8
 python scripts/nfl/sim.py

@@ -11,6 +11,7 @@
 | `field.ownership_calibration` {`enabled`, `iterations` 30, `damping` .7, `max_ratio` 4, `min_target_pct` .05} | rake the sampler's lineup weights to the projected ownership |
 | `randomness` .5 | the generator's spread |
 | `classic.lineup_generation` {`n_samples`, `n_jobs`, `salary_cap` 50000, `min_salary` 49500, `max_off_vs_dst`, `min_qb_wrte_stack`, `min_qb_skill_stack`, `min_qb_bringback`, `max_team_players` 3, `jitter` .05} | classic solver rules |
+| `battle_royale` {`seats`, `lobby_size` 6, `worlds` 1000, `pool_size` 140, `field_lobbies` 2000, `rollouts` 48, `candidates` 24, `tau` .3, `rank_by` book, `big_night` .1, `bankroll_dollars`, `contest_match`} | the draft board ([battle-royale.md](battle-royale.md)); the seats are not confirmed against DraftKings |
 | read by code, absent from the file (defaults apply) | `sim.method` (montecarlo), `showdown.lineup_generation.*`, `solver.*` (`glpk_path`, `keep_files`, `msg`), `database_url` |
 
 `config/replay/nfl.json`: the contest menu for replays (`contests`: name regex → entries, capped at the
@@ -39,7 +40,9 @@ data/nfl/
 ├── input/entries.csv, input/web/   the entries file; web uploads + weights.json
 ├── raw/{dk,odds}/, index.jsonl     every payload as received
 ├── derived/contests/<id>/          lineups.parquet, scores.npy from settle
-├── models/                         classic_*.pkl, dst_odds_params.json, dupe_model_v2.json, ownership_calibration.json, ownership_model.pkl, sd_calibration.json, manifest.json; asof/<cutoff>/; archive/ (legacy marginals only)
+├── drafts/<slate>/                 Battle Royale drafts of one slate: <n>.json a draft, draft_list.json the room's list (ADP), pool.npz the slate's players and worlds as last drawn (battle-royale.md)
+├── draft_contests.json             the contests drafts were started in, for the Draft view's picker
+├── models/                         classic_*.pkl, dst_odds_params.json, dupe_model_v2.json, ownership_calibration.json, ownership_model.pkl, sd_calibration.json, draft_pick.json (the draft pick model's tau, once fitted), manifest.json; asof/<cutoff>/; archive/ (legacy marginals only)
 ├── output/
 │   ├── chosen_entries.*            CLI choose runs (web: output/web/chosen.*)
 │   ├── projections/, sim/<stamp>/  the ingest's and the sim's artifacts

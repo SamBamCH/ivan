@@ -23,9 +23,9 @@ from ivan.core import draft as D
 from ivan.core.drafts.board import Board
 from ivan.core.drafts.room import Room
 from ivan.sports.nfl.draft import pool as P
-from ivan.sports.nfl.paths import MODELS_DIR, NFL_DATA_DIR
+from ivan.sports.nfl.paths import MODELS_DIR
 
-_POS = re.compile(r"(?:QB|RB|WR|TE|K|DST|DEF|D/ST|FLEX|SFLEX)(?:/(?:QB|RB|WR|TE))*")
+_POS = re.compile(r"(?:QB|RB|WR|TE|K|DST|DEF|D/ST|FLEX|SFLEX)(?:/(?:QB|RB|WR|TE|FLEX|SFLEX))*")
 TEAMS = frozenset("ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX JAC KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS WSH".split())
 QUESTIONABLE = ("Q", "D")
 _ENGINE = None                         # the NFL database, opened on first use
@@ -49,7 +49,7 @@ class NFLRoom(Room):
         return P.slate_dir(slate) / "draft_list.json"
 
     def saved_path(self) -> Path:
-        return NFL_DATA_DIR / "draft_contests.json"
+        return P.DRAFTS_DIR.parent / "draft_contests.json"
 
     def tau_path(self) -> Path:
         return MODELS_DIR / "draft_pick.json"

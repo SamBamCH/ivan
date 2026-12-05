@@ -15,7 +15,7 @@ sign in with the site's password. The Cloudflare tunnel (`nba.prattflix.com`) re
 
 `/nfl/` lists the days with slates, `/nfl/<day>/` opens the day's main slate (the working one, else its only one;
 `?pick` lists the day's slates, as does a day with several and none working), `/nfl/<day>/<key>/` one slate with the view
-dropdown: **desk**, **sim report**, **choose**, **exposures**, **backtest**.
+dropdown: **desk**, **draft** (the laptop only), **sim report**, **choose**, **exposures**, **backtest**.
 
 - The **working slate** (the one in the database's working tables, marked *loaded*) opens on the desk. The flat addresses
   (`/nfl/desk`, `/nfl/contests`, ...) are the same pages for the working slate; `/nfl/pipeline` redirects to the desk.
@@ -106,6 +106,29 @@ or "locked") and its mode.
    sortable: team, opponent, position, depth slot, salary, projection, sd, p10/p50/p90, value per $1000, ownership,
    status, where the volume came from. **show ≥ N fpts** hides the rows below N here and in the game card (remembered in
    this browser). **CSV** = `/players.csv`.
+
+## Draft (`?view=draft`)
+
+The Battle Royale draft board of the slate ([../nfl/battle-royale.md](../nfl/battle-royale.md)): `ivan.web.nfl.draft` on the
+shared `ivan.web.drafts` (the same routes and templates as the NBA desk's Draft view: `_draft.html`, `_draft_board.html`,
+`_draft_exposure.html`), in the page `nfl_draft.html`. Not offered on a consumer (the server). The section loads itself
+(`GET /nfl/<day>/<key>/draft`) and each action swaps its own part; the first load after an ingest draws the slate's
+worlds (a few seconds). A slate that is not the working one opens on the pool kept with its drafts. Every button is
+`ivan.sports.nfl.draft.room.BOARD`, the same functions as `scripts/nfl/draft.py` (routes under `/nfl/<day>/<key>`):
+
+| On the page | Route | Script |
+|---|---|---|
+| **Start draft** (seat, teams, a saved contest, a contest id, or entries, fee and payouts typed) | `POST /draft/new` | `draft.py new --seat N [--contest ID \| --saved KEY \| --entries N --fee F --payouts "..."] [--teams N]` |
+| **forget** beside the saved-contest picker | `POST /draft/saved/forget` | `draft.py saved --forget KEY` |
+| **Find contests in the lobby** | `POST /draft/contests` | `draft.py contests --fetch` |
+| a click on a player's row (he goes to the seat on the clock); the not-listed box | `POST /draft/<id>/pick` | `draft.py pick ID "name" [--outside]` |
+| a click on a recorded pick, then on the right player | `GET /draft/<id>/board?fix=K`, `POST /draft/<id>/pick` with `at=K` | `draft.py pick ID "name" --at K` |
+| **Undo** | `POST /draft/<id>/undo` | `draft.py undo ID` |
+| the ✕ beside a draft | `POST /draft/<id>/delete` | `draft.py delete ID` |
+| **The room's list (ADP)**: upload the csv or paste; empty clears | `POST /draft/list` | `draft.py adp FILE`, `draft.py adp --clear` |
+| the games checkboxes of a draft | `POST /draft/<id>/games` | `draft.py games ID KEYS` |
+| the news row (share drafted before, a player's place now) | `POST /draft/<id>/news` | `draft.py news ID --before S --move PLAYER=POSITION` |
+| the board; the drafts and exposure table (read again after every pick) | `GET /draft/<id>/board`, `GET /draft/exposure` | `draft.py board ID`, `draft.py exposure`, `draft.py list` |
 
 ## Pages
 

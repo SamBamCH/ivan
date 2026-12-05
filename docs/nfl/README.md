@@ -15,6 +15,7 @@ UI in `src/ivan/web/` ([../web/nfl-app.md](../web/nfl-app.md)).
 | [chooser.md](chooser.md) | greedy, portfolio and slate; the shrinkage; honest ROI by cross-fit; comparing choosers on a slate. |
 | [backtest-and-validation.md](backtest-and-validation.md) | Replay, repeats, as-of models, the Backtest hub and the per-slate builds page, what retention keeps and lets go, validation per component, the models scoreboard, settle, the money (what our entries made) and the after-tax report. |
 | [overnight.md](overnight.md) | The nightly timer, the manual overnight reset, settle, the scrapes, model builds, the sync to the server. |
+| [battle-royale.md](battle-royale.md) | The Battle Royale draft board: the pool from the working slate's draws, what is unconfirmed about the format, the commands. |
 | [data.md](data.md) | Config keys, tables, the data directory, the models directory. |
 | [notes/](notes/) | Dated plans and findings: the slate chooser plan, the slate book built for NFL and NBA (2026-11-05), the dupe backtest, the ROI estimate the chooser ranks on (2026-11-29). |
 

@@ -1,0 +1,179 @@
+"""The NFL Battle Royale draft board on a small working slate (ivan.sports.nfl.draft over the shared ivan.core.drafts): the
+pool out of the working tables and the sim's draw (stubbed here), kept per slate; a draft through new / pick / undo; the
+board's state, the exposure, the list, the games; the shared template in the NFL's words."""
+from datetime import datetime
+
+import numpy as np
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from ivan.core import archive
+from ivan.core import draft as D
+from ivan.core.drafts import contests as C
+from ivan.core.drafts import fit as F
+from ivan.core.drafts import records as R
+from ivan.sports.nfl import correlated_samples as CS
+from ivan.sports.nfl.draft import pool as P
+from ivan.sports.nfl.draft import room as RM
+from ivan.sports.nfl.models import NFLBase, NFLPlayer
+
+KEY = "990077"
+LOCK = datetime(2026, 12, 6, 13, 0)
+GAMES = [("AAA", "BBB"), ("CCC", "DDD")]
+ROSTER = [("QB", 20.0, 7000), ("QB", 12.0, 5200), ("RB", 19.0, 8000), ("RB", 13.0, 6000), ("RB", 8.0, 4800), ("WR", 18.0, 7800), ("WR", 14.0, 6500),
+          ("WR", 11.0, 5500), ("WR", 7.0, 4200), ("WR", 4.0, 3300), ("TE", 11.0, 5000), ("TE", 5.0, 3000), ("DST", 7.0, 3000)]
+PAYOUTS = "1:500, 2:200, 3-5:50, 6-40:10"
+BOARD, ROOM = RM.BOARD, RM.ROOM
+
+
+@pytest.fixture
+def slate(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'nfl.sqlite'}", future=True)
+    NFLBase.metadata.create_all(engine)
+    archive.ensure_tables(engine)
+    session = sessionmaker(bind=engine)()
+    pid = 0
+    for a, b in GAMES:
+        for team, opp in ((a, b), (b, a)):
+            for j, (pos, mean, sal) in enumerate(ROSTER):
+                pid += 1
+                bump = 1.0 if team in ("AAA", "CCC") else -1.0
+                session.add(NFLPlayer(id=pid, roster_slot_id=70, name=f"{team.lower()} {pos.lower()}{j}", team=team, opponent=opp, position=pos, slot_label=pos,
+                                      gametime=LOCK, salary=sal, status="Q" if (team == "AAA" and j == 5) else "None", fpts_mean=mean + bump,
+                                      fpts_dist_name="norm", fpts_dist_params=[mean + bump, 6.0]))
+    session.add(NFLPlayer(id=900, roster_slot_id=P.CPT_SLOT, name="aaa qb0", team="AAA", opponent="BBB", position="QB", slot_label="CPT", gametime=LOCK, salary=10500,
+                          fpts_mean=31.0, fpts_dist_params=[31.0, 9.0]))       # a showdown's captain row: not a player of the draft
+    session.commit()
+    archive.archive_slate(session, sport="nfl", slate_key=KEY, lock=LOCK, mode="classic", source="ingest", players=[], odds=[], game_lines=[])
+    draws = {"n": 0}
+
+    def fake(sess, n_samples=1000, seed=None, **kw):
+        draws["n"] += 1
+        rng = np.random.default_rng(seed)
+        return {int(p.id): (float(p.fpts_mean) + rng.normal(0, 6.0, n_samples)).astype(np.float32) for p in sess.query(NFLPlayer).all()}
+
+    monkeypatch.setattr(CS, "generate_correlated_samples_gaussian", fake)
+    monkeypatch.setattr(P, "DRAFTS_DIR", tmp_path / "drafts")
+    monkeypatch.setattr(RM, "MODELS_DIR", tmp_path / "models")
+    monkeypatch.setattr(RM, "_ENGINE", engine)
+    monkeypatch.setattr(ROOM, "settings", lambda: {**P.DEFAULT, "field_lobbies": 60, "rollouts": 8, "candidates": 10, "worlds": 300, "pool_size": 40})
+    monkeypatch.setattr(ROOM, "bankroll", lambda: dict(bankroll=400.0, source="test"))
+    monkeypatch.setattr(ROOM, "model", lambda: D.PickModel(tau=0.3))
+    P._MEM.clear(); BOARD.fields.clear()
+    session.draws = draws
+    yield session
+    session.close()
+
+
+def test_the_pool_is_the_working_slates_players_in_the_sims_draw_kept_per_slate(slate):
+    assert RM.slate_key(slate) == KEY and RM.slate_key(slate, "123") == "123"
+    pool = ROOM.load_pool(slate, KEY)
+    n = len(pool)
+    assert pool.S.shape == (300, n) and 40 <= n <= 48 and "aaa qb0" in pool.names and len(set(pool.names)) == n                 # the captain row is no second player
+    assert not any(m["position"] == "DST" for m in pool.meta)                                                    # no seat of the format takes a DST
+    i = pool.index()["aaa rb2"]
+    sp = ROOM.spec()
+    assert pool.meta[i]["team"] == "AAA" and pool.mask[i] == sp.mask(["RB"]) and bin(int(pool.mask[i])).count("1") == 2 and abs(pool.ours[i] - 20.0) < 1.5
+    assert (pool.public >= 0).all() and pool.public[pool.index()["aaa rb2"]] > pool.public[pool.index()["aaa rb4"]]   # the salary's line
+    assert slate.draws["n"] == 1 and P.snapshot_path(KEY).exists()
+    ROOM.load_pool(slate, KEY); P._MEM.clear(); again = ROOM.load_pool(slate, KEY)                               # memory, then the file: no new draw
+    assert slate.draws["n"] == 1 and again.names == pool.names and np.allclose(again.S, pool.S)
+    slate.query(NFLPlayer).filter(NFLPlayer.id == 3).one().fpts_mean = 25.0; slate.commit()                      # a projection moved: drawn again
+    assert abs(ROOM.load_pool(slate, KEY).ours[ROOM.load_pool(slate, KEY).index()["aaa rb2"]] - 25.0) < 1.5 and slate.draws["n"] == 2
+    info = ROOM.pool_info(KEY, pool)
+    assert info["games"] == ["AAA-BBB", "CCC-DDD"] and info["worlds"] == 300 and info["projected_at"] is not None and info["list"] is None
+    # the working tables move on to another slate: this one's pool is the file as it was left
+    slate.query(NFLPlayer).delete(); slate.commit()
+    kept = ROOM.load_pool(slate, KEY)
+    assert len(kept) == n and slate.draws["n"] == 2 and len(ROOM.load_pool(slate, "no-such-slate")) == 0
+    assert ROOM.slates() == [KEY]
+
+
+def test_every_narrow_seat_can_be_filled_by_a_whole_lobby(slate):
+    sp = ROOM.spec(lobby=6)
+    pool = P.load_pool(slate, KEY, sp, {**P.DEFAULT, "worlds": 300, "pool_size": 12})
+    by = {}
+    for m in pool.meta:
+        by[m["position"]] = by.get(m["position"], 0) + 1
+    assert by["QB"] == 8 and by["TE"] == 8 and len(pool) > 12              # all eight of each: fewer than the nine a lobby of 6 is kept (1.5 a seat)
+    rosters, taken = D.simulate(sp, pool, [], 20, np.random.default_rng(0), model=D.PickModel(tau=0.3))
+    assert (rosters >= 0).mean() > 0.95                                   # a hole only where the eight tight ends of the fixture ran out (some went to FLEX)
+
+
+def test_a_draft_through_new_pick_undo_and_its_board(slate):
+    rec = BOARD.new(slate, KEY, 2, C.by_hand(4704, 5, PAYOUTS, name="NFL Battle Royale $5"))
+    assert rec["id"] == 1 and rec["slate"] == KEY and rec["contest"]["lobby"] == 6 and R.ids(ROOM.drafts_dir(KEY)) == [1]
+    assert [r["name"] for r in C.saved(ROOM)] == ["NFL Battle Royale $5"] and ROOM.saved_path().parent == P.DRAFTS_DIR.parent
+    st = BOARD.state(slate, KEY, rec)
+    assert st["n_picks"] == 36 and st["on_clock"] == 1 and not st["mine"] and st["my_next"] == 1 and len(st["rows"]) >= 40
+    assert [s["name"] for s in st["seats"]] == ["QB", "RB", "WR", "TE", "FLEX"] and len(st["my_seats"]) == 6
+    assert all(r["p_on"] == 1.0 for r in st["rows"]) and any("questionable" in w and "aaa wr5" in w for w in st["warn"]) and any("no list on file" in w for w in st["warn"])
+    with pytest.raises(ValueError):
+        BOARD.pick(slate, KEY, 1, "nobody at all")
+    rec = BOARD.pick(slate, KEY, 1, "aaa rb2")
+    rec = BOARD.pick(slate, KEY, 1, st["rows"][0]["key"] if st["rows"][0]["key"] != "aaa rb2" else st["rows"][1]["key"])
+    assert [p["seat"] for p in rec["picks"]] == [1, 2] and "1" in rec["boards"] and rec["list_source"] == "public number"
+    with pytest.raises(ValueError):
+        BOARD.pick(slate, KEY, 1, "aaa rb2")                              # taken
+    rec = BOARD.pick(slate, KEY, 1, "aaa dst12")                          # known to the slate, not in the pool: recorded, nobody's candidate
+    st = BOARD.state(slate, KEY, rec)
+    assert st["k"] == 3 and any("not in the pool" in w for w in st["warn"]) and st["my"]["n"] == 1
+    assert len(BOARD.undo(KEY, 1)["picks"]) == 2
+    while len(BOARD.record(KEY, 1)["picks"]) < 36:                        # the whole draft: every seat takes its best legal player
+        r = BOARD.record(KEY, 1)
+        sp = ROOM.spec_of(r["contest"])
+        pool = BOARD.pool_of(slate, KEY, r, sp)
+        picks = [pool.index()[p["player"]] for p in r["picks"]]
+        ok = D.legal(sp, pool, picks, sp.seat_of_pick(len(picks)))
+        BOARD.pick(slate, KEY, 1, pool.names[int(np.where(ok)[0][0])])
+    st = BOARD.state(slate, KEY, BOARD.record(KEY, 1))
+    assert st["over"] and st["my"]["full"] and st["my"]["n"] == 6 and all(t["fits"] for t in st["teams"])
+    assert sorted(s["player"]["pos"] for s in st["my_seats"] if s["seat"] in ("QB", "TE")) == ["QB", "TE"]
+    ex = BOARD.exposure(slate, KEY)
+    assert ex["n_drafts"] == 1 and ex["valued"] == 1 and ex["fees"] == 5.0 and len(ex["players"]) == 6 and ex["ev"] > 0
+    two = BOARD.new(slate, KEY, 1, C.by_hand(4704, 5, PAYOUTS, name="NFL Battle Royale $5"))
+    st2 = BOARD.state(slate, KEY, two)                                    # a second draft beside the finished one: the book and the coverage
+    assert st2["mine"] and st2["cover"]["n"] == 1 and st2["book"]["n"] == 1 and st2["rank_by"] == "book" and any(r["held"] == 1 for r in st2["rows"])
+    out = F.fit(ROOM, write=False, log=lambda m: None)                    # 30 picks of the others in one draft: too few to move tau
+    assert out["fitted"] is False and out["picks"] == 30 and ROOM.tau_path().name == "draft_pick.json"
+
+
+def test_the_list_the_games_and_the_news(slate):
+    rec = BOARD.new(slate, KEY, 1, C.by_hand(900, 5, PAYOUTS))
+    out = BOARD.set_list(KEY, "Ccc Rb2  RB  DET  1.5\nAaa Qb0 QB KC 2.5\nAaa Wr5 WR/FLEX SF Q 4\nBbb Te10 TE 3.0\n")
+    assert out["n"] == 4 and ROOM.list_drop("WR/FLEX") and ROOM.list_drop("DST") and ROOM.list_drop("KC") and not ROOM.list_drop("Brown")
+    pool = ROOM.load_pool(slate, KEY)
+    idx = pool.index()
+    assert pool.pos[idx["ccc rb2"]] == 1.5 and pool.pos[idx["aaa wr5"]] == 4.0 and pool.pos[idx["bbb te10"]] == 3.0 and (np.sort(pool.pos)[4:] >= 5.0).all()
+    assert ROOM.pool_info(KEY, pool)["list"]["matched"] == 4
+    csv = "Rank,Name,Position,Team,ADP\n1,Aaa Rb2,RB,DET,1.1\n2,Ccc Qb0,QB,KC,2.0\n"
+    assert BOARD.set_list(KEY, csv, source="DkPreDraftRankings.csv")["columns"]["adp_name"] == "adp"
+    assert [g["key"] for g in BOARD.games(slate, KEY)] == ["AAA-BBB", "CCC-DDD"]
+    rec = BOARD.set_games(slate, KEY, rec["id"], ["CCC-DDD"])
+    st = BOARD.state(slate, KEY, rec)
+    assert rec["games"] == ["CCC-DDD"] and {r["team"] for r in st["rows"]} == {"CCC", "DDD"} and [g["on"] for g in st["games"]] == [False, True]
+    with pytest.raises(ValueError):
+        BOARD.set_games(slate, KEY, rec["id"], ["XXX-YYY"])
+    rec = BOARD.set_news(slate, KEY, rec["id"], before=0.5, moves={"ccc qb0": "out"})
+    st = BOARD.state(slate, KEY, rec)
+    assert st["before_used"] == 0.5 and next(r for r in st["rows"] if r["key"] == "ccc qb0")["now"] is None
+    assert BOARD.set_list(KEY, "")["cleared"] and ROOM.pool_info(KEY, ROOM.load_pool(slate, KEY))["list"] is None
+
+
+def test_the_shared_template_renders_the_board_in_the_nfls_words(slate):
+    from pathlib import Path
+    from jinja2 import Environment, FileSystemLoader
+    import ivan.web as web
+    from ivan.web import drafts
+    rec = BOARD.new(slate, KEY, 1, C.by_hand(4704, 5, PAYOUTS))
+    st = BOARD.state(slate, KEY, rec)
+    w = drafts.words(BOARD, pub="what his salary says")
+    assert w["script"] == "scripts/nfl/draft.py" and not w["plays"]
+    env = Environment(loader=FileSystemLoader(Path(web.__file__).parent / "templates"), autoescape=True)
+    html = env.get_template("_draft_board.html").render(root="/nfl/2026-12-06/990077", draft=dict(st=st, error=None, drafts=[1], open_id=1, w=w))
+    assert "MY PICK" in html and html.count('hx-post="/nfl/2026-12-06/990077/draft/1/pick"') == len(st["rows"]) + 1
+    assert "scripts/nfl/draft.py undo" not in html and "scripts/nfl/draft.py games 1 KEYS" in html and "scripts/nba" not in html
+    assert ">plays</th>" not in html and "what his salary says" in html and html.count('<span class="pn">') == 36
+    sec = env.get_template("_draft.html").render(root="/r", draft=drafts.draft_ctx(BOARD, KEY, w=w)["draft"])
+    assert "scripts/nfl/draft.py new --teams N" in sec and "Tonight" not in sec and "Load every game tonight" not in sec and "NFL Battle Royale $20" in sec
