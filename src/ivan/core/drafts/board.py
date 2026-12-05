@@ -160,8 +160,8 @@ class Board:
             if seat == int(rec["seat"]) - 1:                          # my pick: keep what the board said
                 try:
                     st = self.state(session, slate, rec, pool=pool)
-                    rec.setdefault("boards", {})[str(k)] = [dict(player=r["key"], ev=r["ev"], gap=r["gap"], gone_after=r["gone_after"])
-                                                            for r in st["rows"] if r["ev"] is not None][:BOARD_KEEP]
+                    rec.setdefault("boards", {})[str(k)] = [dict(player=r["key"], ev=r["ev"], gap=r["gap"], gone_after=r["gone_after"], lst=r["lst"])
+                                                            for r in sorted((r for r in st["rows"] if r["ev"] is not None), key=lambda r: -r[st["value_by"]])][:BOARD_KEEP]
                 except Exception:   # noqa: BLE001 - the pick is recorded whatever the board could say
                     pass
             rec["picks"].append(dict(k=k, seat=seat + 1, player=key, name=shown, at=datetime.now().isoformat(timespec="seconds")))
@@ -303,8 +303,9 @@ class Board:
         The draft as the board shows it:
             draft, contest, seat (1-based), k (picks made), n_picks, round, over, on_clock (1-based seat or None), mine (I am on it),
             my_next (the pick I am valuing, 0-based; None when my team is full), picks_until (picks before it),
-            rows     the available players, the board's order: candidates by rank_by (book, ev or new), then the rest by our
-                     mean. key, name, team, opp, pos, status, pub_source, ours, pub, lst (his place on the room's list),
+            rows     the available players in the order of rank_by: "list" (the default) as the room's list has them, else
+                     the candidates by that value (book, ev or new) and the rest by our mean. best marks the candidate with
+                     the highest value (value_by: book, ev or new), wherever he is in the table. key, name, team, opp, pos, status, pub_source, ours, pub, lst (his place on the room's list),
                      now (his place for the pods still to draft, when the news moved it; None: off it), adp (the mean pick in
                      the simulated pods), drafted (the share of pods he goes in), own (the share of the contest's teams that
                      hold him: drafted / the teams of a pod), p_on (the share of the worlds he plays in: Room.plays), on_mean
@@ -443,9 +444,10 @@ class Board:
                 book_val = D.book_value(rank["pay"][:len(bk["pay"])], bk["pay_even"], bk["fees"], float(contest.fee), bank["bankroll"])
         out["my_next"] = rank["at"]
         out["picks_until"] = None if rank["at"] is None else rank["at"] - k
-        want = str(st.get("rank_by") or "book")
-        by = "new" if (want == "new" and bk["n"]) else "book" if (book_val is not None and want in ("book", "new")) else "ev"   # no finished team: nothing is covered yet
-        out["rank_by"] = by
+        want = str(st.get("rank_by") or "list")
+        by = "new" if (want == "new" and bk["n"]) else "book" if (book_val is not None and want in ("book", "new", "list")) else "ev"   # no finished team: nothing is covered yet
+        out["rank_by"] = "list" if want == "list" else by             # the table's order: the room's list, or the value
+        out["value_by"] = by                                          # the value the best row is marked by
         cand = {int(c): j for j, c in enumerate(rank["cand"])}
         taken = set(i for i in picks if i >= 0)
         can = D.legal(sp, pool, picks, my) if rank["at"] is not None else np.zeros(len(pool), dtype=bool)
@@ -469,7 +471,15 @@ class Board:
                              ev=val("even"), real=val("ev"), gap=gap, gap_se=se, close=bool(j is not None and gap is not None and abs(gap) <= 2.0 * (se or 0.0) + 1e-9),
                              cash=val("cash"), top=val("top"), first=val("first"), mean=val("mean"),
                              gone_next=float(rank["gone_next"][i]), gone_after=float(rank["gone_after"][i]), legal=bool(can[i]), stack=_game(m) in my_games))
-        rows.sort(key=lambda r: (0, -r[by]) if r["ev"] is not None else (1, -r["ours"]))
+        valued = [r for r in rows if r["ev"] is not None]
+        for r in rows:
+            r["best"] = False
+        if valued:
+            max(valued, key=lambda r: r[by])["best"] = True
+        if out["rank_by"] == "list":                                  # as the room shows them: who goes when, the values read across
+            rows.sort(key=lambda r: (r["now"] if r["now"] is not None else np.inf, -r["ours"]))
+        else:
+            rows.sort(key=lambda r: (0, -r[by]) if r["ev"] is not None else (1, -r["ours"]))
         out["rows"] = rows
         out["seconds"] = round(time.time() - t0, 2)
         return out

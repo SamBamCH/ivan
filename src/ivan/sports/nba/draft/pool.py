@@ -36,7 +36,7 @@ DEFAULT = {
     "pool_size": 120, "field_lobbies": 2000, "rollouts": 48, "candidates": 24, "contest_match": "royale",
     "tau": 0.3,                       # the pick model's looseness until draft/fit.py has written data/nba/models/draft_pick.json
     "bankroll_dollars": None,         # the book column's bankroll; None: read from our results (ivan.core.bankroll)
-    "rank_by": "book",                # book, ev, or new (the dollars a team adds in worlds my finished teams do not already win)
+    "rank_by": "list",                # the table's order: list (the room's list: who goes when), or a value: book, ev, or new
     "big_night": 0.1,                 # a player's big nights: this share of the worlds, the ones he scores most in (the board's covered column)
     "questionable": ["Q", "D", "GTD", "DTD"],
 }

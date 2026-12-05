@@ -133,7 +133,7 @@ def test_a_draft_through_new_pick_undo_and_its_board(slate):
     assert ex["n_drafts"] == 1 and ex["valued"] == 1 and ex["fees"] == 5.0 and len(ex["players"]) == 7 and ex["ev"] > 0
     two = BOARD.new(slate, KEY, 1, C.with_lobby(ROOM, C.by_hand(4704, 5, PAYOUTS, name="NFL Battle Royale $5"), 4))
     st2 = BOARD.state(slate, KEY, two)                                    # a second draft beside the finished one: the book and the coverage
-    assert st2["mine"] and st2["cover"]["n"] == 1 and st2["book"]["n"] == 1 and st2["rank_by"] == "book" and any(r["held"] == 1 for r in st2["rows"])
+    assert st2["mine"] and st2["cover"]["n"] == 1 and st2["book"]["n"] == 1 and st2["rank_by"] == "list" and st2["value_by"] == "book" and any(r["held"] == 1 for r in st2["rows"])
     out = F.fit(ROOM, write=False, log=lambda m: None)                    # 30 picks of the others in one draft: too few to move tau
     assert out["fitted"] is False and out["picks"] == 21 and ROOM.tau_path().name == "draft_pick.json"
 

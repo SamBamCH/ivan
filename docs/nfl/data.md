@@ -11,7 +11,7 @@
 | `field.ownership_calibration` {`enabled`, `iterations` 30, `damping` .7, `max_ratio` 4, `min_target_pct` .05} | rake the sampler's lineup weights to the projected ownership |
 | `randomness` .5 | the generator's spread |
 | `classic.lineup_generation` {`n_samples`, `n_jobs`, `salary_cap` 50000, `min_salary` 49500, `max_off_vs_dst`, `min_qb_wrte_stack`, `min_qb_skill_stack`, `min_qb_bringback`, `max_team_players` 3, `jitter` .05} | classic solver rules |
-| `battle_royale` {`seats`, `lobby_size` 6, `worlds` 1000, `pool_size` 140, `field_lobbies` 2000, `rollouts` 48, `candidates` 24, `tau` .3, `rank_by` book, `big_night` .1, `bankroll_dollars`, `contest_match`} | the draft board ([battle-royale.md](battle-royale.md)); the seats are DraftKings' Snake rules; FLEX and bench eligibility and the lobby size are not confirmed |
+| `battle_royale` {`seats`, `lobby_size` 6, `worlds` 1000, `pool_size` 140, `field_lobbies` 2000, `rollouts` 48, `candidates` 24, `tau` .3, `rank_by` list, `big_night` .1, `bankroll_dollars`, `contest_match`} | the draft board ([battle-royale.md](battle-royale.md)); the seats are DraftKings' NFL Battle Royale rules; the lobby size is not confirmed |
 | read by code, absent from the file (defaults apply) | `sim.method` (montecarlo), `showdown.lineup_generation.*`, `solver.*` (`glpk_path`, `keep_files`, `msg`), `database_url` |
 
 `config/replay/nfl.json`: the contest menu for replays (`contests`: name regex → entries, capped at the

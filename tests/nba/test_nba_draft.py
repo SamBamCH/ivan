@@ -91,8 +91,10 @@ def test_a_draft_through_new_pick_undo_and_its_board(slate):
     st = B.state(slate, DG, R.load(DG, 1))
     assert st["mine"] and st["on_clock"] == 2 and all(r["key"] != "aaa player0" for r in st["rows"])
     ev = [r["ev"] for r in st["rows"] if r["ev"] is not None]
-    assert len(ev) >= 10 and ev == sorted(ev, reverse=True) and st["rows"][0]["gap"] == 0.0
-    best = st["rows"][0]["key"]
+    lst = [r["lst"] for r in st["rows"]]
+    top = [r for r in st["rows"] if r["best"]]
+    assert len(ev) >= 10 and st["rank_by"] == "list" and lst == sorted(lst) and len(top) == 1 and top[0][st["value_by"]] == max(r[st["value_by"]] for r in st["rows"] if r["ev"] is not None)
+    best = top[0]["key"]
     rec = B.pick(slate, DG, 1, best)                                   # mine: the board is kept in the record
     assert rec["picks"][1]["seat"] == 2 and rec["boards"]["1"][0]["player"] == best
     rec = B.pick(slate, DG, 1, "aaa player3")                          # ruled out, not in the pool: recorded all the same
@@ -272,12 +274,12 @@ def test_the_board_carries_ownership_the_play_chance_the_book_and_the_coverage(s
         B.pick(slate, DG, one["id"], names[k])
     two = B.new(slate, DG, 1, c)
     st = B.state(slate, DG, R.load(DG, two["id"]))
-    assert st["book"]["n"] == 1 and st["book"]["fees"] == 5.0 and st["book"]["bankroll"] == 400.0 and st["rank_by"] == "book"
+    assert st["book"]["n"] == 1 and st["book"]["fees"] == 5.0 and st["book"]["bankroll"] == 400.0 and st["rank_by"] == "list" and st["value_by"] == "book"
     cand = [r for r in st["rows"] if r["ev"] is not None]
     assert all(r["book"] is not None and r["book"] <= r["ev"] + 1e-6 for r in cand)          # risk only takes away
     # coverage: my finished team paid in this draft's worlds; a candidate's new $ is what it wins above that team, world by world
     assert all(0.0 <= r["new"] <= r["ev"] + 1e-9 for r in cand) and any(r["new"] < r["ev"] - 1e-6 for r in cand)
-    assert [r["book"] for r in cand] == sorted((r["book"] for r in cand), reverse=True)      # the board's order
+    assert [r["lst"] for r in st["rows"]] == sorted(r["lst"] for r in st["rows"]) and max(cand, key=lambda r: r["book"])["best"]   # the room's order, the best book $ marked
     mine = {p["player"] for p in R.load(DG, one["id"])["picks"] if p["seat"] == 1}
     row = {r["key"]: r for r in st["rows"]}
     assert all(row[k]["held"] == 1 for k in mine) and sum(r["held"] for r in st["rows"]) == 7
@@ -288,7 +290,7 @@ def test_the_board_carries_ownership_the_play_chance_the_book_and_the_coverage(s
     by_new = [r["new"] for r in B.state(slate, DG, R.load(DG, two["id"]))["rows"] if r["ev"] is not None]
     assert by_new == sorted(by_new, reverse=True)
     solo = B.state(slate, DG, dict(R.load(DG, one["id"]), picks=[]))   # the first draft at its start: the second holds no finished team
-    assert solo["cover"] is None and solo["rank_by"] == "book" and all(r["covered"] is None and abs(r["new"] - r["ev"]) < 1e-3 for r in solo["rows"] if r["ev"] is not None)
+    assert solo["cover"] is None and solo["value_by"] == "book" and all(r["covered"] is None and abs(r["new"] - r["ev"]) < 1e-3 for r in solo["rows"] if r["ev"] is not None)
     assert all(0.0 <= r["own"] <= 1 / 6 + 1e-9 and r["p_on"] > 0.9 for r in st["rows"])
     kept = R.load(DG, one["id"])
     assert kept["list_source"] == "public number" and len(kept["list"]) == 47

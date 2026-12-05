@@ -15,10 +15,13 @@ Tests: `tests/nfl/test_nfl_draft.py`, `tests/core/test_draft.py`.
 
 **Nothing here is backtested against a result.** One NFL draft is on file (2026-12-05), too few picks to fit
 the pick model, which runs on its default (`tau` 0.3). The board's order was measured inside the sim on that
-slate ([notes/draft_board_order_2026-12-05.md](notes/draft_board_order_2026-12-05.md)): it is ordered off the
-even prize table with my later picks down the same order, because the order by the contest's own table was
-mostly noise at 1,000 worlds and asked for players rounds before the room would take them. Read the board as
-an ordered shortlist with the uncertainty it prints.
+slate ([notes/draft_board_order_2026-12-05.md](notes/draft_board_order_2026-12-05.md)): the values are read off
+the even prize table with my later picks down the values' own order, because the values off the contest's own
+table were mostly noise at 1,000 worlds and asked for players rounds before the room would take them.
+
+**The table is in the room's order** (the **ADP** column; `battle_royale.rank_by` "list"), with the values
+beside each player and the highest book $ highlighted: the user picks by eye, leaving a player the values
+like for a later turn when his ADP is rounds away (in a three-team draft most of the value is in that wait).
 
 ## The format, and what is confirmed
 

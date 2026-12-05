@@ -57,8 +57,10 @@ the worlds are drawn from our projection: read the rows against each other, not 
 
 - The board is ordered off the **even table** (`core.draft.even_tiers`: the top 1% of places share their
   prizes) and my later picks in the rollouts go down the board's own order, a starting seat before the bench
-  (`core.draft.rank_candidates`, `my_order`). Book $ and new $ are read off the even table too, so the order
-  by book $ stands.
+  (`core.draft.rank_candidates`, `my_order`). Book $ and new $ are read off the even table too.
+- The same day the user asked for the table in the room's order instead (`rank_by` "list", the column named
+  ADP), the values read across and the highest book $ only highlighted: "I don't need to just choose the top
+  row, I'm actively managing this while drafting".
 - The share of the top that is pooled is 1% (`core.draft.TOP_SHARE`, also the "top 1%" column): 0.25% and 3%
   were within the noise of it.
 - On the recorded draft the new board's first row was Josh Allen / Justin Jefferson at my pick 6, Jefferson

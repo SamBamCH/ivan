@@ -231,8 +231,11 @@ drawn as certain to play.
    book $ is the certain amount worth as much as adding it, with its fee back so it reads beside team $
    (the candidate's team and my other teams both paid off the even table).
    It is equal to team $ for a bankroll far above the prizes and falls below it the more of the team's pay
-   comes in worlds my other teams already win in. **The board is ordered by book $** (`rank_by: "book"`;
-   `"ev"` for team $, which is also the order when no bankroll is known).
+   comes in worlds my other teams already win in. **The table is in the room's order** (`rank_by: "list"`: the **ADP** column, DraftKings' ADP when a list is
+   on file), so the first thing read is who goes when; the values are read across, and the row with the
+   highest book $ is highlighted wherever it stands (team $ when no bankroll is known). The user drafts off
+   it by eye: a player the values like whose ADP is rounds away is left for a later turn. A click on a
+   column orders by it; `rank_by: "book"`, `"ev"` or `"new"` puts the candidates first by that value.
 4. **Coverage** (`core.draft.new_dollars`, `big_nights`; no sport in either, so a best ball board reads the
    same two): my finished teams of the slate's other drafts are paid in the same worlds this draft is valued
    in, each against its own contest's field, and `have` is what the best paid of them is paid in each world.
@@ -255,7 +258,7 @@ drawn as certain to play.
    my teams collect on three nights in four. So the worlds price a repeat at about 3% of the team, and an
    order by new $ (`rank_by: "new"`) is close to the order by team $ (the first row's team $ 0.02 behind the
    best on average; it differs from the book order on 13 of 42 picks, by leaving the bankroll out more than
-   by coverage). The board stays ordered by book $; the two columns sort by a click.
+   by coverage). The highlighted row stays the highest book $; the two columns sort by a click.
 5. **gone before / gone after**: the share of 256 rolled drafts in which somebody takes him before my next
    pick, and before my pick after that one if I pass.
 
@@ -295,7 +298,7 @@ room's list at its last pick), `created_at`, `updated_at`.
 
 `lobby_size` 6 (the teams of a draft whose contest names none: the form's empty **teams** box) · `seats` (name, count, positions, `counted: false` for the bench) · `pool_size` 120 ·
 `field_lobbies` 2000 · `rollouts` 48 · `candidates` 24 · `contest_match` "royale" · `tau` 0.3 (until a fit is
-written) · `bankroll_dollars` null (from our results) · `rank_by` "book" (or "ev", "new") · `big_night` 0.1.
+written) · `bankroll_dollars` null (from our results) · `rank_by` "list" (or "book", "ev", "new") · `big_night` 0.1.
 
 ## Commands
 

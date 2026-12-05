@@ -68,7 +68,7 @@ def print_board(st: dict, rows: int) -> None:
         log(f"  news: {m['name']} -> {m['to']}")
     if st.get("book"):
         b = st["book"]
-        log(f"book: {b['n']} other finished team(s), fees {money(b['fees'])}, expected {money(b['ev'])}; bankroll {money(b['bankroll'])} ({b['source']}); the board is ordered by {st.get('rank_by')}")
+        log(f"book: {b['n']} other finished team(s), fees {money(b['fees'])}, expected {money(b['ev'])}; bankroll {money(b['bankroll'])} ({b['source']}); the board is ordered by {st.get('rank_by')}, the best row marked by {st.get('value_by')}")
     if st.get("cover"):
         c = st["cover"]
         log(f"covered already by my {c['n']} finished team(s): one is paid in {c['paid']:.0%} of the worlds, 10x this fee in {c['x10']:.1%}, 100x in {c['x100']:.1%}; the best of them averages {money(c['mean'])}")
@@ -90,11 +90,11 @@ def print_board(st: dict, rows: int) -> None:
         return
     log(f"valuing my pick {st['my_next'] + 1}" + ("" if st["mine"] else f" ({st['picks_until']} picks away)") + f"  [{st['seconds']}s]"
         + "  team $: off the even prize table (the top 1% share their prizes), my later picks down this order; real $: the contest's own table")
-    log(f"{'':>3} {'player':<26} {'pos':<6} {'team':<4} {'ours':>5} {'pub':>5} {'list':>5} {'own':>6} {'plays':>5} {'team $':>8} {'real $':>8} {'book':>8} {'new':>8} {'mine':>4} {'cov':>4} {'gap':>7} {'±':>5} {'cash':>5} {'gone@next':>9} {'gone after':>10}")
+    log(f"{'':>3} {'player':<26} {'pos':<6} {'team':<4} {'ours':>5} {'pub':>5} {'ADP':>5} {'own':>6} {'plays':>5} {'team $':>8} {'real $':>8} {'book':>8} {'new':>8} {'mine':>4} {'cov':>4} {'gap':>7} {'±':>5} {'cash':>5} {'gone@next':>9} {'gone after':>10}")
     for i, r in enumerate(st["rows"][:rows], 1):
         ev = money(r["ev"]); gap = "" if r["gap"] is None else f"{r['gap']:+.2f}"; se = "" if r["gap_se"] is None else f"{2 * r['gap_se']:.2f}"
         cash = "" if r["cash"] is None else f"{r['cash']:.0%}"
-        flag = ("" if r["legal"] else " (no seat)") + (" stack" if r["stack"] else "") + (f" {r['status']}" if r["status"] and r["status"] != "None" else "")
+        flag = (" <best" if r.get("best") else "") + ("" if r["legal"] else " (no seat)") + (" stack" if r["stack"] else "") + (f" {r['status']}" if r["status"] and r["status"] != "None" else "")
         flag += (f" (list now: {'off' if r['now'] is None else format(r['now'], 'g')})" if r.get("moved") else "")
         plays = "" if r["p_on"] >= 0.97 else f"{r['p_on']:.0%}"
         mine = f"x{r['held']}" if r["held"] else ""; cov = "" if r["covered"] is None else f"{r['covered']:.1f}"

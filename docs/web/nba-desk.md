@@ -635,14 +635,14 @@ functions as `scripts/nba/draft.py`:
   other finished teams and the bankroll). The Games and News forms are in it, and once a team of another draft is
   finished the **Covered already** lines: how often one of my teams is paid, and the players whose big nights my
   teams win in and do not (`core.draft.big_nights`; `draft.py board ID` prints the same).
-- **The table** (`_draft_board.html`): the available players, the candidates first by **book $** (the finished
+- **The table** (`_draft_board.html`): the available players in the room's order (the **ADP** column; amber: where the news puts him now), the row with the highest book $ highlighted, each with **book $** (the finished
   team beside my other finished teams, in certain dollars on the bankroll: what exposure costs is in it) with
-  **team $** beside it (the team's expected winnings when he is taken at my next pick; the order when no bankroll
+  **team $** beside it (the team's expected winnings when he is taken at my next pick, off the even prize table; the highlight when no bankroll
   is known), **new $** (what that team is paid above what the best of my other finished teams tonight is already
   paid in the same world, and the share of its team $ that is) and **covered** (×N = on N of my teams in tonight's
   other drafts; the number = how my finished teams do on his big nights against all nights: green from 1.5, a night
   already covered, red under 0.75, a night my teams lose), **gap** to the best team $ and **± 2se** (grey = these draws cannot tell them apart), cash and top-1%
-  chances, his place on the room's **list** (amber: where the news puts him now), **own** (the share of the contest's
+  chances, **own** (the share of the contest's
   teams that hold him; 16.7% = taken in every pod, green under 8%), **plays** (the share of the worlds he is on the
   floor and our mean in them, shown under 97%), and the chance he is
   **gone before** my next pick and **gone after** it. Grey rows are players my roster has no seat for (they can
