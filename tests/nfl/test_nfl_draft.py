@@ -107,7 +107,7 @@ def test_a_draft_through_new_pick_undo_and_its_board(slate):
     assert [r["name"] for r in C.saved(ROOM)] == ["NFL Battle Royale $5"] and ROOM.saved_path().parent == P.DRAFTS_DIR.parent
     st = BOARD.state(slate, KEY, rec)
     assert st["n_picks"] == 28 and st["on_clock"] == 1 and not st["mine"] and st["my_next"] == 1 and len(st["rows"]) >= 40
-    assert [s["name"] for s in st["seats"]] == ["QB", "RB", "WR/TE", "FLEX", "BENCH"] and len(st["my_seats"]) == 7
+    assert [s["name"] for s in st["seats"]] == ["QB", "RB", "WR", "TE", "FLEX", "BENCH"] and len(st["my_seats"]) == 7
     assert all(r["p_on"] == 1.0 for r in st["rows"]) and any("questionable" in w and "aaa wr5" in w for w in st["warn"]) and any("no list on file" in w for w in st["warn"])
     with pytest.raises(ValueError):
         BOARD.pick(slate, KEY, 1, "nobody at all")

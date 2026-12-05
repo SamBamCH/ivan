@@ -21,15 +21,17 @@ board as an ordered shortlist with the uncertainty it prints.
 
 | Fact | Value | Source |
 |---|---|---|
-| roster | 7 picks: QB, RB, 2 WR/TE, 2 FLEX, 1 bench (`config/nfl.json` `battle_royale.seats`) | DraftKings' Snake game type rules (game type 189), read 2026-12-05 |
-| scoring | the best 6 of the 7 count: the lowest scorer that can be left out is the bench that week | the same rules (6 counted players); the choice of who sits is the NBA board's |
-| eligibility | FLEX = RB, WR, TE; the bench takes any of QB, RB, WR, TE | **not confirmed**: the rules as read did not say; check the draft room |
-| positions | the draft room's own for a player where a rankings csv has given one (below), else the slate's | the NBA room's differ from the classic slate's (2026-12-05); **no NFL rankings csv has been read yet**, so whether the NFL room's differ is not known |
+| roster | 7 picks: QB, RB, 2 WR, TE, FLEX, 1 bench (`config/nfl.json` `battle_royale.seats`) | DraftKings' NFL Battle Royale rules (effective 2026-11-30), read off the contest's Rules & Scoring 2026-12-05 |
+| scoring | the highest scorers at each position start; the one left over is the bench and does not count (the best legal 6 of the 7, world by world) | the same rules |
+| eligibility | FLEX = RB, WR, TE; the bench takes any of QB, RB, WR, TE | the same rules |
+| positions | the draft room's own for a player where a rankings csv has given one (below), else the slate's | the rankings csv of 2026-12-05 gave 544 players one of QB, RB, WR, TE: the slate's positions |
+| two teams | a lineup holds players of at least two NFL teams. **Not enforced by the board** (seven players of one team is not a draft the pick model or the board makes) | the same rules |
 | pick clock | 30 seconds | the same rules |
-| lobby | set per draft (the **teams** box, `--teams N`); 6 when nothing is given (`battle_royale.lobby_size`) | **not confirmed**: not in the rules |
+| lobby | set per draft (the **teams** box, `--teams N`); 6 when nothing is given (`battle_royale.lobby_size`) | **not confirmed**: the rules leave it to the contest's details page |
 | player pool | the working slate's players (below). Whether the draft's games are one classic slate's is not confirmed | |
 | contests | by DraftKings contest id, or typed by hand: on 2026-12-05 the public lobby feed held 264 NFL Snake contests, none named Battle Royale | the lobby, 2026-12-05 |
-| points | DraftKings classic points, as the slate's projection has them | assumed |
+| points | DraftKings classic offense points (the 300 / 100 / 100 yard bonuses included), as the slate's projection has them; no kicker, no defense | the same rules |
+| field | every pod's teams in one tournament, paid by rank in it; nothing is paid within a pod. A drafter on auto-draft takes the highest left on his own rankings, else DraftKings' | the same rules |
 
 The board warns when a team recorded off DraftKings does not fit the configured seats: that is the sign the
 seats are wrong. A kicker or a defense is in the pool only when a seat takes one.
@@ -59,7 +61,7 @@ The NFL database holds one slate at a time (the working tables). The pool is tha
   `data/nfl/drafts/<slate>/draft_list.json`. The csv's position column is the room's position for each player:
   kept with the list (`positions`) and in `data/nfl/draft_positions.json` across slates (the newest reading
   wins), and a player it names is seated by it: the seat of that name, and every seat that takes it as a
-  slate position (`DraftSpec.room_mask`: a WR sits at WR/TE, FLEX and the bench). The salary line of the
+  slate position (`DraftSpec.room_mask`: a WR sits at WR, FLEX and the bench). The salary line of the
   public number stays within his slate position. Position and team tokens on a pasted line are dropped from the
   name. Until it is on file the board says so: the other drafters are simulated off the salary line.
 

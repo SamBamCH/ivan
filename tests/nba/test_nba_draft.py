@@ -400,7 +400,8 @@ def test_a_room_position_takes_the_seat_of_its_name_and_the_seats_that_take_it()
     sp = D.DraftSpec.from_config(NP.DEFAULT)
     seat = {s.name: i for i, s in enumerate(sp.seats)}
     bits = lambda m, names: {n for n, i in names.items() if (m >> i) & 1}       # noqa: E731
-    assert bits(sp.room_mask("WR"), seat) == {"WR/TE", "FLEX", "BENCH"} == bits(sp.room_mask("WR/TE"), seat) and bits(sp.room_mask("QB"), seat) == {"QB", "BENCH"}
+    assert bits(sp.room_mask("WR"), seat) == {"WR", "FLEX", "BENCH"} and bits(sp.room_mask("TE"), seat) == {"TE", "FLEX", "BENCH"} and bits(sp.room_mask("QB"), seat) == {"QB", "BENCH"}
+    assert bits(sp.room_mask("WR/TE"), seat) == {"WR", "TE", "FLEX", "BENCH"}
     nba = P.spec({}); seat = {s.name: i for i, s in enumerate(nba.seats)}
     assert bits(nba.room_mask("G"), seat) == {"G", "UTIL", "BENCH"} and bits(nba.room_mask("PG/SF"), seat) == {"G", "F/C", "UTIL", "BENCH"}
 

@@ -41,7 +41,8 @@ from ivan.sports.nfl.paths import NFL_DATA_DIR
 DEFAULT = dict(
     COMMON,
     seats=[{"name": "QB", "count": 1, "positions": ["QB"]}, {"name": "RB", "count": 1, "positions": ["RB"]},
-           {"name": "WR/TE", "count": 2, "positions": ["WR", "TE"]}, {"name": "FLEX", "count": 2, "positions": ["RB", "WR", "TE"]},
+           {"name": "WR", "count": 2, "positions": ["WR"]}, {"name": "TE", "count": 1, "positions": ["TE"]},
+           {"name": "FLEX", "count": 1, "positions": ["RB", "WR", "TE"]},
            {"name": "BENCH", "count": 1, "positions": ["QB", "RB", "WR", "TE"], "counted": False}],
     pool_size=140,
     worlds=1000,                       # the worlds a team is valued in (one correlated draw of the slate)
