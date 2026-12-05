@@ -16,14 +16,10 @@ that contest's real size and payout table (ivan.core.draft.build_field).
                                     is picked from a list afterwards. from_saved(k) gives it back as a Contest
 
 A draft's record keeps the contest it was started with (to_dict / from_dict), so the board never waits on DraftKings mid-draft.
+What needs no sport (by hand, the saved contests, the dicts) is ivan.core.drafts.contests, bound here to the NBA Room.
 """
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-import re
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
@@ -31,6 +27,8 @@ from typing import Callable, List, Optional, Tuple
 from sqlalchemy.orm import Session
 
 from ivan.core import draft as D
+from ivan.core.drafts import contests as _C
+from ivan.core.drafts.contests import by_hand, from_dict, key, parse_tiers, to_dict     # noqa: F401
 from ivan.sports.nba import slates as S
 from ivan.sports.nba.models import ContestPayout, HistoricalContest
 
@@ -38,9 +36,7 @@ Log = Callable[[str], None]
 EVENING = timedelta(hours=14)          # a contest belongs to the slate's evening when it starts within this of the slate's lock
 
 
-def is_battle_royale(name: Optional[str], contest_type: Optional[str], match: str) -> bool:
-    m = str(match or "").strip().lower()
-    return bool(m) and (m in str(name or "").lower() or m in str(contest_type or "").lower())
+is_battle_royale = _C.is_format
 
 
 def _lock_utc(dg: int) -> Optional[datetime]:
@@ -110,42 +106,14 @@ def contest(session: Session, contest_id: int, log: Log = print) -> D.Contest:
     return D.Contest(contest_id=cid, name=str(hc.name or f"contest {cid}"), entries=int(hc.total_entries), fee=float(hc.entry_fee or 0.0), tiers=tiers)
 
 
-TIER = re.compile(r"^\s*(\d+)\s*(?:-\s*(\d+))?\s*[:=]\s*\$?\s*([\d,]*\.?\d+)\s*$")
-
-
-def parse_tiers(text: str) -> Tuple[Tuple[int, int, float], ...]:
-    """'1:2500, 2:1000, 3-5:300' (commas, semicolons or lines between tiers) -> ((1, 1, 2500.0), (2, 2, 1000.0), (3, 5, 300.0))."""
-    out = []
-    for part in re.split(r"[;\n]|,(?=\s*\d+\s*(?:-\s*\d+\s*)?[:=])", str(text or "")):
-        if not part.strip():
-            continue
-        m = TIER.match(part)
-        if not m:
-            raise ValueError(f"payout tier not understood: '{part.strip()}' (write 1:2500, 2:1000, 3-5:300)")
-        lo = int(m.group(1)); hi = int(m.group(2) or lo)
-        if hi < lo:
-            raise ValueError(f"payout tier '{part.strip()}' ends before it starts")
-        out.append((lo, hi, float(m.group(3).replace(",", ""))))
-    out.sort()
-    for a, b in zip(out, out[1:]):
-        if b[0] <= a[1]:
-            raise ValueError(f"payout tiers overlap at rank {b[0]}")
-    return tuple(out)
+def _room():
+    from ivan.sports.nba.draft.room import ROOM
+    return ROOM
 
 
 def with_lobby(c: D.Contest, lobby: Optional[int]) -> D.Contest:
     """The contest with `lobby` teams in each of its drafts (None or 0: as it is). 2 to 12 (draft.pool.check_lobby)."""
-    from ivan.sports.nba.draft.pool import check_lobby
-    return c if not lobby else replace(c, lobby=check_lobby(lobby))
-
-
-def by_hand(entries: int, fee: float, payouts: str, name: str = "", contest_id: int = 0) -> D.Contest:
-    tiers = parse_tiers(payouts)
-    if int(entries) < 2 or not tiers:
-        raise ValueError("a contest typed by hand needs its size (entries) and at least one payout tier")
-    if tiers[-1][1] > int(entries):
-        raise ValueError(f"the payouts reach rank {tiers[-1][1]:,} but the contest holds {int(entries):,}")
-    return D.Contest(contest_id=int(contest_id or 0), name=str(name or "by hand"), entries=int(entries), fee=float(fee), tiers=tiers)
+    return _C.with_lobby(_room(), c, lobby)
 
 
 # ----------------------------------------------------------------------------- the contests kept from night to night
@@ -156,90 +124,25 @@ def saved_path() -> Path:
 def shape_key(c: D.Contest) -> str:
     """A saved contest's handle: its name, size, fee, payouts and teams a draft (the DraftKings id changes every night, the
     shape does not). A contest of the config's lobby size hashes without it: the key it had before a contest carried one."""
-    from ivan.sports.nba.draft.pool import lobby_of, settings
-    shape = [c.name.strip().lower(), int(c.entries), round(float(c.fee), 2), [list(t) for t in c.tiers]]
-    if lobby_of(c) != int(settings()["lobby_size"]):
-        shape.append(lobby_of(c))
-    return hashlib.sha1(json.dumps(shape).encode()).hexdigest()[:10]
-
-
-def _seed() -> dict:
-    """The contests of the drafts already on file, the first time the list is read."""
-    from ivan.sports.nba.draft import records as R
-    out: dict = {}
-    for dg in S.held():
-        for rec in R.all_of(int(dg)):
-            try:
-                c = from_dict(rec["contest"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            out.setdefault(shape_key(c), dict(to_dict(c), saved_at=str(rec.get("created_at") or "")))
-    return out
-
-
-def _read() -> dict:
-    p = saved_path()
-    try:
-        return dict(json.loads(p.read_text()))
-    except (OSError, ValueError):
-        return _seed() if not p.exists() else {}
-
-
-def _write(rows: dict) -> None:
-    p = saved_path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(rows, indent=1))
-    os.replace(tmp, p)
+    return _C.shape_key(_room(), c)
 
 
 def saved() -> List[dict]:
     """The kept contests, the last used first: {key, contest_id, name, entries, fee, tiers, lobby (teams a draft), first (the
     top prize), paid (places), saved_at}."""
-    from ivan.sports.nba.draft.pool import lobby_of
-    out = []
-    for k, d in _read().items():
-        tiers = d.get("tiers") or []
-        out.append(dict(d, key=k, lobby=lobby_of(d), first=float(tiers[0][2]) if tiers else 0.0, paid=max((int(t[1]) for t in tiers), default=0)))
-    return sorted(out, key=lambda r: str(r.get("saved_at") or ""), reverse=True)
+    return _C.saved(_room())
 
 
 def save(c: D.Contest) -> str:
     """Keep the contest (or move it to the top when its shape is already kept). Returns its key."""
-    rows = _read()
-    k = shape_key(c)
-    rows[k] = dict(to_dict(c), saved_at=datetime.now().isoformat(timespec="seconds"))
-    _write(rows)
-    return k
+    return _C.save(_room(), c)
 
 
 def forget(k: str) -> bool:
-    rows = _read()
-    had = rows.pop(str(k), None) is not None
-    _write(rows)                                                      # written even when nothing went: the seed is then on file
-    return had
+    return _C.forget(_room(), k)
 
 
 def from_saved(k: str, contest_id: int = 0) -> D.Contest:
     """A kept contest by its key, or by a piece of its name when one contest holds it. contest_id: tonight's DraftKings id for
     it (the kept one is last time's)."""
-    rows = saved()
-    hit = [r for r in rows if r["key"] == str(k)] or [r for r in rows if str(k).strip().lower() in str(r["name"]).lower()]
-    if len(hit) != 1:
-        raise ValueError(f"'{k}' is {'no' if not hit else len(hit)} saved contest{'' if len(hit) == 1 else 's'} (saved: {', '.join(r['name'] for r in rows) or 'none'})")
-    c = from_dict(hit[0])
-    return replace(c, contest_id=int(contest_id or 0))
-
-
-def to_dict(c: D.Contest) -> dict:
-    return dict(contest_id=int(c.contest_id), name=c.name, entries=int(c.entries), fee=float(c.fee), tiers=[list(t) for t in c.tiers], lobby=int(c.lobby or 0))
-
-
-def from_dict(d: dict) -> D.Contest:
-    return D.Contest(contest_id=int(d.get("contest_id") or 0), name=str(d.get("name") or ""), entries=int(d["entries"]), fee=float(d.get("fee") or 0.0),
-                     tiers=tuple((int(a), int(b), float(v)) for a, b, v in d.get("tiers") or []), lobby=int(d.get("lobby") or 0))
-
-
-def key(c: D.Contest) -> tuple:
-    """What a field depends on of the contest: its size and payouts (two contests of one shape share a field)."""
-    return (int(c.entries), tuple(c.tiers))
+    return _C.from_saved(_room(), k, contest_id)
