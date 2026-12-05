@@ -13,7 +13,7 @@ pool, `contests.py` the DraftKings contests, `room.py` the NFL's `Room` and `BOA
 ([../web/nfl-app.md](../web/nfl-app.md#draft-viewdraft)), the same from a terminal `scripts/nfl/draft.py`.
 Tests: `tests/nfl/test_nfl_draft.py`, `tests/core/test_draft.py`.
 
-**Nothing here is backtested, and the roster is not confirmed.** No NFL draft has been recorded yet, so the
+**Nothing here is backtested.** No NFL draft has been recorded yet, so the
 pick model runs on its default (`tau` 0.3) and the ranking has never been compared with a result. Read the
 board as an ordered shortlist with the uncertainty it prints.
 
@@ -21,11 +21,14 @@ board as an ordered shortlist with the uncertainty it prints.
 
 | Fact | Value | Source |
 |---|---|---|
-| roster | 6 picks: QB, RB, 2 WR, TE, FLEX (RB, WR or TE); every pick counts | **not confirmed**: a guess written into `config/nfl.json` `battle_royale.seats`. Check the draft room's roster before the first real draft and correct the seats there |
-| lobby | set per draft (the **teams** box, `--teams N`); 6 when nothing is given (`battle_royale.lobby_size`) | not confirmed for NFL |
+| roster | 7 picks: QB, RB, 2 WR/TE, 2 FLEX, 1 bench (`config/nfl.json` `battle_royale.seats`) | DraftKings' Snake game type rules (game type 189), read 2026-12-05 |
+| scoring | the best 6 of the 7 count: the lowest scorer that can be left out is the bench that week | the same rules (6 counted players); the choice of who sits is the NBA board's |
+| eligibility | FLEX = RB, WR, TE; the bench takes any of QB, RB, WR, TE | **not confirmed**: the rules as read did not say; check the draft room |
+| pick clock | 30 seconds | the same rules |
+| lobby | set per draft (the **teams** box, `--teams N`); 6 when nothing is given (`battle_royale.lobby_size`) | **not confirmed**: not in the rules |
 | player pool | the working slate's players (below). Whether the draft's games are one classic slate's is not confirmed | |
-| contests | by DraftKings contest id, or typed by hand; whether the public lobby feed lists them is not known for NFL (it did not for NBA) | |
-| scoring | DraftKings classic points, as the slate's projection has them | assumed |
+| contests | by DraftKings contest id, or typed by hand: on 2026-12-05 the public lobby feed held 264 NFL Snake contests, none named Battle Royale | the lobby, 2026-12-05 |
+| points | DraftKings classic points, as the slate's projection has them | assumed |
 
 The board warns when a team recorded off DraftKings does not fit the configured seats: that is the sign the
 seats are wrong. A kicker or a defense is in the pool only when a seat takes one.
@@ -44,7 +47,7 @@ The NFL database holds one slate at a time (the working tables). The pool is tha
   Once the working tables hold another slate, the file is the pool of this slate's drafts as it was left:
   the past board, the exposure and the pick model's fit read it.
 - **Who is in it**: the best `battle_royale.pool_size` (140) players by the higher of our mean and the public
-  number, and under them enough of each seat's positions for a whole lobby (1.5 a seat a team). Not in it:
+  number (never fewer than 1.5 players a pick of the draft), and under them enough of each seat's positions for a whole lobby (1.5 a seat a team). Not in it:
   a showdown's captain rows, a position no seat takes, a player projected under half a point, a player
   ruled out (O, IR, ...) unless the room's list still has him (then he is kept at zero: earlier pods hold him).
 - **The public number**: what his salary says he scores, a straight line of our mean on salary within his

@@ -74,7 +74,7 @@ def test_the_pool_is_the_working_slates_players_in_the_sims_draw_kept_per_slate(
     assert not any(m["position"] == "DST" for m in pool.meta)                                                    # no seat of the format takes a DST
     i = pool.index()["aaa rb2"]
     sp = ROOM.spec()
-    assert pool.meta[i]["team"] == "AAA" and pool.mask[i] == sp.mask(["RB"]) and bin(int(pool.mask[i])).count("1") == 2 and abs(pool.ours[i] - 20.0) < 1.5
+    assert pool.meta[i]["team"] == "AAA" and pool.mask[i] == sp.mask(["RB"]) and bin(int(pool.mask[i])).count("1") == 3 and abs(pool.ours[i] - 20.0) < 1.5
     assert (pool.public >= 0).all() and pool.public[pool.index()["aaa rb2"]] > pool.public[pool.index()["aaa rb4"]]   # the salary's line
     assert slate.draws["n"] == 1 and P.snapshot_path(KEY).exists()
     ROOM.load_pool(slate, KEY); P._MEM.clear(); again = ROOM.load_pool(slate, KEY)                               # memory, then the file: no new draw
@@ -91,23 +91,23 @@ def test_the_pool_is_the_working_slates_players_in_the_sims_draw_kept_per_slate(
 
 
 def test_every_narrow_seat_can_be_filled_by_a_whole_lobby(slate):
-    sp = ROOM.spec(lobby=6)
+    sp = ROOM.spec(lobby=4)
     pool = P.load_pool(slate, KEY, sp, {**P.DEFAULT, "worlds": 300, "pool_size": 12})
     by = {}
     for m in pool.meta:
         by[m["position"]] = by.get(m["position"], 0) + 1
-    assert by["QB"] == 8 and by["TE"] == 8 and len(pool) > 12              # all eight of each: fewer than the nine a lobby of 6 is kept (1.5 a seat)
+    assert by["QB"] >= 6 and len(pool) == 42                              # 1.5 players a pick of the draft (28 picks), six quarterbacks at least: the best 12 alone would not fill it
     rosters, taken = D.simulate(sp, pool, [], 20, np.random.default_rng(0), model=D.PickModel(tau=0.3))
-    assert (rosters >= 0).mean() > 0.95                                   # a hole only where the eight tight ends of the fixture ran out (some went to FLEX)
+    assert (rosters >= 0).mean() > 0.95                                   # nearly every seat of every pod is filled from the small fixture
 
 
 def test_a_draft_through_new_pick_undo_and_its_board(slate):
-    rec = BOARD.new(slate, KEY, 2, C.by_hand(4704, 5, PAYOUTS, name="NFL Battle Royale $5"))
-    assert rec["id"] == 1 and rec["slate"] == KEY and rec["contest"]["lobby"] == 6 and R.ids(ROOM.drafts_dir(KEY)) == [1]
+    rec = BOARD.new(slate, KEY, 2, C.with_lobby(ROOM, C.by_hand(4704, 5, PAYOUTS, name="NFL Battle Royale $5"), 4))
+    assert rec["id"] == 1 and rec["slate"] == KEY and rec["contest"]["lobby"] == 4 and R.ids(ROOM.drafts_dir(KEY)) == [1]
     assert [r["name"] for r in C.saved(ROOM)] == ["NFL Battle Royale $5"] and ROOM.saved_path().parent == P.DRAFTS_DIR.parent
     st = BOARD.state(slate, KEY, rec)
-    assert st["n_picks"] == 36 and st["on_clock"] == 1 and not st["mine"] and st["my_next"] == 1 and len(st["rows"]) >= 40
-    assert [s["name"] for s in st["seats"]] == ["QB", "RB", "WR", "TE", "FLEX"] and len(st["my_seats"]) == 6
+    assert st["n_picks"] == 28 and st["on_clock"] == 1 and not st["mine"] and st["my_next"] == 1 and len(st["rows"]) >= 40
+    assert [s["name"] for s in st["seats"]] == ["QB", "RB", "WR/TE", "FLEX", "BENCH"] and len(st["my_seats"]) == 7
     assert all(r["p_on"] == 1.0 for r in st["rows"]) and any("questionable" in w and "aaa wr5" in w for w in st["warn"]) and any("no list on file" in w for w in st["warn"])
     with pytest.raises(ValueError):
         BOARD.pick(slate, KEY, 1, "nobody at all")
@@ -120,7 +120,7 @@ def test_a_draft_through_new_pick_undo_and_its_board(slate):
     st = BOARD.state(slate, KEY, rec)
     assert st["k"] == 3 and any("not in the pool" in w for w in st["warn"]) and st["my"]["n"] == 1
     assert len(BOARD.undo(KEY, 1)["picks"]) == 2
-    while len(BOARD.record(KEY, 1)["picks"]) < 36:                        # the whole draft: every seat takes its best legal player
+    while len(BOARD.record(KEY, 1)["picks"]) < 28:                        # the whole draft: every seat takes its best legal player
         r = BOARD.record(KEY, 1)
         sp = ROOM.spec_of(r["contest"])
         pool = BOARD.pool_of(slate, KEY, r, sp)
@@ -128,15 +128,14 @@ def test_a_draft_through_new_pick_undo_and_its_board(slate):
         ok = D.legal(sp, pool, picks, sp.seat_of_pick(len(picks)))
         BOARD.pick(slate, KEY, 1, pool.names[int(np.where(ok)[0][0])])
     st = BOARD.state(slate, KEY, BOARD.record(KEY, 1))
-    assert st["over"] and st["my"]["full"] and st["my"]["n"] == 6 and all(t["fits"] for t in st["teams"])
-    assert sorted(s["player"]["pos"] for s in st["my_seats"] if s["seat"] in ("QB", "TE")) == ["QB", "TE"]
+    assert st["over"] and st["my"]["full"] and st["my"]["n"] == 7 and all(t["fits"] for t in st["teams"])
     ex = BOARD.exposure(slate, KEY)
-    assert ex["n_drafts"] == 1 and ex["valued"] == 1 and ex["fees"] == 5.0 and len(ex["players"]) == 6 and ex["ev"] > 0
-    two = BOARD.new(slate, KEY, 1, C.by_hand(4704, 5, PAYOUTS, name="NFL Battle Royale $5"))
+    assert ex["n_drafts"] == 1 and ex["valued"] == 1 and ex["fees"] == 5.0 and len(ex["players"]) == 7 and ex["ev"] > 0
+    two = BOARD.new(slate, KEY, 1, C.with_lobby(ROOM, C.by_hand(4704, 5, PAYOUTS, name="NFL Battle Royale $5"), 4))
     st2 = BOARD.state(slate, KEY, two)                                    # a second draft beside the finished one: the book and the coverage
     assert st2["mine"] and st2["cover"]["n"] == 1 and st2["book"]["n"] == 1 and st2["rank_by"] == "book" and any(r["held"] == 1 for r in st2["rows"])
     out = F.fit(ROOM, write=False, log=lambda m: None)                    # 30 picks of the others in one draft: too few to move tau
-    assert out["fitted"] is False and out["picks"] == 30 and ROOM.tau_path().name == "draft_pick.json"
+    assert out["fitted"] is False and out["picks"] == 21 and ROOM.tau_path().name == "draft_pick.json"
 
 
 def test_the_list_the_games_and_the_news(slate):
@@ -174,6 +173,6 @@ def test_the_shared_template_renders_the_board_in_the_nfls_words(slate):
     html = env.get_template("_draft_board.html").render(root="/nfl/2026-12-06/990077", draft=dict(st=st, error=None, drafts=[1], open_id=1, w=w))
     assert "MY PICK" in html and html.count('hx-post="/nfl/2026-12-06/990077/draft/1/pick"') == len(st["rows"]) + 1
     assert "scripts/nfl/draft.py undo" not in html and "scripts/nfl/draft.py games 1 KEYS" in html and "scripts/nba" not in html
-    assert ">plays</th>" not in html and "what his salary says" in html and html.count('<span class="pn">') == 36
+    assert ">plays</th>" not in html and "what his salary says" in html and html.count('<span class="pn">') == 42
     sec = env.get_template("_draft.html").render(root="/r", draft=drafts.draft_ctx(BOARD, KEY, w=w)["draft"])
     assert "scripts/nfl/draft.py new --teams N" in sec and "Tonight" not in sec and "Load every game tonight" not in sec and "NFL Battle Royale $20" in sec

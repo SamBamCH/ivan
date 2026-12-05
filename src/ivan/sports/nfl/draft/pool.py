@@ -41,8 +41,8 @@ from ivan.sports.nfl.paths import NFL_DATA_DIR
 DEFAULT = dict(
     COMMON,
     seats=[{"name": "QB", "count": 1, "positions": ["QB"]}, {"name": "RB", "count": 1, "positions": ["RB"]},
-           {"name": "WR", "count": 2, "positions": ["WR"]}, {"name": "TE", "count": 1, "positions": ["TE"]},
-           {"name": "FLEX", "count": 1, "positions": ["RB", "WR", "TE"]}],
+           {"name": "WR/TE", "count": 2, "positions": ["WR", "TE"]}, {"name": "FLEX", "count": 2, "positions": ["RB", "WR", "TE"]},
+           {"name": "BENCH", "count": 1, "positions": ["QB", "RB", "WR", "TE"], "counted": False}],
     pool_size=140,
     worlds=1000,                       # the worlds a team is valued in (one correlated draw of the slate)
 )
@@ -216,7 +216,7 @@ def load_pool(session, key, sp: D.DraftSpec, st: dict, size: Optional[int] = Non
     score[gone] = np.inf                                              # a ruled-out player on the list is kept: earlier pods hold him
     order = np.argsort(-score, kind="stable")
     size = int(size or st["pool_size"])
-    keep = set(order[:size].tolist())
+    keep = set(order[:max(size, int(np.ceil(1.5 * sp.n_picks)))].tolist())   # never fewer than the draft's picks, with room to choose
     for i, seat in enumerate(sp.seats):                               # every narrow seat can be filled by a whole lobby, with room to choose
         if seat.positions is None:
             continue
