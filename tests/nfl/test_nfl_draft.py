@@ -109,6 +109,14 @@ def test_a_draft_through_new_pick_undo_and_its_board(slate):
     assert st["n_picks"] == 28 and st["on_clock"] == 1 and not st["mine"] and st["my_next"] == 1 and len(st["rows"]) >= 40
     assert [s["name"] for s in st["seats"]] == ["QB", "RB", "WR", "TE", "FLEX", "BENCH"] and len(st["my_seats"]) == 7
     assert all(r["p_on"] == 1.0 for r in st["rows"]) and any("questionable" in w and "aaa wr5" in w for w in st["warn"]) and any("no list on file" in w for w in st["warn"])
+    assert st["rank_by"] == "list" and [t["pick"] for t in st["turns"]] == [2, 7] and [t["n"] for t in st["turns"]] == [1, 5]   # my turns as lines in the list
+    assert st["rows"][1]["turn"] == st["turns"][0] and st["rows"][5]["turn"]["pick"] == 7 and sum(1 for r in st["rows"] if r.get("turn")) == 2
+    assert st["sims"]["candidates"] == 10 and st["sims"]["rollouts"] == 8 and st["sims"]["own"] == {} and sum(r["ev"] is not None for r in st["rows"]) < len(st["rows"])
+    more = BOARD.state(slate, KEY, BOARD.set_sims(KEY, 1, candidates=30, rollouts=4))                   # this draft's own: more players valued
+    assert more["sims"]["own"] == {"candidates": 30, "rollouts": 4} and sum(r["ev"] is not None for r in more["rows"]) > sum(r["ev"] is not None for r in st["rows"])
+    with pytest.raises(ValueError):
+        BOARD.set_sims(KEY, 1, rollouts=100000)
+    assert BOARD.sims_of(BOARD.set_sims(KEY, 1, reset=True))["own"] == {}
     with pytest.raises(ValueError):
         BOARD.pick(slate, KEY, 1, "nobody at all")
     rec = BOARD.pick(slate, KEY, 1, "aaa rb2")
@@ -173,6 +181,7 @@ def test_the_shared_template_renders_the_board_in_the_nfls_words(slate):
     html = env.get_template("_draft_board.html").render(root="/nfl/2026-12-06/990077", draft=dict(st=st, error=None, drafts=[1], open_id=1, w=w))
     assert "MY PICK" in html and html.count('hx-post="/nfl/2026-12-06/990077/draft/1/pick"') == len(st["rows"]) + 1
     assert "scripts/nfl/draft.py undo" not in html and "scripts/nfl/draft.py games 1 KEYS" in html and "scripts/nba" not in html
+    assert html.count('class="turnlab"') == len(st["turns"]) >= 1 and 'draft/1/sims' in html
     assert ">plays</th>" not in html and "what his salary says" in html and html.count('<span class="pn">') == 42
     sec = env.get_template("_draft.html").render(root="/r", draft=drafts.draft_ctx(BOARD, KEY, w=w)["draft"])
     assert "scripts/nfl/draft.py new --teams N" in sec and "Tonight" not in sec and "Load every game tonight" not in sec and "NFL Battle Royale $20" in sec

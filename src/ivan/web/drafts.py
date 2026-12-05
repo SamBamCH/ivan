@@ -19,6 +19,7 @@ every action is the Board's, the same functions scripts/<sport>/draft.py calls (
                                  neither clears it
     POST <base>/{id}/games       the games this draft is over (the checked ones)                       draft.py games ID KEYS
     POST <base>/{id}/news        the share of pods that drafted before the news, one list move         draft.py news ID --before S --move P=POS
+    POST <base>/{id}/sims        this draft's candidates and rollouts (both empty: the config's)       draft.py sims ID --rollouts N --candidates N
 
 A sport gives install(): slate_of(request) (the slate the request is about, or an HTTPException), render(request, template,
 slate, ctx), words (what the templates say in this sport: draft.w) and extra(slate) (more of the section's context: the
@@ -229,6 +230,17 @@ def install(router, board: Board, *, base: str = "/draft", slate_of: Callable[[R
                 moves[drop.strip()] = None
             with room.session(slate) as session:
                 board.set_news(session, slate, draft_id, before=share, moves=moves or None)
+        except ValueError as e:
+            err = str(e)
+        return board_part(request, slate, draft_id, err)
+
+    @router.post(base + "/{draft_id}/sims", response_class=HTMLResponse)
+    def draft_sims(request: Request, draft_id: int, rollouts: str = Form(""), candidates: str = Form("")):
+        """How much this draft's board computes at every pick; an empty box goes back to the config's."""
+        slate = slate_of(request)
+        err = None
+        try:
+            board.set_sims(slate, draft_id, rollouts=rollouts, candidates=candidates, reset=True)
         except ValueError as e:
             err = str(e)
         return board_part(request, slate, draft_id, err)

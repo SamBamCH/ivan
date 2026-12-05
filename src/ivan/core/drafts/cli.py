@@ -5,7 +5,7 @@ command and the Draft view's button call the same function.
 
     contests [--fetch] · new · saved [--forget KEY] · pick ID NAME [--at K] [--outside] · undo ID · board ID [--rows N] ·
     list · exposure · delete ID · sim · adp FILE [--clear] · games ID [KEYS] [--show] · news ID [--before S] [--move P=POS] ·
-    fit [--dry]
+    sims ID [--rollouts N] [--candidates N] [--reset] · fit [--dry]
 
 A sport adds its own commands through `extra` ({name: (add arguments, run)}): the NBA's `night`.
 """
@@ -92,6 +92,8 @@ def print_board(st: dict, rows: int) -> None:
         + "  team $: off the even prize table (the top 1% share their prizes), my later picks down this order; real $: the contest's own table")
     log(f"{'':>3} {'player':<26} {'pos':<6} {'team':<4} {'ours':>5} {'pub':>5} {'ADP':>5} {'own':>6} {'plays':>5} {'team $':>8} {'real $':>8} {'book':>8} {'new':>8} {'mine':>4} {'cov':>4} {'gap':>7} {'±':>5} {'cash':>5} {'gone@next':>9} {'gone after':>10}")
     for i, r in enumerate(st["rows"][:rows], 1):
+        if r.get("turn"):
+            log(f"    - - - - - {r['turn']['n']} gone by my pick {r['turn']['pick']} (straight down the ADP order) - - - - -")
         ev = money(r["ev"]); gap = "" if r["gap"] is None else f"{r['gap']:+.2f}"; se = "" if r["gap_se"] is None else f"{2 * r['gap_se']:.2f}"
         cash = "" if r["cash"] is None else f"{r['cash']:.0%}"
         flag = (" <best" if r.get("best") else "") + ("" if r["legal"] else " (no seat)") + (" stack" if r["stack"] else "") + (f" {r['status']}" if r["status"] and r["status"] != "None" else "")
@@ -130,6 +132,10 @@ def main(board: Board, *, doc: str, add_slate_arg: Callable, open_slate: Callabl
     p = sub.add_parser("news"); p.add_argument("draft", type=int)
     p.add_argument("--before", type=float, default=None, help="the share (0-1) of the contest's pods that drafted before the news")
     p.add_argument("--move", action="append", default=[], metavar="PLAYER=POSITION", help="his place on the list for the pods still to draft: a number, 'out', or empty to drop the move")
+    p = sub.add_parser("sims"); p.add_argument("draft", type=int)
+    p.add_argument("--rollouts", type=int, default=None, help="the finished drafts rolled for each candidate at every pick of this draft")
+    p.add_argument("--candidates", type=int, default=None, help="the players valued at every pick (the best by our mean, plus a quarter as many next off the list)")
+    p.add_argument("--reset", action="store_true", help="back to config battle_royale's")
     p = sub.add_parser("fit"); p.add_argument("--dry", action="store_true", help="print the fit, write nothing")
     for name, (add_args, _) in (extra or {}).items():
         add_args(sub.add_parser(name))
@@ -222,6 +228,9 @@ def main(board: Board, *, doc: str, add_slate_arg: Callable, open_slate: Callabl
                 moves[name.strip()] = to.strip() or None
             rec = board.set_news(session, slate, a.draft, before=a.before, moves=moves or None)
             log(f"draft {rec['id']}: {float(rec.get('before') or 0):.0%} of the pods drafted before the news; moves: {rec.get('moves') or 'none'}")
+        elif a.cmd == "sims":
+            s = board.sims_of(board.set_sims(slate, a.draft, rollouts=a.rollouts, candidates=a.candidates, reset=a.reset))
+            log(f"draft {a.draft}: {s['candidates']} candidates x {s['rollouts']} rollouts at every pick" + (f" (set on this draft: {s['own']})" if s["own"] else " (the config's)"))
         elif a.cmd == "fit":
             F.fit(room, write=not a.dry, log=log)
         elif a.cmd == "sim":

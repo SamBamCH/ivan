@@ -557,7 +557,7 @@
     const rows = Array.from(table.querySelectorAll(":scope > tbody > tr"));      // the table's own rows, not the hover popups' tables inside them
     const val = tr => { const td = tr.children[idx]; const v = td ? (td.dataset.v ?? td.textContent.trim()) : ""; const n = parseFloat(v); return isNaN(n) || v === "" ? v : n; };
     rows.sort((a, b) => { const x = val(a), y = val(b); if (typeof x === "number" && typeof y === "number") return desc ? y - x : x - y; return desc ? String(y).localeCompare(String(x)) : String(x).localeCompare(String(y)); });
-    const tb = table.querySelector(":scope > tbody"); rows.forEach(r => tb.appendChild(r));
+    const tb = table.querySelector(":scope > tbody"); rows.forEach(r => { r.classList.remove("turn"); tb.appendChild(r); });   // the turn lines belong to the ADP order
   });
   // typed values in the grid's columns wait for Refigure. Until then they survive any re-render of the card (a
   // starter click, a news check): dirty inputs are stashed before the swap and put back after it.

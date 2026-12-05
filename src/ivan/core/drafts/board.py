@@ -16,6 +16,7 @@ The draft board over a sport's Room: what a desk's Draft view (ivan.web.drafts) 
     mock(session, slate, seat, contest)      a whole draft against the pick model, my seat taking the board's first every time
     set_list(slate, text)                    the room's list (DraftKings' ADP) pasted in: what the other drafters pick from
     set_games(session, slate, draft_id, games)   the games this draft is over (None: every game of the pool)
+    set_sims(slate, draft_id, rollouts, candidates)   how much this draft's board computes at every pick (None: the config's)
     set_news(session, slate, draft_id, before, moves)   the share of the contest's pods that drafted before the news, and
                                              where the news puts a player on the list for the pods still to draft
 
@@ -269,6 +270,36 @@ class Board:
                 rec["moves"] = cur
             return R.save(self.dir(slate), rec)
 
+    SIMS = dict(rollouts=(4, 400), candidates=(8, 200))               # what set_sims takes
+
+    def sims_of(self, rec: dict) -> dict:
+        """What a draft's board computes at every pick: {rollouts (finished drafts rolled per candidate), candidates (the
+        players valued: the best by our mean, plus a quarter as many next off the room's list), own (the ones set on this
+        draft; the rest are config battle_royale's)}."""
+        st = self.room.settings()
+        own = {k: int(v) for k, v in (rec.get("sims") or {}).items() if k in self.SIMS and v}
+        return dict(rollouts=int(own.get("rollouts") or st["rollouts"]), candidates=int(own.get("candidates") or st["candidates"]), own=own)
+
+    def set_sims(self, slate, draft_id: int, rollouts=None, candidates=None, reset: bool = False) -> dict:
+        """This draft's own rollouts and candidates (a number each; None leaves one as it is; reset: back to the config's).
+        More of either is slower by as much: the board's time is about candidates x rollouts."""
+        with self.LOCK:
+            rec = self.record(slate, draft_id)
+            own = {} if reset else dict(rec.get("sims") or {})
+            for key, v in (("rollouts", rollouts), ("candidates", candidates)):
+                if v is None or str(v).strip() == "":
+                    continue
+                lo, hi = self.SIMS[key]
+                try:
+                    n = int(str(v).strip())
+                except ValueError:
+                    raise ValueError(f"{key}: '{v}' is not a number") from None
+                if not lo <= n <= hi:
+                    raise ValueError(f"{key}: {lo} to {hi}, not {n}")
+                own[key] = n
+            rec["sims"] = own
+            return R.save(self.dir(slate), rec)
+
     def book_of(self, session, slate, rec: dict, sp: D.DraftSpec, worlds: int, pool: Optional[D.Pool] = None) -> dict:
         """My finished teams of the slate's other drafts as one book: pay [W] what they are paid in each world together (each
         against its own contest's field), best [W] what the best paid of them is paid in each world (the worlds already
@@ -305,7 +336,11 @@ class Board:
             my_next (the pick I am valuing, 0-based; None when my team is full), picks_until (picks before it),
             rows     the available players in the order of rank_by: "list" (the default) as the room's list has them, else
                      the candidates by that value (book, ev or new) and the rest by our mean. best marks the candidate with
-                     the highest value (value_by: book, ev or new), wherever he is in the table. key, name, team, opp, pos, status, pub_source, ours, pub, lst (his place on the room's list),
+                     the highest value (value_by: book, ev or new), wherever he is in the table. Only the candidates carry
+                     values (sims.candidates: the best by our mean and the next off the list); the rest have ev None. In
+                     the list's order a row's turn {pick, n} says one of my turns falls above it: the room makes n picks
+                     before my pick `pick`, so straight down the list the n rows above are gone by then (turns: the same)
+            sims     {rollouts, candidates, own (set on this draft), default (the config's), limits} key, name, team, opp, pos, status, pub_source, ours, pub, lst (his place on the room's list),
                      now (his place for the pods still to draft, when the news moved it; None: off it), adp (the mean pick in
                      the simulated pods), drafted (the share of pods he goes in), own (the share of the contest's teams that
                      hold him: drafted / the teams of a pod), p_on (the share of the worlds he plays in: Room.plays), on_mean
@@ -415,7 +450,9 @@ class Board:
 
         # the board's order
         seed = seed_for(f"draft/rank/{room.key(slate)}/{rec['id']}/{k}", default=(room.seed(slate) * 1000 + int(rec["id"])) * 100 + k)
-        rank = D.rank_candidates(sp, pool, picks, my, fld, np.random.default_rng(seed), n_cand=int(st["candidates"]), rollouts=int(st["rollouts"]))
+        sims = self.sims_of(rec)
+        out["sims"] = dict(sims, default=dict(rollouts=int(st["rollouts"]), candidates=int(st["candidates"])), limits=self.SIMS)
+        rank = D.rank_candidates(sp, pool, picks, my, fld, np.random.default_rng(seed), n_cand=sims["candidates"], rollouts=sims["rollouts"])
         bank = room.bankroll()
         book_val = None
         out["book"] = None
@@ -476,8 +513,16 @@ class Board:
             r["best"] = False
         if valued:
             max(valued, key=lambda r: r[by])["best"] = True
+        out["turns"] = []
         if out["rank_by"] == "list":                                  # as the room shows them: who goes when, the values read across
             rows.sort(key=lambda r: (r["now"] if r["now"] is not None else np.inf, -r["ours"]))
+            # my turns as lines in the list: the room makes n picks before it, so straight down the list the n rows above are gone
+            at = rank["at"]
+            after = D.next_pick_of(sp, my, at + 1) if at is not None else None
+            for pick, n in ((at, None if at is None else at - k), (after, None if after is None else after - k - 1)):
+                if pick is not None and 0 < n < len(rows) and not rows[n].get("turn"):
+                    rows[n]["turn"] = dict(pick=int(pick) + 1, n=int(n))
+                    out["turns"].append(rows[n]["turn"])
         else:
             rows.sort(key=lambda r: (0, -r[by]) if r["ev"] is not None else (1, -r["ours"]))
         out["rows"] = rows

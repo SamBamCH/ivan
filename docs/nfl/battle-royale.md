@@ -22,6 +22,9 @@ table were mostly noise at 1,000 worlds and asked for players rounds before the 
 **The table is in the room's order** (the **ADP** column; `battle_royale.rank_by` "list"), with the values
 beside each player and the highest book $ highlighted: the user picks by eye, leaving a player the values
 like for a later turn when his ADP is rounds away (in a three-team draft most of the value is in that wait).
+A dashed line in the table marks each of my next two turns (the rows above it are gone by then, straight down
+the list). Only the `candidates` (24) carry dollars; a draft's **Sims** line raises that for the draft
+([../nba/battle-royale.md](../nba/battle-royale.md), What the board computes, 5 and 6).
 
 ## The format, and what is confirmed
 
@@ -111,6 +114,7 @@ python scripts/nfl/draft.py list | exposure | delete 2
 python scripts/nfl/draft.py adp DkPreDraftRankings.csv        # the room's list ("-": stdin; --clear)
 python scripts/nfl/draft.py games 2 ATL-DET BUF-NE            # draft 2 is over these games only (--show lists them)
 python scripts/nfl/draft.py news 2 --before 0.6 --move "burrow=out"
+python scripts/nfl/draft.py sims 2 --candidates 60 --rollouts 48   # this draft's board values 60 players a pick (--reset: the config's)
 python scripts/nfl/draft.py sim --seat 3 --entries 4704 --fee 5 --payouts "1:2500, 2:1000, 3-5:300"   # a mock draft; nothing is written
 python scripts/nfl/draft.py fit [--dry]                       # tau from the recorded drafts
 ```

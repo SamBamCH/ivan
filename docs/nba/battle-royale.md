@@ -259,7 +259,20 @@ drawn as certain to play.
    order by new $ (`rank_by: "new"`) is close to the order by team $ (the first row's team $ 0.02 behind the
    best on average; it differs from the book order on 13 of 42 picks, by leaving the bankroll out more than
    by coverage). The highlighted row stays the highest book $; the two columns sort by a click.
-5. **gone before / gone after**: the share of 256 rolled drafts in which somebody takes him before my next
+5. **Who has values, and how many sims.** Only the candidates carry dollars: `candidates` (24) by our mean
+   and a quarter as many next off the list, so a row high in ADP order that is not among our best 24 shows
+   none (at my pick 19 of the NFL draft of 2026-12-05, 20 of the first 40 rows in ADP order had values at
+   24 candidates, 39 at 60). A draft can set its own candidates and rollouts (the **Sims** line of its
+   panel, `draft.py sims ID --candidates N --rollouts N`, kept in the record's `sims`; empty or `--reset`:
+   the config's). The board's time grows with candidates x rollouts (that pick: 0.6 s at 24 x 48, 1.4 s at
+   60 x 48, 2.9 s at 140 x 48, 2.4 s at 24 x 200). More rollouts did not narrow ± 2se there (7.6 at 48, 8.0
+   at 200): what is left is the worlds (`worlds`, the slate's draw), not the rollouts.
+6. **My turns in the list.** In ADP order a dashed line stands above the row where one of my turns falls:
+   the room makes n picks before my next pick (and n before the one after it, when I take one player
+   now), so straight down the list the n rows above the line are gone by then. It is the list read
+   literally; gone before / gone after are each player's own chance from the pick model. A click on a
+   column to order by it takes the lines away.
+7. **gone before / gone after**: the share of 256 rolled drafts in which somebody takes him before my next
    pick, and before my pick after that one if I pass.
 
 The value holds the chance that a player comes back: taking A now and finding B at the next turn is inside

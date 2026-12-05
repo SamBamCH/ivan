@@ -622,6 +622,7 @@ functions as `scripts/nba/draft.py`:
 | **The room's list (ADP)**: **Upload the ADP csv** (DraftKings' rankings download; read as soon as it is chosen; its position column is the room's position for each player, which decides his seats, and the list's line says when a list came without them), or the room's table pasted + **Save pasted list** (an empty box clears the list on file) | `POST /draft/list` (`file` multipart, or `text`) | `draft.py adp FILE` (`--clear`) |
 | **Games** boxes + **Set games** (the draft's panel): the games this draft is over | `POST /draft/<id>/games` (`games` repeated) | `draft.py games ID KEYS` |
 | **News** + **Set** (the draft's panel): the percent of the contest's pods that drafted before the news, and one player's place on the list for the pods still to draft (a number or `out`); **×** on a move takes it back | `POST /draft/<id>/news` (`before`, `player`, `to`, `drop`) | `draft.py news ID --before S --move PLAYER=POSITION` |
+| **Sims** + **Set** (the draft's panel): this draft's candidates (the players that get dollar values) and rollouts at every pick; empty goes back to the config's | `POST /nba/<day>/<dg>/draft/<id>/sims` | `draft.py sims ID --rollouts N --candidates N` (`--reset`) |
 | (no button) the pick model's looseness from the recorded drafts | | `draft.py fit` |
 
 - **Status line**: the contest, my seat, the round and pick, who is on the clock (**MY PICK** in green), the last
