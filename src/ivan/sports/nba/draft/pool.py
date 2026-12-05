@@ -99,6 +99,25 @@ def stamp(dg: int) -> float:
         return float(store.stamp()[0] or 0.0)
 
 
+def positions_path():
+    """The draft room's position for every player a rankings csv has named, kept across slates (drafts.lists.keep_positions)."""
+    from pathlib import Path
+    return Path(S.SLATES_DIR).parent / "draft_positions.json"
+
+
+def room_positions(dg: int) -> dict:
+    """{player key: the draft room's position}: the kept set, under the positions of the slate's own list."""
+    from ivan.core.drafts import lists as CL
+    from ivan.sports.nba.draft import lists as L
+    return {**CL.read_positions(positions_path()), **((L.read(int(dg)) or {}).get("positions") or {})}
+
+
+def straddles(position: str) -> bool:
+    """A slate position that is both a guard's and a forward's or center's (SG/SF): the room has him at one of the two."""
+    parts = set(str(position or "").upper().split("/"))
+    return bool(parts & {"PG", "SG"}) and bool(parts & {"SF", "PF", "C"})
+
+
 def game_key(team: str, opponent: str) -> str:
     return "-".join(sorted([str(team or "").upper(), str(opponent or "").upper()]))
 
@@ -107,7 +126,8 @@ def load_pool(session, dg: int, sp: Optional[D.DraftSpec] = None, size: Optional
               moves: Optional[dict] = None) -> D.Pool:
     """The night's pool: every team of every held slate of the day (night_slates; a team on two slates is read from the first
     that holds it, this slate first), the best `size` players by the higher of our mean and the public's number. meta per
-    player: name (as the pool spells it), team, opponent, position, status, tip, pub_source, salary, slate (the draft group
+    player: name (as the pool spells it), team, opponent, position (the draft room's own for him, one of the seats' names,
+    where a rankings csv has given it: position_source "room"; else the slate's, "slate"), slate_position, status, tip, pub_source, salary, slate (the draft group
     his draws came from), p_play (the hand play chance), out (ruled out: in the pool only for the pods that drafted before).
     A game no held slate covers has no players here: load its slate to project it. `games`: only these games ("BOS-NYK"
     keys; None: all). `moves`: the list now for these players ({key: position or "out"})."""
@@ -115,7 +135,8 @@ def load_pool(session, dg: int, sp: Optional[D.DraftSpec] = None, size: Optional
     sp = sp or spec()
     size = int(size or settings()["pool_size"])
     listed = (L.read(int(dg)) or {}).get("adp") or {}
-    only = {str(g).upper() for g in games} if games else None
+    room_pos = room_positions(dg)
+    only ={str(g).upper() for g in games} if games else None
     parts = []                                                        # (slate, its records, its pool rows by name)
     for other in night_slates(dg):
         with S.using(other):
@@ -159,7 +180,8 @@ def load_pool(session, dg: int, sp: Optional[D.DraftSpec] = None, size: Optional
                 seen_names.add(key)
                 cols.append(col); names.append(key)
                 pub.append(float(p.pub_fpts or p.dk_avg_fpts or 0.0))
-                meta.append(dict(name=str(p.name), team=str(p.team), opponent=str(p.opponent or ""), position=str(p.position or ""),
+                meta.append(dict(name=str(p.name), team=str(p.team), opponent=str(p.opponent or ""), position=room_pos.get(key) or str(p.position or ""),
+                                 position_source="room" if room_pos.get(key) else "slate", slate_position=str(p.position or ""),
                                  status=str(p.status or "") if str(p.status or "") != "None" else "", tip=p.gametime, pub_source=p.pub_source, salary=p.salary,
                                  slate=int(other), out=out, p_play=None if getattr(p, "p_play", None) is None else float(p.p_play)))
     if not cols:
@@ -183,7 +205,8 @@ def load_pool(session, dg: int, sp: Optional[D.DraftSpec] = None, size: Optional
             continue
         pos[j] = np.inf if str(v).strip().lower() in ("out", "inf", "") else float(v)
     changed = bool((pos != pos0).any())
-    return D.Pool(names=[names[i] for i in keep], mask=np.array([sp.mask(meta[i]["position"].split("/")) for i in keep], dtype=np.int64),
+    return D.Pool(names=[names[i] for i in keep], mask=np.array([sp.room_mask(meta[i]["position"]) if meta[i]["position_source"] == "room" else sp.mask(meta[i]["position"].split("/"))
+                                 for i in keep], dtype=np.int64),
                   ours=ours[keep], public=pub[keep], S=np.ascontiguousarray(Smat[:, keep]), meta=[meta[i] for i in keep],
                   adp=adp, pos=pos, pos_before=pos0 if changed else None)
 
@@ -202,6 +225,7 @@ def pool_info(dg: int, pool: D.Pool) -> dict:
         missing = sorted((k for k in lst["adp"] if k not in idx), key=lambda k: lst["adp"][k])
         # the best of ours with no place on the list: a name that did not match, or a player the room does not have
         unlisted = [pool.meta[i]["name"] for i in np.argsort(-pool.public) if pool.names[i] not in lst["adp"]][:6] if len(on) < len(pool) else []
-        lst = dict(at=lst.get("at"), source=lst.get("source"), n=len(lst["adp"]), matched=len(on), missing=missing[:8], unlisted=unlisted)
+        lst = dict(at=lst.get("at"), source=lst.get("source"), n=len(lst["adp"]), matched=len(on), missing=missing[:8], unlisted=unlisted,
+                   positions=len(lst.get("positions") or {}))
     return dict(list=lst, players=len(pool), worlds=int(pool.S.shape[0]) if len(pool) else 0, projected_at=datetime.fromtimestamp(max(stamps)) if stamps else None,
                 oldest_at=datetime.fromtimestamp(min(stamps)) if stamps else None, teams=sorted({m["team"] for m in pool.meta}), games=games, slates=slates)

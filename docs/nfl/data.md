@@ -42,6 +42,7 @@ data/nfl/
 ├── derived/contests/<id>/          lineups.parquet, scores.npy from settle
 ├── drafts/<slate>/                 Battle Royale drafts of one slate: <n>.json a draft, draft_list.json the room's list (ADP), pool.npz the slate's players and worlds as last drawn (battle-royale.md)
 ├── draft_contests.json             the contests drafts were started in, for the Draft view's picker
+├── draft_positions.json            the draft room's position for every player a rankings csv has named (battle-royale.md)
 ├── models/                         classic_*.pkl, dst_odds_params.json, dupe_model_v2.json, ownership_calibration.json, ownership_model.pkl, sd_calibration.json, draft_pick.json (the draft pick model's tau, once fitted), manifest.json; asof/<cutoff>/; archive/ (legacy marginals only)
 ├── output/
 │   ├── chosen_entries.*            CLI choose runs (web: output/web/chosen.*)

@@ -198,7 +198,11 @@ def main(board: Board, *, doc: str, add_slate_arg: Callable, open_slate: Callabl
                 out = board.set_list(slate, text, source=("stdin" if a.file == "-" else a.file))
                 lst = room.pool_info(slate, room.load_pool(session, slate))["list"]
                 if out.get("columns"):
-                    log(f"csv columns read: player = {out['columns']['names']}, ADP = {out['columns']['adp_name'] or 'none found: the order of the rows'}")
+                    log(f"csv columns read: player = {out['columns']['names']}, ADP = {out['columns']['adp_name'] or 'none found: the order of the rows'}"
+                        f", position = {out['columns'].get('position_name') or 'none found'}")
+                if out.get("positions"):
+                    log(f"room positions: {out['positions']} read"
+                        + ("; moved since the last list: " + ", ".join(f"{k} {a} -> {b}" for k, (a, b) in sorted(out["moved"].items())) if out.get("moved") else ""))
                 log(f"list: {out['n']} players read, {lst['matched']} in the pool" + (f"; on the list but not in the pool: {', '.join(lst['missing'])}" if lst["missing"] else "")
                     + (f"; in the pool but not on the list: {', '.join(lst['unlisted'])}" if lst["unlisted"] else ""))
         elif a.cmd == "games":

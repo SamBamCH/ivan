@@ -201,7 +201,9 @@ class Board:
     # ------------------------------------------------------------------------- the list, the games, the news
     def set_list(self, slate, text: str, source: str = "pasted") -> dict:
         """The room's list: DraftKings' rankings csv, or the room's table pasted in (drafts.lists.parse). Empty text clears it
-        (the public number orders the room again). Returns {n, cleared, columns (the csv columns read, None for pasted lines)}."""
+        (the public number orders the room again). A csv's position column is the room's own position for each player: kept
+        with the list and laid over the sport's set (room.positions_path). Returns {n, cleared, columns (the csv columns read,
+        None for pasted lines), positions (how many read), moved ({player: (was, now)} against the kept set)}."""
         room = self.room
         with self.LOCK:
             adp = L.parse(text, room.normalize, room.list_drop)
@@ -211,9 +213,11 @@ class Board:
             if not adp:
                 if str(text or "").strip():
                     raise ValueError("no player read from the list: one player a line, his name and his ADP")
-                return dict(n=0, cleared=L.clear(room.list_path(slate)), columns=None)
-            L.write(room.list_path(slate), adp, source)
-            return dict(n=len(adp), cleared=False, columns=cols)
+                return dict(n=0, cleared=L.clear(room.list_path(slate)), columns=None, positions=0, moved={})
+            pos = L.positions(text, room.normalize)                    # the room's own position for each player (a csv's column)
+            L.write(room.list_path(slate), adp, source, positions=pos)
+            moved = L.keep_positions(room.positions_path(), pos) if pos and room.positions_path() else {}
+            return dict(n=len(adp), cleared=False, columns=cols, positions=len(pos), moved=moved)
 
     def games(self, session, slate) -> List[dict]:
         """Every game the slate's pool projects: [{key, tip, players}] by tip."""

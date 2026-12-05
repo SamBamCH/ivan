@@ -86,6 +86,17 @@ class DraftSpec:
                 m |= 1 << i
         return m
 
+    def room_mask(self, position: str) -> int:
+        """The seats a player can sit in by the draft room's own position for him (one a player: an NBA room's "G" or
+        "F/C", an NFL room's "WR"): the seat of that name, and every seat that takes it read as slate positions (the open
+        seats; a FLEX that takes WR)."""
+        pos = str(position or "").strip().upper()
+        m = self.mask(pos.split("/"))
+        for i, s in enumerate(self.seats):
+            if s.name.upper() == pos:
+                m |= 1 << i
+        return m
+
     @classmethod
     def from_config(cls, d: dict) -> "DraftSpec":
         seats = tuple(Seat(name=str(s["name"]), count=int(s["count"]),

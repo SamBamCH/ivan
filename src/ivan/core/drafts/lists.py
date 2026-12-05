@@ -3,7 +3,10 @@
 The draft room's list: DraftKings sorts the room by ADP (average draft position), and that order is what the other
 drafters pick from (core.draft.PickModel). It is kept per slate (Room.list_path) for the slate's drafts:
 
-    {"at": "...", "source": "pasted", "adp": {"<player key>": 3.4, ...}}
+    {"at": "...", "source": "pasted", "adp": {"<player key>": 3.4, ...}, "positions": {"<player key>": "F/C", ...}}
+
+The draft room has its own positions: one a player (an NBA room's G or F/C), where the classic slate may give him two
+(SG/SF). They come with the rankings csv (its position column) and decide which seats he can take (DraftSpec.room_mask).
 
     parse(text, normalize, drop)   DraftKings' rankings download (a csv with a header: parse_csv finds the name column and
                        the ADP column by their headers), else the list as copied out of the draft room (or any table): one
@@ -11,8 +14,11 @@ drafters pick from (core.draft.PickModel). It is kept per slate (Room.list_path)
                        C  DEN  1.3", "1.3, Nikola Jokic"). A line without a number takes its place in the order given (the
                        room's own order, top first). normalize: the sport's name key; drop(token): a word of a line that is
                        not part of a name (a position, a team code)
-    columns(text)      which csv columns parse reads ({name, adp}), None when the text is not such a csv
-    write(path, adp)   store it;  read(path)  -> {at, source, adp} or None;  clear(path)
+    columns(text)      which csv columns parse reads ({name, adp, position}), None when the text is not such a csv
+    positions(text, normalize)     {player key: the room's position} from the csv's position column ({}: no such column)
+    write(path, adp, source, positions)   store it;  read(path)  -> {at, source, adp, positions} or None;  clear(path)
+    read_positions(path) / keep_positions(path, positions)   the sport's own set of room positions, kept across slates
+                       ({player key: position}; every csv read adds to it): what a slate with no list yet goes by
 
 No list on file: the pool orders the room by the public number (core.draft.list_positions), a stand-in.
 """
@@ -30,6 +36,7 @@ _NUM = re.compile(r"\d{1,3}(?:\.\d+)?")
 
 NAME_HEADS = ("name", "player", "playername", "player name", "displayname", "full name", "fullname")
 ADP_HEADS = ("adp", "average draft position", "avg draft position", "averagedraftposition", "avg pick", "average pick", "avgpick")
+POS_HEADS = ("position", "pos", "positions", "roster position", "rosterposition", "roster positions")
 RANK_HEADS = ("rank", "ranking", "overall rank", "overall", "dk rank", "pre-draft rank", "predraftrank", "pre draft rank", "#")
 
 
@@ -70,7 +77,8 @@ def columns(text: str) -> Optional[dict]:
         if adp is None:
             adp = near("rank")
         by = "rank" if adp is not None else "order"
-    return dict(name=name, first=first, last=last, adp=adp, by=by,
+    pos = find(POS_HEADS)
+    return dict(name=name, first=first, last=last, adp=adp, by=by, position=pos, position_name=head[pos] if pos is not None else None,
                 names=head[name] if name is not None else f"{head[first]} + {head[last]}" if first is not None and last is not None else head[first],
                 adp_name=head[adp] if adp is not None else None)
 
@@ -106,6 +114,23 @@ def parse_csv(text: str, normalize: Callable[[str], str]) -> Dict[str, float]:
     return out
 
 
+def positions(text: str, normalize: Callable[[str], str]) -> Dict[str, str]:
+    """{player key: the draft room's position for him} from a csv with a position column, upper-cased as written ("G",
+    "F/C"). {}: pasted lines, or a csv without the column."""
+    cols = columns(text)
+    if cols is None or cols["position"] is None:
+        return {}
+    _, rows = _csv(text)
+    cell = lambda r, i: r[i].strip() if i is not None and i < len(r) else ""   # noqa: E731
+    out: Dict[str, str] = {}
+    for r in rows:
+        raw = cell(r, cols["name"]) if cols["name"] is not None else f"{cell(r, cols['first'])} {cell(r, cols['last'])}"
+        name, pos = normalize(raw), cell(r, cols["position"]).upper().replace(" ", "")
+        if name and pos and name not in out:
+            out[name] = pos
+    return out
+
+
 def parse(text: str, normalize: Callable[[str], str], drop: Callable[[str], bool]) -> Dict[str, float]:
     """{player key: ADP}. A csv with a header goes to parse_csv. Else per line: the last number on it is the ADP (the room's
     ADP column is to the right of the name; a line of "rank name adp" keeps the adp), the words left once numbers and the
@@ -134,8 +159,10 @@ def parse(text: str, normalize: Callable[[str], str], drop: Callable[[str], bool
     return out
 
 
-def write(path: Path, adp: Dict[str, float], source: str = "pasted") -> dict:
+def write(path: Path, adp: Dict[str, float], source: str = "pasted", positions: Optional[Dict[str, str]] = None) -> dict:
     rec = dict(at=datetime.now().isoformat(timespec="seconds"), source=str(source), adp={str(k): float(v) for k, v in adp.items()})
+    if positions:
+        rec["positions"] = {str(k): str(v) for k, v in positions.items()}
     write_json(Path(path), rec)
     return rec
 
@@ -154,3 +181,23 @@ def clear(path: Path) -> bool:
         p.unlink()
         return True
     return False
+
+
+# ----------------------------------------------------------------------------- the sport's set of room positions
+def read_positions(path: Optional[Path]) -> Dict[str, str]:
+    """The sport's draft-room positions as kept across slates: {player key: position}. {}: no file."""
+    try:
+        return {str(k): str(v) for k, v in (json.loads(Path(path).read_text()).get("positions") or {}).items()} if path else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def keep_positions(path: Path, positions: Dict[str, str]) -> Dict[str, tuple]:
+    """Lay a list's positions over the kept set (the newest reading of a player wins). Returns the players whose position
+    moved: {player key: (was, now)}."""
+    kept = read_positions(path)
+    moved = {k: (kept[k], v) for k, v in positions.items() if k in kept and kept[k] != v}
+    if any(kept.get(k) != v for k, v in positions.items()):
+        kept.update({str(k): str(v) for k, v in positions.items()})
+        write_json(Path(path), dict(at=datetime.now().isoformat(timespec="seconds"), positions=dict(sorted(kept.items()))))
+    return moved

@@ -372,3 +372,35 @@ def test_a_draft_has_its_contests_number_of_teams(slate, tmp_path, monkeypatch):
     ex = B.exposure(slate, DG)
     assert [(d["n_picks"], d["over"], d["full"]) for d in ex["drafts"]] == [(28, True, True), (42, False, False)]
 
+
+def test_the_draft_room_has_its_own_position_for_a_player(slate):
+    from ivan.sports.nba.draft.room import ROOM
+    sp = P.spec()
+    g, fc = [i for i, s in enumerate(sp.seats) if s.name == "G"][0], [i for i, s in enumerate(sp.seats) if s.name == "F/C"][0]
+    pool = P.load_pool(slate, DG); i = pool.index()["aaa player8"]      # SG/SF on the slate: both seats until the room says which
+    assert pool.meta[i]["position_source"] == "slate" and (pool.mask[i] >> g) & 1 and (pool.mask[i] >> fc) & 1
+    assert any("aaa player8" in w.lower() and "G and F/C" in w for w in ROOM.warnings(pool, pool.pos))
+    out = B.set_list(DG, "Name,Position,Team,ADP\nAaa Player8,F/C,AAA,9\nBbb Player8,G,BBB,10\nAaa Player0,G,AAA,1\n", source="DkPreDraftRankings.csv")
+    assert out["positions"] == 3 and out["moved"] == {} and out["columns"]["position_name"] == "position"
+    pool = P.load_pool(slate, DG); idx = pool.index(); i, j = idx["aaa player8"], idx["bbb player8"]
+    assert pool.meta[i]["position"] == "F/C" and pool.meta[i]["slate_position"] == "SG/SF" and pool.meta[i]["position_source"] == "room"
+    assert not (pool.mask[i] >> g) & 1 and (pool.mask[i] >> fc) & 1 and pool.mask[i] == sp.room_mask("F/C")   # F/C, UTIL and the bench
+    assert (pool.mask[j] >> g) & 1 and not (pool.mask[j] >> fc) & 1
+    assert P.pool_info(DG, pool)["list"]["positions"] == 3
+    assert B.set_list(DG, "")["cleared"]                               # the list is gone, the kept set still seats him
+    pool = P.load_pool(slate, DG); i = pool.index()["aaa player8"]
+    assert pool.adp is None and pool.meta[i]["position"] == "F/C" and not (pool.mask[i] >> g) & 1
+    assert not any("G and F/C" in w and "aaa player8" in w.lower() for w in ROOM.warnings(pool, pool.pos))
+    out = B.set_list(DG, "Name,Position,ADP\nAaa Player8,G,9\n")       # the room moved him: the newest reading wins
+    assert out["moved"] == {"aaa player8": ("F/C", "G")} and P.room_positions(DG)["aaa player8"] == "G" and P.room_positions(DG)["bbb player8"] == "G"
+
+
+def test_a_room_position_takes_the_seat_of_its_name_and_the_seats_that_take_it():
+    from ivan.sports.nfl.draft import pool as NP
+    sp = D.DraftSpec.from_config(NP.DEFAULT)
+    seat = {s.name: i for i, s in enumerate(sp.seats)}
+    bits = lambda m, names: {n for n, i in names.items() if (m >> i) & 1}       # noqa: E731
+    assert bits(sp.room_mask("WR"), seat) == {"WR/TE", "FLEX", "BENCH"} == bits(sp.room_mask("WR/TE"), seat) and bits(sp.room_mask("QB"), seat) == {"QB", "BENCH"}
+    nba = P.spec({}); seat = {s.name: i for i, s in enumerate(nba.seats)}
+    assert bits(nba.room_mask("G"), seat) == {"G", "UTIL", "BENCH"} and bits(nba.room_mask("PG/SF"), seat) == {"G", "F/C", "UTIL", "BENCH"}
+

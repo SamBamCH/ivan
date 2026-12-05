@@ -30,7 +30,7 @@ same board: the NFL's is [../nfl/battle-royale.md](../nfl/battle-royale.md).
 |---|---|---|
 | lobby | **set per draft** (the **teams** box, `--teams N`; 2 to 12): 6 on 2026-12-02, 4 on 2026-12-03. Snake order (the order turns round every round) | the user, from the draft room; not found in DraftKings' data |
 | roster | 7 picks: 2 G, 2 F/C, 2 UTIL, 1 bench | DraftKings' Snake game type rules (game type 188), read 2026-12-02 |
-| eligibility | G = PG, SG; F/C = SF, PF, C; UTIL and the bench take anyone | the same rules |
+| eligibility | **one position a player, the draft room's own: G or F/C**, not the classic slate's (which gives some two: SG/SF). UTIL and the bench take anyone | DraftKings' rankings csv, 2026-12-05: 26 G and 45 F/C over 71 players; the slate's 7 SG/SF were 3 G and 4 F/C. Not yet checked against the tags in a draft room |
 | scoring | the best 6 of the 7 count: the lowest scorer that can be left out is the bench that night | decided with the user |
 | pick clock | 30 seconds | the same rules |
 | player pool | **every game of the night**, not the main classic slate's games only (the user, in a live draft room, 2026-12-02); DraftKings' Snake draft group that day (157730) is one of its own | the draft room; the lobby |
@@ -40,6 +40,24 @@ same board: the NFL's is [../nfl/battle-royale.md](../nfl/battle-royale.md).
 The seats are config (`config/nba.json` `battle_royale.seats`), so a correction is an edit there. The board
 warns when a team recorded off DraftKings does not fit the configured seats: that is the sign the
 eligibility above is wrong.
+
+### The room's positions
+
+A player's seats come from the draft room's position for him, read from the **position column of the rankings
+csv** each time one is uploaded (`core/drafts/lists.py` `positions`). A room position takes the seat of its
+name and the open seats (`DraftSpec.room_mask`): a G sits at G, UTIL or the bench, never at F/C. Two places
+hold them:
+
+- `slates/<dg>/draft_list.json` `positions`: the night's, with the list they came with.
+- `data/nba/draft_positions.json`: every player a csv has ever named, the newest reading winning
+  (`keep_positions`). It seats a player on a night with no list yet, and outlives a cleared list. `draft.py adp`
+  prints who moved against it.
+
+The night's list is read over the kept set. A player neither holds (a rookie's first night before the csv is
+up, a pasted list, which carries no positions) is seated by his slate positions (G = PG, SG; F/C = SF, PF, C),
+so an SG/SF is offered at both; the board warns by name for those near the top of the list, and the list's
+line says when a list came without positions. The pool's `position` is the room's where known
+(`position_source` room or slate; `slate_position` keeps the classic one).
 
 Because the format has its own draft group, players are matched to the classic slates' pools by name
 (`names.normalize_name`): the draft is worked on the main slate's page, and its pool is the whole night (below).
@@ -101,7 +119,8 @@ DraftKings sorts the draft room by **ADP** (average draft position), and the oth
 of that list. The list is DraftKings' rankings download from the draft lobby (a csv): **Upload the ADP csv**
 under **The room's list (ADP)** on the Draft view, or `draft.py adp FILE`. `draft/lists.py` finds the name
 column (headed name or player, or first and last name) and the ADP column (headed adp; else a rank column,
-else the order of the rows) by their headers, and the list's source line says which were read; a player with
+else the order of the rows) by their headers, and the list's source line says which were read; its position
+column is the room's position for each player (above). A player with
 no ADP in the file follows the rest in the file's order. The room's table can also be pasted (one player a
 line, his name and his ADP in any order, a line with no number taking its place in the order given). It is kept in
 `slates/<dg>/draft_list.json` for the night's drafts. A player of the pool who is not on the pasted list is
@@ -247,7 +266,8 @@ teams; a record without it is read at config `lobby_size`), `picks` in order
 `games` (the draft's games; absent: all), `before` and `moves` (its news), `list` and `list_source` (the
 room's list at its last pick), `created_at`, `updated_at`.
 
-`data/nba/slates/<draft group>/draft_list.json`: the pasted list (`at`, `source`, `adp` by player key).
+`data/nba/slates/<draft group>/draft_list.json`: the pasted list (`at`, `source`, `adp` by player key, `positions` by player key when it was a csv with the column).
+`data/nba/draft_positions.json`: the draft room's position for every player a csv has named (`at`, `positions` by player key).
 `data/nba/models/draft_pick.json`: the fitted `tau` with its range, the picks and drafts behind it.
 `data/nba/draft_contests.json`: the saved contests by shape key (`contest_id`, `name`, `entries`, `fee`, `tiers`, `lobby`, `saved_at`).
 

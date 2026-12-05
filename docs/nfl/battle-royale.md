@@ -24,6 +24,7 @@ board as an ordered shortlist with the uncertainty it prints.
 | roster | 7 picks: QB, RB, 2 WR/TE, 2 FLEX, 1 bench (`config/nfl.json` `battle_royale.seats`) | DraftKings' Snake game type rules (game type 189), read 2026-12-05 |
 | scoring | the best 6 of the 7 count: the lowest scorer that can be left out is the bench that week | the same rules (6 counted players); the choice of who sits is the NBA board's |
 | eligibility | FLEX = RB, WR, TE; the bench takes any of QB, RB, WR, TE | **not confirmed**: the rules as read did not say; check the draft room |
+| positions | the draft room's own for a player where a rankings csv has given one (below), else the slate's | the NBA room's differ from the classic slate's (2026-12-05); **no NFL rankings csv has been read yet**, so whether the NFL room's differ is not known |
 | pick clock | 30 seconds | the same rules |
 | lobby | set per draft (the **teams** box, `--teams N`); 6 when nothing is given (`battle_royale.lobby_size`) | **not confirmed**: not in the rules |
 | player pool | the working slate's players (below). Whether the draft's games are one classic slate's is not confirmed | |
@@ -55,7 +56,11 @@ The NFL database holds one slate at a time (the working tables). The pool is tha
   `pub` column. It is our own projection smoothed by salary, not an outside projection: `gap` (ours minus
   pub) says where we differ from the salary, not from the public.
 - **The room's list**: DraftKings' ADP, uploaded or pasted on the Draft view or `draft.py adp FILE`, kept in
-  `data/nfl/drafts/<slate>/draft_list.json`. Position and team tokens on a pasted line are dropped from the
+  `data/nfl/drafts/<slate>/draft_list.json`. The csv's position column is the room's position for each player:
+  kept with the list (`positions`) and in `data/nfl/draft_positions.json` across slates (the newest reading
+  wins), and a player it names is seated by it: the seat of that name, and every seat that takes it as a
+  slate position (`DraftSpec.room_mask`: a WR sits at WR/TE, FLEX and the bench). The salary line of the
+  public number stays within his slate position. Position and team tokens on a pasted line are dropped from the
   name. Until it is on file the board says so: the other drafters are simulated off the salary line.
 
 Limits to know:

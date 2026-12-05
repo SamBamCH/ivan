@@ -57,6 +57,11 @@ def slate_dir(key) -> Path:
     return DRAFTS_DIR / str(key)
 
 
+def positions_path() -> Path:
+    """The draft room's position for every player a rankings csv has named, kept across slates (drafts.lists.keep_positions)."""
+    return DRAFTS_DIR.parent / "draft_positions.json"
+
+
 def snapshot_path(key) -> Path:
     return slate_dir(key) / "pool.npz"
 
@@ -182,14 +187,18 @@ def load_pool(session, key, sp: D.DraftSpec, st: dict, size: Optional[int] = Non
               log=None) -> D.Pool:
     """The slate's pool: the best `size` players by the higher of our mean and the public number, and under them enough of
     every seat's positions for a whole lobby (a pool cut by points alone would leave a late round's position short). meta
-    per player: name, team, opponent, position, status, tip, pub_source, salary, slate, out, volume (where an unpriced
+    per player: name, team, opponent, position (the draft room's own where a rankings csv has given it, position_source
+    "room"; else the slate's, "slate"), slate_position, status, tip, pub_source, salary, slate, out, volume (where an unpriced
     stat's mean came from)."""
     empty = D.Pool(names=[], mask=np.zeros(0, dtype=np.int64), ours=np.zeros(0), public=np.zeros(0), S=np.zeros((0, 0), dtype=np.float32), meta=[])
     snap = snapshot(session, key, int(st.get("worlds") or 1000), log=log)
     if snap is None or not snap["rows"]:
         return empty
     rows, S = snap["rows"], snap["S"]
-    listed = (L.read(slate_dir(key) / "draft_list.json") or {}).get("adp") or {}
+    lst = L.read(slate_dir(key) / "draft_list.json") or {}
+    listed = lst.get("adp") or {}
+    room_pos = {**L.read_positions(positions_path()), **(lst.get("positions") or {})}   # the draft room's own position, where a csv gave it
+    seats = lambda r: sp.room_mask(room_pos[r["key"]]) if r["key"] in room_pos else sp.mask([r["position"]])   # noqa: E731
     only = {str(g).upper() for g in games} if games else None
     ours_all = S.mean(0).astype(float)
     pub_all = salary_points(rows, ours_all)
@@ -197,7 +206,7 @@ def load_pool(session, key, sp: D.DraftSpec, st: dict, size: Optional[int] = Non
     for j, r in enumerate(rows):
         if only is not None and game_key(r["team"], r["opponent"]) not in only:
             continue
-        if not sp.mask([r["position"]]):                             # no seat of the format takes his position (a DST where none is drafted)
+        if not seats(r):                          # no seat of the format takes his position (a DST where none is drafted)
             continue
         out = str(r["status"]).upper() in OUT
         if out and r["key"] not in listed:                            # ruled out and on no list: nobody holds him
@@ -211,7 +220,7 @@ def load_pool(session, key, sp: D.DraftSpec, st: dict, size: Optional[int] = Non
     Smat = S[:, jj].copy()
     Smat[:, gone] = 0.0
     ours = Smat.mean(0).astype(float); pub = pub_all[jj]
-    mask = np.array([sp.mask([rows[j]["position"]]) for j in jj], dtype=np.int64)
+    mask = np.array([seats(rows[j]) for j in jj], dtype=np.int64)
     score = np.maximum(ours, pub)
     score[gone] = np.inf                                              # a ruled-out player on the list is kept: earlier pods hold him
     order = np.argsort(-score, kind="stable")
@@ -238,7 +247,8 @@ def load_pool(session, key, sp: D.DraftSpec, st: dict, size: Optional[int] = Non
     meta = []
     for k in keep:
         r = rows[jj[k]]
-        meta.append(dict(name=r["name"], team=r["team"], opponent=r["opponent"], position=r["position"], status=r["status"], tip=r["tip"],
+        meta.append(dict(name=r["name"], team=r["team"], opponent=r["opponent"], position=room_pos.get(r["key"]) or r["position"],
+                         position_source="room" if r["key"] in room_pos else "slate", slate_position=r["position"], status=r["status"], tip=r["tip"],
                          pub_source="what his salary says (a line of our mean on salary within his position)", salary=r["salary"], slate=str(key),
                          out=bool(gone[k]), p_play=None, volume=r.get("volume") or ""))
     return D.Pool(names=names, mask=mask[keep], ours=ours[keep], public=pub[keep], S=np.ascontiguousarray(Smat[:, keep]), meta=meta,

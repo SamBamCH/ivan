@@ -28,7 +28,7 @@
 {% if st.games is defined %}
 <details class="dr-card dr-setup" {% if st.before or st.moves or (st.games|selectattr('on')|list|length) < (st.games|length) %}open{% endif %}>
   <summary><b>This draft's contest</b> <span class="muted">games {{ st.games|selectattr('on')|list|length }} of {{ st.games|length }}
-    · other drafters: off {% if st.info.list %}DraftKings' ADP ({{ st.info.list.matched }} of the pool on the pasted list){% else %}<b class="warn">our public number (no ADP list pasted)</b>{% endif %}, looseness {{ '%g'|format(st.info.tau) }}
+    · other drafters: off {% if st.info.list %}DraftKings' ADP ({{ st.info.list.matched }} of the pool on the pasted list{% if st.info.list.positions %}; seats by the room's own positions{% else %}; <b class="warn">no room positions with it: seats by the slate's</b>{% endif %}){% else %}<b class="warn">our public number (no ADP list pasted)</b>{% endif %}, looseness {{ '%g'|format(st.info.tau) }}
     · field {{ '{:,}'.format(st.info.field_teams) }} teams in simulated pods, {{ '{:,}'.format(st.info.field_distinct) }} different
     {% if st.before_used %} · <b>{{ '%.0f'|format(100 * st.before_used) }}% drafted before the news</b>{% endif %}
     {% if st.book %} · book: {{ st.book.n }} other finished team{{ '' if st.book.n == 1 else 's' }}, bankroll ${{ '{:,.0f}'.format(st.book.bankroll) }} ({{ st.book.source }}){% endif %}</span></summary>

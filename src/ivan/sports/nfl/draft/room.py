@@ -51,6 +51,9 @@ class NFLRoom(Room):
     def saved_path(self) -> Path:
         return P.DRAFTS_DIR.parent / "draft_contests.json"
 
+    def positions_path(self) -> Path:
+        return P.positions_path()
+
     def tau_path(self) -> Path:
         return MODELS_DIR / "draft_pick.json"
 

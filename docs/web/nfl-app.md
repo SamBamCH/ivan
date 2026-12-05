@@ -125,7 +125,7 @@ worlds (a few seconds). A slate that is not the working one opens on the pool ke
 | a click on a recorded pick, then on the right player | `GET /draft/<id>/board?fix=K`, `POST /draft/<id>/pick` with `at=K` | `draft.py pick ID "name" --at K` |
 | **Undo** | `POST /draft/<id>/undo` | `draft.py undo ID` |
 | the ✕ beside a draft | `POST /draft/<id>/delete` | `draft.py delete ID` |
-| **The room's list (ADP)**: upload the csv or paste; empty clears | `POST /draft/list` | `draft.py adp FILE`, `draft.py adp --clear` |
+| **The room's list (ADP)**: upload the csv (its position column is the room's position for each player) or paste; empty clears | `POST /draft/list` | `draft.py adp FILE`, `draft.py adp --clear` |
 | the games checkboxes of a draft | `POST /draft/<id>/games` | `draft.py games ID KEYS` |
 | the news row (share drafted before, a player's place now) | `POST /draft/<id>/news` | `draft.py news ID --before S --move PLAYER=POSITION` |
 | the board; the drafts and exposure table (read again after every pick) | `GET /draft/<id>/board`, `GET /draft/exposure` | `draft.py board ID`, `draft.py exposure`, `draft.py list` |

@@ -106,6 +106,11 @@ class Room:
     def saved_path(self) -> Path:
         raise NotImplementedError
 
+    def positions_path(self) -> Optional[Path]:
+        """The sport's draft-room positions kept across slates (drafts.lists.keep_positions). None: the sport keeps none
+        (its room goes by the slate's positions)."""
+        return None
+
     def tau_path(self) -> Path:
         raise NotImplementedError
 
@@ -143,7 +148,8 @@ class Room:
         on = [k for k in lst["adp"] if k in idx]
         missing = sorted((k for k in lst["adp"] if k not in idx), key=lambda k: lst["adp"][k])
         unlisted = [pool.meta[i]["name"] for i in np.argsort(-pool.public) if pool.names[i] not in lst["adp"]][:6] if len(on) < len(pool) else []
-        return dict(at=lst.get("at"), source=lst.get("source"), n=len(lst["adp"]), matched=len(on), missing=missing[:8], unlisted=unlisted)
+        return dict(at=lst.get("at"), source=lst.get("source"), n=len(lst["adp"]), matched=len(on), missing=missing[:8], unlisted=unlisted,
+                    positions=len(lst.get("positions") or {}))
 
     def pool_info(self, slate, pool: D.Pool) -> dict:
         """What the board says about the pool: list, players, worlds, projected_at, oldest_at, teams, games, slates."""

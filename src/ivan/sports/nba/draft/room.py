@@ -56,6 +56,9 @@ class NBARoom(Room):
         from ivan.sports.nba.draft import contests as C
         return C.saved_path()
 
+    def positions_path(self) -> Path:
+        return P.positions_path()
+
     def tau_path(self) -> Path:
         from ivan.sports.nba.draft import fit as F
         return F.PATH
@@ -111,7 +114,13 @@ class NBARoom(Room):
         quest = {str(q).upper() for q in self.settings().get("questionable") or []}
         sure = [pool.meta[i]["name"] for i in np.argsort(order)[:72]
                 if str(pool.meta[i].get("status") or "").upper() in quest and pool.meta[i].get("p_play") is None and zero[i] < 0.02]
-        return [f"questionable and drawn as certain to play (no play % set on the team page): {', '.join(sure)}"] if sure else []
+        out = [f"questionable and drawn as certain to play (no play % set on the team page): {', '.join(sure)}"] if sure else []
+        both = [f"{pool.meta[i]['name']} ({pool.meta[i]['position']})" for i in np.argsort(order)[:72]
+                if pool.meta[i].get("position_source") == "slate" and P.straddles(pool.meta[i]["position"])]
+        if both:
+            out.append("no draft-room position on file, offered at both G and F/C by the slate's positions (upload DraftKings' rankings csv: "
+                       f"the room gives each player one): {', '.join(both)}")
+        return out
 
     def listed(self, session, slate) -> List[dict]:
         from ivan.sports.nba.draft import contests as C
