@@ -48,6 +48,30 @@ def test_publish_pull_from_directory_replaces_only_feed_tables(tmp_path):
     assert feed.pull(f"file://{tmp_path / 'feed'}", None, "nba", tmp_path / "state", db_path=dst, log=lambda s: None, root=ck) == {}   # nothing new
 
 
+def test_apply_runs_the_dump_a_statement_at_a_time_and_keeps_text_that_looks_like_sql(tmp_path):
+    """The import never hands SQLite the dump as one string (its limit is 1e9 bytes: the NFL's reference dump passed it), and
+    a text value with line ends, semicolons and quotes arrives as it was; a dump cut short changes nothing."""
+    import gzip
+    import pytest
+    src = tmp_path / "p.sqlite"; _db(src, [(1, "a;\nINSERT INTO odds VALUES(9,'x');\n"), (2, "it's; fine"), (3, "c")])
+    gz = tmp_path / "live.sql.gz"
+    assert feed.dump_tables(src, ["odds", "game_odds"], gz) > 0
+    dst = tmp_path / "c.sqlite"
+    con = sqlite3.connect(dst); con.execute("create table odds (id integer primary key, player text)"); con.execute("insert into odds values (7, 'old')"); con.commit(); con.close()
+    assert feed.apply("nba", gz, dst, log=lambda s: None) == ["odds", "game_odds"]
+    con = sqlite3.connect(dst)
+    assert con.execute("select id, player from odds order by id").fetchall() == [(1, "a;\nINSERT INTO odds VALUES(9,'x');\n"), (2, "it's; fine"), (3, "c")]
+    assert con.execute("select count(*) from sqlite_master where name='ix_odds_player'").fetchone()[0] == 1
+    con.execute("delete from odds where id > 1"); con.commit(); con.close()
+    cut = tmp_path / "cut.sql.gz"
+    with gzip.open(gz, "rb") as f:
+        whole = f.read()
+    cut.write_bytes(gzip.compress(whole[:whole.rindex(b"INSERT INTO") + 20]))
+    with pytest.raises(Exception):
+        feed.apply("nba", cut, dst, log=lambda s: None)
+    assert sqlite3.connect(dst).execute("select count(*) from odds").fetchone()[0] == 1   # rolled back: the tables as they were
+
+
 def test_the_laptops_saved_draft_contests_travel_with_any_publish_and_land_beside_the_consumers_own(tmp_path):
     import json
     src = tmp_path / "producer.sqlite"; _db(src, [(1, "a")])

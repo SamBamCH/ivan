@@ -81,7 +81,8 @@ The Battle Royale contests saved on the laptop travel with every publish of the 
 **NFL** (`scripts/nfl/feed.py`; the NFL desk's **Refresh from laptop**, step 0 of its actions on the server): the
 reference bundle is every table except the working set (`nfl_player`, `odds`, `projection_snapshot`, `lineup`,
 `lineup_simulation_results`, `contest_sim_report`, which the server owns for its own slates) and MLB's, gzipped
-(~24 MB), applied drop-and-replace per table, plus `data/nfl/models/` (minus `archive/`). `overnight.py` publishes
+(84 MB on 2026-12-06, 1.1 GB of SQL), applied drop-and-replace per table in one transaction, a statement at a time
+(as one string the dump passes SQLite's 1e9-byte limit on a query: "query string is too large"), plus `data/nfl/models/` (minus `archive/`). `overnight.py` publishes
 the bundle every night so the morning pull finds it ready. Safe while someone is mid-slate on the server; if the
 import cannot get the lock in 30 s it fails loudly, run it again.
 

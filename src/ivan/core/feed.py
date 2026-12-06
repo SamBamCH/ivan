@@ -360,25 +360,50 @@ def _read_manifest(d: Path) -> dict:
 
 
 def apply(sport: str, bundle_gz: Path, db_path: Optional[Path] = None, log: Log = print) -> List[str]:
-    """Replace the bundle's tables in the local database (one transaction). Returns the tables replaced."""
+    """Replace the bundle's tables in the local database (one transaction). Returns the tables replaced. The dump is read
+    and run a statement at a time: as one string it passed SQLite's limit of 1e9 bytes of SQL (the NFL's reference dump,
+    1.08 GB on 2026-12-06: "query string is too large"), and it never has to fit in memory."""
     db_path = Path(db_path or PROJECT_ROOT / TABLES[sport]["db"])
-    with gzip.open(bundle_gz, "rb") as f:
-        sql = f.read().decode("utf-8", errors="replace")
-    if not sql.strip():
-        return []
+
+    def lines():
+        with gzip.open(bundle_gz, "rt", encoding="utf-8", errors="replace", newline="\n") as f:
+            yield from f
+
     tables = []
-    for line in sql.splitlines():
+    for line in lines():
         if line.startswith("CREATE TABLE"):
             name = line.split("CREATE TABLE", 1)[1].strip().split("(")[0].strip().strip('"').strip("[]")
             if name.upper().startswith("IF NOT EXISTS"):
                 name = name[13:].strip().strip('"')
             tables.append(name)
-    body = sql.replace("BEGIN TRANSACTION;", "").replace("COMMIT;", "")
+    if not tables:
+        return []
     con = sqlite3.connect(db_path, timeout=60, isolation_level=None)
     try:
         con.execute("PRAGMA foreign_keys=OFF"); con.execute("PRAGMA synchronous=OFF"); con.execute("PRAGMA temp_store=MEMORY")
         # one transaction for the drops and the whole dump: 300k rows import in seconds rather than one fsync per row
-        con.executescript("BEGIN;\n" + "".join(f"DROP TABLE IF EXISTS [{t}];\n" for t in tables) + body + "\nCOMMIT;")
+        con.execute("BEGIN")
+        try:
+            for t in tables:
+                con.execute(f"DROP TABLE IF EXISTS [{t}]")
+            buf = []
+            for line in lines():
+                buf.append(line)
+                if not line.rstrip().endswith(";"):                   # a statement ends on a line that ends with ";" (a text value may too:
+                    continue                                          # complete_statement knows a quote is still open)
+                stmt = "".join(buf)
+                if not sqlite3.complete_statement(stmt):
+                    continue
+                buf = []
+                if stmt.strip() in ("BEGIN TRANSACTION;", "COMMIT;") or stmt.lstrip().upper().startswith("PRAGMA"):
+                    continue
+                con.execute(stmt)
+            if "".join(buf).strip():
+                raise RuntimeError(f"{bundle_gz.name} ends inside a statement: the bundle is cut short, pull again")
+            con.execute("COMMIT")
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
         con.execute("PRAGMA synchronous=FULL"); con.execute("PRAGMA foreign_keys=ON")
     finally:
         con.close()
@@ -419,6 +444,15 @@ def pull(base_url: str, token: Optional[str], sport: str, state_dir: Path, db_pa
         m = manifest.get(key)
         return bool(m) and state.get(key, {}).get("stamp") != m["stamp"]
 
+    if spec.get("draft_contests") and is_new("draft_contests"):
+        # the laptop's saved Battle Royale contests, beside this machine's own file and never over it. First, and its state
+        # written at once: a small file the Draft view needs must not wait on the tables, or be lost when their import fails
+        src = Path(spec["draft_contests"])
+        dst = root / src.with_name(src.stem + ".published.json")      # Room.published_path
+        fetch(f"{base}/draft_contests.json", token, dst)
+        log(f"feed {sport}: the laptop's saved draft contests updated"); changed["draft_contests"] = 1
+        state["draft_contests"] = {"stamp": manifest["draft_contests"]["stamp"]}
+        state_p.write_text(json.dumps(state, indent=1))
     for part in parts:
         m = manifest.get(part)
         if not m:
@@ -462,13 +496,6 @@ def pull(base_url: str, token: Optional[str], sport: str, state_dir: Path, db_pa
                 fetch(f"{base}/files/{rel}", token, dst); n += 1
             log(f"feed {sport}: {n} reference files updated"); changed["files"] = n
             state["files"] = {"stamp": manifest["files"]["stamp"]}
-    if spec.get("draft_contests") and is_new("draft_contests"):
-        # the laptop's saved Battle Royale contests, beside this machine's own file and never over it
-        src = Path(spec["draft_contests"])
-        dst = root / src.with_name(src.stem + ".published.json")      # Room.published_path
-        fetch(f"{base}/draft_contests.json", token, dst)
-        log(f"feed {sport}: the laptop's saved draft contests updated"); changed["draft_contests"] = 1
-        state["draft_contests"] = {"stamp": manifest["draft_contests"]["stamp"]}
     state_p.write_text(json.dumps(state, indent=1))
     return changed
 
