@@ -130,6 +130,32 @@ def test_a_draft_through_new_pick_undo_and_its_board(slate):
     BOARD.pick(slate, KEY, 1, off["rows"][0]["key"]); mine = BOARD.pick(slate, KEY, 1, off["rows"][1]["key"])                    # picks are recorded all the same; mine keeps no board
     assert len(mine["picks"]) == 2 and not mine.get("boards")
     BOARD.undo(KEY, 1); BOARD.undo(KEY, 1)
+    import time as _t
+    rec = BOARD.set_values(KEY, 1, False, ahead=1)                                                      # off, but valued from the pick before mine
+    st1 = BOARD.state(slate, KEY, rec)
+    assert st1["near"] and st1["valued"] and not st1["switch"] and st1["ahead"] == 1 and any(r["ev"] is not None for r in st1["rows"])
+    soon = BOARD.state_soon(slate, KEY, rec)                                                            # the web's: at once without values, computed behind it
+    assert soon["computing"] and not soon["valued"] and len(soon["rows"]) == len(st1["rows"])
+    html = env.get_template("_draft_board.html").render(root="/r", draft=dict(st=soon, error=None, drafts=[1], open_id=1, w=drafts.words(BOARD)))
+    assert "computing the values" in html and 'hx-get="/r/draft/1/board"' in html and 'name="ahead"' in html
+    for _ in range(200):
+        got = BOARD.state_soon(slate, KEY, rec)
+        if not got.get("computing"):
+            break
+        _t.sleep(0.05)
+    assert got["valued"] and not got.get("computing") and [r["ev"] for r in got["rows"]] == [r["ev"] for r in st1["rows"]]
+    BOARD.pick(slate, KEY, 1, off["rows"][0]["key"])                                                    # my pick is next: the board is asked for, then kept with the pick
+    rec = BOARD.record(KEY, 1)
+    for _ in range(200):
+        if not BOARD.state_soon(slate, KEY, rec).get("computing"):
+            break
+        _t.sleep(0.05)
+    assert "1" in BOARD.pick(slate, KEY, 1, off["rows"][1]["key"])["boards"]
+    BOARD.undo(KEY, 1); BOARD.undo(KEY, 1)
+    far = BOARD.state_soon(slate, KEY, BOARD.set_values(KEY, 1, ahead=0))                               # 0: never
+    assert not far["valued"] and not far.get("computing") and not far["near"]
+    with pytest.raises(ValueError):
+        BOARD.set_values(KEY, 1, ahead=40)
     assert BOARD.state(slate, KEY, BOARD.set_values(KEY, 1, True))["valued"]
     with pytest.raises(ValueError):
         BOARD.pick(slate, KEY, 1, "nobody at all")

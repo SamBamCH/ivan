@@ -19,7 +19,8 @@ every action is the Board's, the same functions scripts/<sport>/draft.py calls (
                                  neither clears it
     POST <base>/{id}/games       the games this draft is over (the checked ones)                       draft.py games ID KEYS
     POST <base>/{id}/news        the share of pods that drafted before the news, one list move         draft.py news ID --before S --move P=POS
-    POST <base>/{id}/values      on=0: the board only records picks; on=1: the values again            draft.py values ID off|on
+    POST <base>/{id}/values      on=0: the board only records picks; on=1: the values again;           draft.py values ID off|on [--ahead N]
+                                 ahead=N: off, but valued from N picks before mine
     POST <base>/{id}/sims        this draft's candidates and rollouts (both empty: the config's)       draft.py sims ID --rollouts N --candidates N
 
 A sport gives install(): slate_of(request) (the slate the request is about, or an HTTPException), render(request, template,
@@ -64,7 +65,7 @@ def draft_ctx(board: Board, slate, draft_id: Optional[int] = None, error: Option
         st = None
         if rec is not None and with_board:
             try:
-                st = board.state(session, slate, rec)
+                st = board.state_soon(session, slate, rec)
             except Exception as e:   # noqa: BLE001 - the page says what failed
                 error = error or f"board: {type(e).__name__}: {e}"
         try:
@@ -236,12 +237,13 @@ def install(router, board: Board, *, base: str = "/draft", slate_of: Callable[[R
         return board_part(request, slate, draft_id, err)
 
     @router.post(base + "/{draft_id}/values", response_class=HTMLResponse)
-    def draft_values(request: Request, draft_id: int, on: str = Form("1")):
-        """This draft's values off (the board only records picks) or on."""
+    def draft_values(request: Request, draft_id: int, on: str = Form(""), ahead: str = Form("")):
+        """This draft's values off (the board only records picks) or on; ahead: with them off, valued from that many picks
+        before mine."""
         slate = slate_of(request)
         err = None
         try:
-            board.set_values(slate, draft_id, on.strip() not in ("0", "off", ""))
+            board.set_values(slate, draft_id, None if on.strip() == "" else on.strip() not in ("0", "off"), ahead=ahead)
         except ValueError as e:
             err = str(e)
         return board_part(request, slate, draft_id, err)

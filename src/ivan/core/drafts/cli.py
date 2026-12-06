@@ -5,7 +5,7 @@ command and the Draft view's button call the same function.
 
     contests [--fetch] · new · saved [--forget KEY] · pick ID NAME [--at K] [--outside] · undo ID · board ID [--rows N] ·
     list · exposure · delete ID · sim · adp FILE [--clear] · games ID [KEYS] [--show] · news ID [--before S] [--move P=POS] ·
-values ID on|off · sims ID [--rollouts N] [--candidates N] [--reset] · fit [--dry]
+values ID on|off [--ahead N] · sims ID [--rollouts N] [--candidates N] [--reset] · fit [--dry]
 
 A sport adds its own commands through `extra` ({name: (add arguments, run)}): the NBA's `night`.
 """
@@ -135,6 +135,7 @@ def main(board: Board, *, doc: str, add_slate_arg: Callable, open_slate: Callabl
     p.add_argument("--before", type=float, default=None, help="the share (0-1) of the contest's pods that drafted before the news")
     p.add_argument("--move", action="append", default=[], metavar="PLAYER=POSITION", help="his place on the list for the pods still to draft: a number, 'out', or empty to drop the move")
     p = sub.add_parser("values"); p.add_argument("draft", type=int); p.add_argument("to", choices=("on", "off"), help="off: the board only records picks; on: the values again")
+    p.add_argument("--ahead", type=int, default=None, help="with the values off: value the board all the same from this many picks before mine (0: never)")
     p = sub.add_parser("sims"); p.add_argument("draft", type=int)
     p.add_argument("--rollouts", type=int, default=None, help="the finished drafts rolled for each candidate at every pick of this draft")
     p.add_argument("--candidates", type=int, default=None, help="the players valued at every pick: the next off the room's list that my roster can seat")
@@ -232,8 +233,8 @@ def main(board: Board, *, doc: str, add_slate_arg: Callable, open_slate: Callabl
             rec = board.set_news(session, slate, a.draft, before=a.before, moves=moves or None)
             log(f"draft {rec['id']}: {float(rec.get('before') or 0):.0%} of the pods drafted before the news; moves: {rec.get('moves') or 'none'}")
         elif a.cmd == "values":
-            board.set_values(slate, a.draft, a.to == "on")
-            log(f"draft {a.draft}: values {a.to}" + ("" if a.to == "on" else " (picks are recorded, nothing is valued)"))
+            rec = board.set_values(slate, a.draft, a.to == "on", ahead=a.ahead)
+            log(f"draft {a.draft}: values {a.to}" + ("" if a.to == "on" else " (picks are recorded, nothing is valued" + (f" until my pick is {rec['ahead']} away or fewer)" if rec.get("ahead") else ")")))
         elif a.cmd == "sims":
             s = board.sims_of(board.set_sims(slate, a.draft, rollouts=a.rollouts, candidates=a.candidates, reset=a.reset))
             log(f"draft {a.draft}: {s['candidates']} candidates x {s['rollouts']} rollouts at every pick" + (f" (set on this draft: {s['own']})" if s["own"] else " (the config's)"))

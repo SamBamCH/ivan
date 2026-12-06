@@ -16,7 +16,9 @@ The draft board over a sport's Room: what a desk's Draft view (ivan.web.drafts) 
     mock(session, slate, seat, contest)      a whole draft against the pick model, my seat taking the board's first every time
     set_list(slate, text)                    the room's list (DraftKings' ADP) pasted in: what the other drafters pick from
     set_games(session, slate, draft_id, games)   the games this draft is over (None: every game of the pool)
-    set_values(slate, draft_id, on)                   the draft's values off (picks only, at once) or on
+    set_values(slate, draft_id, on, ahead)            the draft's values off (picks only, at once) or on; ahead: with them off,
+                                                      valued all the same from that many picks before mine
+    state_soon(session, slate, rec)                   state() that does not wait for values computed ahead of my pick
     set_sims(slate, draft_id, rollouts, candidates)   how much this draft's board computes at every pick (None: the config's)
     set_news(session, slate, draft_id, before, moves)   the share of the contest's pods that drafted before the news, and
                                              where the news puts a player on the list for the pods still to draft
@@ -28,6 +30,7 @@ contest change. The drafters pick off the room's list (core.draft.PickModel, its
 from __future__ import annotations
 
 import hashlib
+import json
 import threading
 import time
 from datetime import datetime
@@ -70,6 +73,8 @@ class Board:
         self.room = room
         self.LOCK = threading.RLock()         # one draft mutation or field build at a time in this process
         self.fields: Dict[tuple, D.Field] = {}
+        self.ready: Dict[str, dict] = {}      # state_soon: the valued boards computed ahead of my pick, by the record they are of
+        self.running: set = set()
 
     # ------------------------------------------------------------------------- the pool, the field
     def dir(self, slate):
@@ -159,9 +164,10 @@ class Board:
             if any(p["player"] == key for p in rec["picks"]):
                 raise ValueError(f"{shown} is already taken in draft {draft_id}")
             seat = sp.seat_of_pick(k)
-            if seat == int(rec["seat"]) - 1 and rec.get("values", True) is not False:   # my pick: keep what the board said (nothing with the values off)
+            ahead = self.ready.get(self._rec_key(slate, rec))         # the values computed ahead of this pick, when they were
+            if seat == int(rec["seat"]) - 1 and (rec.get("values", True) is not False or ahead is not None):   # my pick: keep what the board said (nothing when it said nothing)
                 try:
-                    st = self.state(session, slate, rec, pool=pool)
+                    st = ahead if ahead is not None else self.state(session, slate, rec, pool=pool)
                     rec.setdefault("boards", {})[str(k)] = [dict(player=r["key"], ev=r["ev"], gap=r["gap"], gone_after=r["gone_after"], lst=r["lst"])
                                                             for r in sorted((r for r in st["rows"] if r["ev"] is not None), key=lambda r: -r[st["value_by"]])][:BOARD_KEEP]
                 except Exception:   # noqa: BLE001 - the pick is recorded whatever the board could say
@@ -301,14 +307,58 @@ class Board:
             rec["sims"] = own
             return R.save(self.dir(slate), rec)
 
-    def set_values(self, slate, draft_id: int, on: bool) -> dict:
-        """Turn this draft's values off or on. Off: the board records picks and shows the room (the grid, the teams, the
-        table in the list's order with my turns) and computes no dollars and no gone chances, so every pick comes back at
-        once; on: the values of the board as it stands."""
+    AHEAD = (0, 6)                                                    # what set_values takes for `ahead`
+
+    def set_values(self, slate, draft_id: int, on: Optional[bool] = None, ahead=None) -> dict:
+        """Turn this draft's values off or on (None: as they are). Off: the board records picks and shows the room (the
+        grid, the teams, the table in the list's order with my turns) and computes no dollars and no gone chances, so every
+        pick comes back at once; on: the values of the board as it stands. `ahead` (0-6; None or '': as it is): with the
+        values off, they are computed all the same once my pick is that many picks away or fewer (1: from the pick before
+        mine; 0: never), so the board is ready when I am on the clock."""
         with self.LOCK:
             rec = self.record(slate, draft_id)
-            rec["values"] = bool(on)
+            if on is not None:
+                rec["values"] = bool(on)
+            if ahead is not None and str(ahead).strip() != "":
+                try:
+                    n = int(str(ahead).strip())
+                except ValueError:
+                    raise ValueError(f"ahead: '{ahead}' is not a number") from None
+                if not self.AHEAD[0] <= n <= self.AHEAD[1]:
+                    raise ValueError(f"ahead: {self.AHEAD[0]} to {self.AHEAD[1]} picks, not {n}")
+                rec["ahead"] = n
             return R.save(self.dir(slate), rec)
+
+    def _rec_key(self, slate, rec: dict) -> str:
+        return hashlib.sha1(json.dumps([str(self.room.key(slate)), {k: v for k, v in rec.items() if k != "boards"}], sort_keys=True, default=str).encode()).hexdigest()
+
+    def state_soon(self, session, slate, rec: dict) -> dict:
+        """The board without waiting for values computed ahead of my pick (what the web view shows). Values on, or off
+        with my pick further away than the draft's `ahead`: state() as it is. Off with my pick near: the board at once
+        without values and `computing` True, the values computed behind it (a thread, its own session) and returned by the
+        next call for the same record once they are ready."""
+        quick = self.state(session, slate, rec, valued=False) if rec.get("values", True) is False else self.state(session, slate, rec)
+        if quick.get("empty") or quick["valued"] or not quick.get("near"):
+            return quick
+        key = self._rec_key(slate, rec)
+        if key in self.ready:
+            return self.ready[key]
+        if key not in self.running:
+            self.running.add(key)
+
+            def work():
+                try:
+                    with self.room.session(slate) as s:
+                        st = self.state(s, slate, rec)
+                    for old in list(self.ready)[:-3]:
+                        self.ready.pop(old, None)
+                    self.ready[key] = st
+                except Exception as e:   # noqa: BLE001 - the page says what failed, and the board without values stays
+                    self.ready[key] = dict(quick, warn=quick["warn"] + [f"values: {type(e).__name__}: {e}"])
+                finally:
+                    self.running.discard(key)
+            threading.Thread(target=work, daemon=True).start()
+        return dict(quick, computing=True)
 
     def book_of(self, session, slate, rec: dict, sp: D.DraftSpec, worlds: int, pool: Optional[D.Pool] = None) -> dict:
         """My finished teams of the slate's other drafts as one book: pay [W] what they are paid in each world together (each
@@ -339,7 +389,7 @@ class Board:
         return dict(pay=pay, best=best, pay_even=pay_even, best_even=best_even, fees=fees, n=n)
 
     # ------------------------------------------------------------------------- the board
-    def state(self, session, slate, rec: dict, pool: Optional[D.Pool] = None, log: Optional[Log] = None) -> dict:
+    def state(self, session, slate, rec: dict, pool: Optional[D.Pool] = None, log: Optional[Log] = None, valued: Optional[bool] = None) -> dict:
         """
         The draft as the board shows it:
             draft, contest, seat (1-based), k (picks made), n_picks, round, over, on_clock (1-based seat or None), mine (I am on it),
@@ -350,7 +400,9 @@ class Board:
                      values (sims.candidates: the next off the list that my roster can seat); the rest have ev None. In
                      the list's order a row's turn {pick, n} says one of my turns falls above it: the room makes n picks
                      before my pick `pick`, so straight down the list the n rows above are gone by then (turns: the same)
-            valued   False when this draft's values are off (set_values): no row has dollars, gone_next and gone_after are None
+            valued   False when nothing is valued (the draft's values are off, set_values, and my pick is not within its
+                     `ahead`; or `valued` False was asked): no row has dollars, gone_next and gone_after are None
+            switch, ahead, near   the draft's switch, its `ahead`, and whether my pick is within it
             sims     {rollouts, candidates, own (set on this draft), default (the config's), limits} key, name, team, opp, pos, status, pub_source, ours, pub, lst (his place on the room's list),
                      now (his place for the pods still to draft, when the news moved it; None: off it), adp (the mean pick in
                      the simulated pods), drafted (the share of pods he goes in), own (the share of the contest's teams that
@@ -466,7 +518,11 @@ class Board:
         seed = seed_for(f"draft/rank/{room.key(slate)}/{rec['id']}/{k}", default=(room.seed(slate) * 1000 + int(rec["id"])) * 100 + k)
         sims = self.sims_of(rec)
         out["sims"] = dict(sims, default=dict(rollouts=int(st["rollouts"]), candidates=int(st["candidates"])), limits=self.SIMS)
-        out["valued"] = rec.get("values", True) is not False          # off (set_values): picks are recorded, nothing is valued
+        at_ = D.next_pick_of(sp, my, k)
+        out["ahead"] = int(rec.get("ahead") or 0)
+        out["near"] = bool(out["ahead"] and at_ is not None and at_ - k <= out["ahead"])     # my pick is within the draft's `ahead`
+        out["switch"] = rec.get("values", True) is not False          # the draft's own switch (set_values)
+        out["valued"] = (out["switch"] or out["near"]) if valued is None else bool(valued)    # off: picks are recorded, nothing is valued
         if out["valued"]:
             rank = D.rank_candidates(sp, pool, picks, my, fld, np.random.default_rng(seed), n_cand=sims["candidates"], rollouts=sims["rollouts"])
         else:
