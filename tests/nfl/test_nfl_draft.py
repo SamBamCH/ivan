@@ -228,3 +228,36 @@ def test_the_shared_template_renders_the_board_in_the_nfls_words(slate):
     assert ">plays</th>" not in html and "what his salary says" in html and html.count('<span class="pn">') == 42
     sec = env.get_template("_draft.html").render(root="/r", draft=drafts.draft_ctx(BOARD, KEY, w=w)["draft"])
     assert "scripts/nfl/draft.py new --teams N" in sec and "Tonight" not in sec and "Load every game tonight" not in sec and "NFL Battle Royale $20" in sec
+    assert "Find contests in the lobby" in sec
+
+
+def test_on_a_consumer_the_board_has_the_laptops_contests_no_bankroll_and_asks_draftkings_nothing(slate, monkeypatch):
+    """The server (a consumer: IVAN_FEED_SSH set) drafts on its own data: the laptop's saved contests under its own, a laptop
+    contest forgotten there stays gone, no book column, and the section offers no lobby search."""
+    import json
+    from pathlib import Path
+    from jinja2 import Environment, FileSystemLoader
+    import ivan.web as web
+    from ivan.core import feed
+    from ivan.core.drafts.room import Room
+    from ivan.web import drafts
+    monkeypatch.setenv(feed.SSH_ENV, "sam@laptop")
+    monkeypatch.setattr(ROOM, "bankroll", lambda: Room.bankroll(ROOM))   # the fixture's figure off: the Room's own answer
+    assert ROOM.consumer() and ROOM.bankroll() is None
+    lap = C.by_hand(4704, 20, PAYOUTS, name="Laptop $20")
+    ROOM.published_path().parent.mkdir(parents=True, exist_ok=True)
+    R.write_json(ROOM.published_path(), {C.shape_key(ROOM, lap): dict(C.to_dict(lap), saved_at="2026-12-06T09:00:00")})
+    rec = BOARD.new(slate, KEY, 2, C.from_saved(ROOM, "Laptop"))      # started in the laptop's contest
+    assert rec["contest"]["entries"] == 4704
+    mine = C.by_hand(100, 5, "1:300", name="His own")
+    C.save(ROOM, mine)
+    rows = {r["name"]: r for r in C.saved(ROOM)}
+    assert set(rows) == {"Laptop $20", "His own"} and not rows["His own"].get("laptop")
+    assert C.shape_key(ROOM, mine) in json.loads(ROOM.saved_path().read_text())
+    assert C.forget(ROOM, C.shape_key(ROOM, lap)) and [r["name"] for r in C.saved(ROOM)] == ["His own"]
+    assert json.loads(ROOM.published_path().read_text())              # the laptop's file is not written here
+    st = BOARD.state(slate, KEY, rec)
+    assert st["book"] is None
+    env = Environment(loader=FileSystemLoader(Path(web.__file__).parent / "templates"), autoescape=True)
+    sec = env.get_template("_draft.html").render(root="/r", draft=drafts.draft_ctx(BOARD, KEY, w=drafts.words(BOARD))["draft"])
+    assert "Find contests in the lobby" not in sec and "draft/contests" not in sec and "His own" in sec and "this desk fetches nothing" in sec

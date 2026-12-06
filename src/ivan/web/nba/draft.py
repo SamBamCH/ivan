@@ -6,8 +6,11 @@ functions scripts/nba/draft.py calls; ivan.web.drafts lists every route beside i
     POST /draft/night            load tonight's classic slates not held, so every game is on the board    draft.py night
     the section's night block    the held slates the pool is read from, the lobby's slates of the day not held
 
-The view is the producer's (the laptop, where the projection is fresh): a consumer desk has no Draft view. Each request
-opens its own session on the slate and works under the board's lock, not the desk's: a draft never waits on a refresh.
+A consumer desk (the server) has the view too, over the slates it has pulled from the laptop (their projection stores come
+with the pull) and its own drafts: no bankroll (no book column), nothing asked of DraftKings, the laptop's saved contests in
+the picker beside its own, and a slate of the night it does not hold is opened from the bar's slate picker (which asks the
+laptop for it) rather than loaded here. Each request opens its own session on the slate and works under the board's lock,
+not the desk's: a draft never waits on a refresh.
 """
 from __future__ import annotations
 
@@ -21,8 +24,6 @@ from .core import CONSUMER, _render, slate
 
 
 def _dg(request: Request) -> int:
-    if CONSUMER:
-        raise HTTPException(404, "the Draft view runs on the laptop")
     dg = getattr(request.state, "dg", None)
     if dg is None or not S.holds(int(dg)):
         raise HTTPException(404, "the Draft view belongs to a held slate")
@@ -72,6 +73,8 @@ def draft_night(request: Request):
     import sys
     from .core import SCRIPTS, _active, runner
     dg = _dg(request)
+    if CONSUMER:
+        raise HTTPException(404, "a consumer loads a slate from the bar's slate picker (it asks the laptop for it)")
     if _active(dg):
         return _render(request, drafts.SECTION, **draft_ctx(dg, None, "a job is running on this slate; load the night's slates when it is done"))
     runner.submit("draft_night", [sys.executable, str(SCRIPTS / "draft.py"), "night", "--slate", str(dg)], meta=dict(step="draft_night", slate=dg))

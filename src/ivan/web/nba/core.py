@@ -45,9 +45,7 @@ templates = Jinja2Templates(directory=HERE / "templates")
 slate = APIRouter(prefix="/{day}/{key}")                         # every action of one slate; ivan.web.nba includes it once the route modules are loaded
 
 KEY, LABEL = "nba", "NBA"
-VIEWS = [("games", "pre-lock"), ("lateswap", "post-lock"), ("backtest", "backtest")]       # the players table is a section of pre-lock and post-lock
-if not CONSUMER:
-    VIEWS.insert(2, ("draft", "draft"))                               # the Battle Royale draft board (ivan.web.nba.draft): the producer's only
+VIEWS = [("games", "pre-lock"), ("lateswap", "post-lock"), ("draft", "draft"), ("backtest", "backtest")]   # the players table is a section of pre-lock and post-lock; draft: the Battle Royale board (ivan.web.nba.draft)
 SPORT: Optional[Sport] = None                                 # set by sport(); the frame reads it
 NOT_AN_EDIT = ("/refresh", "/reload", "/news", "/autopilot", "/login", "/publish", "/slate", "/board", "/pipeline", "/export", "/download", "/draft")
 

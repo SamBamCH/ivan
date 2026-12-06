@@ -48,6 +48,30 @@ def test_publish_pull_from_directory_replaces_only_feed_tables(tmp_path):
     assert feed.pull(f"file://{tmp_path / 'feed'}", None, "nba", tmp_path / "state", db_path=dst, log=lambda s: None, root=ck) == {}   # nothing new
 
 
+def test_the_laptops_saved_draft_contests_travel_with_any_publish_and_land_beside_the_consumers_own(tmp_path):
+    import json
+    src = tmp_path / "producer.sqlite"; _db(src, [(1, "a")])
+    lap = tmp_path / "laptop"; (lap / "data" / "nba").mkdir(parents=True)
+    saved = lap / "data" / "nba" / "draft_contests.json"
+    saved.write_text(json.dumps({"k1": {"name": "Battle Royale $20", "entries": 4704, "fee": 20, "tiers": [[1, 1, 10000.0]]}}))
+    m = feed.publish("nba", out_dir=tmp_path / "feed", which="live", log=lambda s: None, db_path=src, root=lap)
+    assert m["draft_contests"]["sha256"]
+    srv = tmp_path / "server"; (srv / "data" / "nba").mkdir(parents=True)
+    own = srv / "data" / "nba" / "draft_contests.json"; own.write_text(json.dumps({"mine": {"name": "his", "entries": 10, "fee": 1, "tiers": [[1, 1, 5.0]]}}))
+    dst = tmp_path / "consumer.sqlite"; sqlite3.connect(dst).close()
+
+    def pull():
+        return feed.pull(f"file://{tmp_path / 'feed'}", None, "nba", tmp_path / "state", db_path=dst, log=lambda s: None, root=srv)
+    assert pull()["draft_contests"] == 1
+    assert json.loads((srv / "data" / "nba" / "draft_contests.published.json").read_text()).keys() == {"k1"}
+    assert json.loads(own.read_text()).keys() == {"mine"}                                # the consumer's own file is never written by a pull
+    assert "draft_contests" not in pull()
+    stamp = m["draft_contests"]["stamp"]
+    assert feed.publish("nba", out_dir=tmp_path / "feed", which="live", log=lambda s: None, db_path=src, root=lap)["draft_contests"]["stamp"] == stamp   # unchanged: nothing new
+    saved.unlink()
+    assert "draft_contests" not in feed.publish("nba", out_dir=tmp_path / "feed", which="live", log=lambda s: None, db_path=src, root=lap)
+
+
 def test_a_bundle_per_held_slate_lands_in_the_consumers_slate_directory(tmp_path):
     """The producer publishes one bundle per held slate (its feed tables, its edits, its store, its record); the consumer makes the
     slate's directory, replaces the feed tables in its own slate database (its lineups survive), takes the edits as the published

@@ -265,7 +265,7 @@ def board(request: Request, view: str = "games", after: str = "", dg: Optional[i
     if view == "backtest":
         return _backtest_board(request, dg if dg is not None else key)
     view = VIEW_ALIAS.get(view, view)
-    if view == "draft" and bound() is not None and not CONSUMER:      # the draft board loads itself (GET /draft): nothing of the desk is built
+    if view == "draft" and bound() is not None:      # the draft board loads itself (GET /draft): nothing of the desk is built
         return _render(request, "_nba_board.html", busy=None, view="draft", menu=[], games=[], players=[], lateswap=None, exposures=None)
     if bound() is None:
         return _render(request, "_nba_board.html", busy=LOADING.get(key) or "this slate is not held here", view=view, games=[], menu=[], players=[], lateswap=None, exposures=None)

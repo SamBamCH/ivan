@@ -106,6 +106,16 @@ class Room:
     def saved_path(self) -> Path:
         raise NotImplementedError
 
+    def published_path(self) -> Path:
+        """Where a pull leaves the laptop's saved contests on a consumer (ivan.core.feed, TABLES[sport]["draft_contests"])."""
+        p = self.saved_path()
+        return p.with_name(p.stem + ".published.json")
+
+    def consumer(self) -> bool:
+        """The server pulling the laptop's data: its drafts are its own, it asks DraftKings nothing and has no bankroll."""
+        from ivan.core import feed
+        return feed.producer_source() is not None
+
     def positions_path(self) -> Optional[Path]:
         """The sport's draft-room positions kept across slates (drafts.lists.keep_positions). None: the sport keeps none
         (its room goes by the slate's positions)."""
@@ -190,7 +200,10 @@ class Room:
 
     def bankroll(self) -> Optional[dict]:
         """The bankroll the book column is read on: config battle_royale.bankroll_dollars, else our results
-        (ivan.core.bankroll), read at most every ten minutes. None when neither gives a positive figure."""
+        (ivan.core.bankroll), read at most every ten minutes. None when neither gives a positive figure, and on a consumer
+        (the server: the config and the results are the laptop's, not its drafter's)."""
+        if self.consumer():
+            return None
         given = self.settings().get("bankroll_dollars")
         if given:
             return dict(bankroll=float(given), source="config")

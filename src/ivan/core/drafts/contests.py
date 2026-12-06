@@ -9,7 +9,9 @@ it is valued against is read at that contest's real size and payout table (ivan.
     saved(room) / save(room, c) / forget(room, k) / from_saved(room, k)
                                     the contests kept from slate to slate (Room.saved_path): every contest a draft is started
                                     in is saved by its shape (name, size, fee, payouts, teams a draft), so one typed by hand
-                                    once is picked from a list afterwards
+                                    once is picked from a list afterwards. On a consumer (the server) the laptop's saved
+                                    contests arrive with every pull (ivan.core.feed, Room.published_path) and are listed
+                                    under its own; the laptop never reads the server's
     to_dict / from_dict             a draft's record keeps the contest it was started with, so the board never waits on
                                     DraftKings mid-draft
     is_format(name, type, match)    whether a lobby contest is the format's (its name or game type holds the config's match)
@@ -108,12 +110,26 @@ def _seed(room) -> dict:
     return out
 
 
-def _read(room) -> dict:
+def _own(room) -> dict:
+    """This machine's own file: the contests saved here, and None for a laptop's contest forgotten here."""
     p = room.saved_path()
     try:
         return dict(json.loads(p.read_text()))
     except (OSError, ValueError):
         return _seed(room) if not p.exists() else {}
+
+
+def _published(room) -> dict:
+    """The laptop's saved contests as the last pull left them (Room.published_path; only a consumer has the file)."""
+    try:
+        return {k: dict(d, laptop=True) for k, d in json.loads(room.published_path().read_text()).items() if d}
+    except (OSError, ValueError):
+        return {}
+
+
+def _read(room) -> dict:
+    """The laptop's contests under this machine's own; one forgotten here (None in the own file) stays gone."""
+    return {k: d for k, d in {**_published(room), **_own(room)}.items() if d}
 
 
 def saved(room) -> List[dict]:
@@ -128,7 +144,7 @@ def saved(room) -> List[dict]:
 
 def save(room, c: D.Contest) -> str:
     """Keep the contest (or move it to the top when its shape is already kept). Returns its key."""
-    rows = _read(room)
+    rows = _own(room)
     k = shape_key(room, c)
     rows[k] = dict(to_dict(c), saved_at=datetime.now().isoformat(timespec="seconds"))
     R.write_json(room.saved_path(), rows)
@@ -136,8 +152,10 @@ def save(room, c: D.Contest) -> str:
 
 
 def forget(room, k: str) -> bool:
-    rows = _read(room)
+    rows = _own(room)
     had = rows.pop(str(k), None) is not None
+    if str(k) in _published(room):                                    # the laptop's: marked, or the next pull brings it back
+        rows[str(k)] = None; had = True
     R.write_json(room.saved_path(), rows)                             # written even when nothing went: the seed is then on file
     return had
 

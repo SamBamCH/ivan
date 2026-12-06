@@ -6,12 +6,13 @@ templates _draft*.html) over ivan.sports.nfl.draft.room.BOARD, the same function
     /<day>/<key>/draft ...       the section and its actions (ivan.web.drafts lists every route beside its command)
 
 The board's pool is the working slate's (the one the ingest loaded); a slate that is not the working one opens on the pool
-kept with its drafts (data/nfl/drafts/<key>/pool.npz), or says there is none. The view is the laptop's: a consumer desk
-(the server) has no Draft view, as it shows no money.
+kept with its drafts (data/nfl/drafts/<key>/pool.npz), or says there is none. A consumer desk (the server) has the view too, on
+its own slates and its own drafts: no bankroll (no book column), nothing asked of DraftKings, and the laptop's saved contests
+in the picker beside its own (they arrive with the desk's Refresh from laptop).
 """
 from __future__ import annotations
 
-from fastapi import HTTPException, Request
+from fastapi import Request
 
 from ivan.sports.nfl.draft.room import BOARD
 from ivan.web import auth, drafts
@@ -30,8 +31,6 @@ WORDS = drafts.words(
 
 
 def _slate(request: Request) -> str:
-    if core._consumer():
-        raise HTTPException(404, "the Draft view runs on the laptop")
     return str(request.path_params["key"])
 
 
@@ -42,14 +41,11 @@ def _render(request: Request, template: str, slate, ctx: dict):
 
 def page(request: Request, slate):
     """The slate's Draft page: the frame and an empty section that loads itself (GET <slate>/draft)."""
-    if core._consumer():
-        raise HTTPException(404, "the Draft view runs on the laptop")
     notice = None if slate.loaded else (f"{slate.label} is not the working slate: its board reads the pool kept with its drafts, if there is one. "
                                        "Ingest it on the desk to draft on it.")
     return core.templates.TemplateResponse(request, "nfl_draft.html", core._ctx(request, page="draft", slate=slate, notice=notice,
                                                                                droot=f"{auth.root_of(request)}/{slate.day.isoformat()}/{slate.key}"))
 
 
-if not core._consumer():
-    core.VIEWS.insert(1, ("draft", "draft"))                          # the producer's only, like the money
+core.VIEWS.insert(1, ("draft", "draft"))
 drafts.install(core.app, BOARD, base="/{day}/{key}/draft", slate_of=_slate, render=_render, w=WORDS)

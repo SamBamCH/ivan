@@ -57,6 +57,9 @@ TABLES = {
         # published layer, its projection store mirrored, its record (slate.json). Published with the live part.
         "slates": {"dir": "data/nba/slates", "tables": ["nba_player", "starting_lineups", "nba_market_rate", "historical_contest_information", "payouts", "classic_contest_metadata"],
                    "edits": "edits", "published": "published", "mirror": "projection", "meta": "slate.json"},
+        # the Battle Royale contests saved on the laptop (ivan.core.drafts.contests): published with every bundle, left on the
+        # consumer beside its own file as draft_contests.published.json (the server's Draft view lists both; its own stay its own)
+        "draft_contests": "data/nba/draft_contests.json",
         "db": "data/nba/nba_history.sqlite",
     },
     # the NFL: the server runs its own slates (ingest, generate, sim, choose on its own working tables) and takes the laptop's
@@ -67,6 +70,7 @@ TABLES = {
         "reference_exclude_like": ["mlb_%"],
         "files": ["data/nfl/models"],
         "files_exclude": ["archive"],                      # the models' archive folder stays on the laptop
+        "draft_contests": "data/nfl/draft_contests.json",  # the laptop's saved Battle Royale contests (as the NBA's above)
         "db": "data/nfl/nfl_history.sqlite",
     },
     # MMA: the whole card (fights, fighters, contests, lineups, sims) and the hand-entered inputs; the server only looks at it
@@ -202,6 +206,15 @@ def publish(sport: str, out_dir: Path = FEED_DIR, which: Optional[str] = None, l
             (d / "files.json").write_text(json.dumps(listing, indent=0))
             fdig = hashlib.sha256(json.dumps(listing, sort_keys=True).encode()).hexdigest()
             manifest["files"] = {"stamp": stamped(manifest.get("files"), fdig), "sha256": fdig, "count": len(listing)}
+    if spec.get("draft_contests"):                         # with every publish, whichever part: a contest typed today travels today
+        src = root / spec["draft_contests"]
+        dst = d / "draft_contests.json"
+        if src.exists():
+            shutil.copy2(src, dst)
+            sha = _sha(dst)
+            manifest["draft_contests"] = {"stamp": stamped(manifest.get("draft_contests"), sha), "sha256": sha}
+        else:
+            dst.unlink(missing_ok=True); manifest.pop("draft_contests", None)
     if spec.get("slates") and "live" in parts:
         manifest["slates"] = _publish_slates(spec, d, manifest.get("slates") or {}, stamp, root, log, only=slate)
     manifest["published_at"] = datetime.now().isoformat(timespec="seconds")
@@ -449,6 +462,13 @@ def pull(base_url: str, token: Optional[str], sport: str, state_dir: Path, db_pa
                 fetch(f"{base}/files/{rel}", token, dst); n += 1
             log(f"feed {sport}: {n} reference files updated"); changed["files"] = n
             state["files"] = {"stamp": manifest["files"]["stamp"]}
+    if spec.get("draft_contests") and is_new("draft_contests"):
+        # the laptop's saved Battle Royale contests, beside this machine's own file and never over it
+        src = Path(spec["draft_contests"])
+        dst = root / src.with_name(src.stem + ".published.json")      # Room.published_path
+        fetch(f"{base}/draft_contests.json", token, dst)
+        log(f"feed {sport}: the laptop's saved draft contests updated"); changed["draft_contests"] = 1
+        state["draft_contests"] = {"stamp": manifest["draft_contests"]["stamp"]}
     state_p.write_text(json.dumps(state, indent=1))
     return changed
 

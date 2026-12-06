@@ -1093,7 +1093,7 @@ def slate_page(request: Request, day: str, key: str, view: Optional[str] = None)
         return _slate_backtest_page(request, s)
     if view in ("desk", "pipeline"):
         return _desk_page(request, s, request.query_params.get("game"))
-    if view == "draft":                                               # the Battle Royale draft board (ivan.web.nfl.draft): the producer's only
+    if view == "draft":                                               # the Battle Royale draft board (ivan.web.nfl.draft)
         from ivan.web.nfl import draft as draft_view
         return draft_view.page(request, s)
     notice = None if s.loaded else f"{s.label} is not the working slate: this page shows the working slate's data. Its own builds are under backtest."

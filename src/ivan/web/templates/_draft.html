@@ -44,13 +44,13 @@
           <input name="teams" value="{{ d.form.teams or '' }}" size="2" inputmode="numeric" placeholder="{{ d.lobby }}"></label>
         <label title="my seat in the lobby: seat 1 picks first, the order turns round every round; no higher than the draft's teams">seat
           <select name="seat">{% for i in range(1, d.lobby_max + 1) %}<option value="{{ i }}" {% if d.form.seat == i %}selected{% endif %}>{{ i }}</option>{% endfor %}</select></label>
-        {% if d.saved %}<label title="the contests drafts were started in before (a contest typed by hand is saved when its draft starts): pick one and Start draft; the fields to the right are not needed"><b>saved contest</b>
-          <select name="saved"><option value="">…</option>{% for c in d.saved %}<option value="{{ c.key }}" {% if d.form.saved == c.key %}selected{% endif %}>{{ c.name }} · {{ c.lobby }} teams · ${{ '%g'|format(c.fee) }} · {{ '{:,}'.format(c.entries) }} entries · 1st ${{ '{:,.0f}'.format(c.first) }} · pays {{ '{:,}'.format(c.paid) }}</option>{% endfor %}</select></label>
+        {% if d.saved %}<label title="the contests drafts were started in before (a contest typed by hand is saved when its draft starts): pick one and Start draft; the fields to the right are not needed{% if d.consumer %}. The contests saved on the laptop are listed too (marked laptop; they arrive with Refresh from laptop){% endif %}"><b>saved contest</b>
+          <select name="saved"><option value="">…</option>{% for c in d.saved %}<option value="{{ c.key }}" {% if d.form.saved == c.key %}selected{% endif %}>{{ c.name }} · {{ c.lobby }} teams · ${{ '%g'|format(c.fee) }} · {{ '{:,}'.format(c.entries) }} entries · 1st ${{ '{:,.0f}'.format(c.first) }} · pays {{ '{:,}'.format(c.paid) }}{% if c.laptop %} · laptop{% endif %}</option>{% endfor %}</select></label>
           <button type="button" class="x" hx-post="{{ root }}/draft/saved/forget" hx-include="closest form" hx-target="#draft-sec" hx-swap="innerHTML" hx-confirm="Forget the saved contest picked in the list? Drafts already started in it keep their own copy." title="drop the picked contest from this list ({{ w.script }} saved --forget KEY)">forget</button>
           <span class="muted">or</span>{% endif %}
         {% if d.listed %}<label title="the Battle Royale contests on file for this slate">contest
           <select name="contest_pick"><option value="">by id or by hand…</option>{% for c in d.listed %}<option value="{{ c.contest_id }}">{{ c.name }} · ${{ '%g'|format(c.fee) }} · {{ '{:,}'.format(c.entries) }} entries</option>{% endfor %}</select></label>{% endif %}
-        <label title="the contest's id on DraftKings (the number in its address): its size, fee and payouts are fetched. With a saved contest picked it is only recorded as this slate's id">contest id <input name="contest_id" value="{{ d.form.contest_id or '' }}" size="11" inputmode="numeric"></label>
+        <label title="the contest's id on DraftKings (the number in its address): {% if d.consumer %}recorded with the draft (this desk fetches nothing from DraftKings: pick a saved contest or type it by hand){% else %}its size, fee and payouts are fetched. With a saved contest picked it is only recorded as this slate's id{% endif %}">contest id <input name="contest_id" value="{{ d.form.contest_id or '' }}" size="11" inputmode="numeric"></label>
         <span class="muted">or by hand:</span>
         <label title="what the saved-contest picker will call it">name <input name="name" value="{{ d.form.name or '' }}" size="18" placeholder="{{ w.contest_example or 'Battle Royale $20' }}"></label>
         <label>entries <input name="entries" value="{{ d.form.entries or '' }}" size="6" inputmode="numeric"></label>
@@ -58,10 +58,10 @@
         <label title="rank or rank range : prize, e.g. 1:2500, 2:1000, 3-5:300, 6-20:60">payouts <input name="payouts" value="{{ d.form.payouts or '' }}" size="34" placeholder="1:2500, 2:1000, 3-5:300, 6-20:60"></label>
         <button class="primary" title="start the draft and open its board; a contest typed by hand is saved for next time ({{ w.script }} new)">Start draft</button>
       </form>
-      <form class="dr-new" style="margin-top:6px" hx-post="{{ root }}/draft/contests" hx-target="#draft-sec" hx-swap="innerHTML">
+      {% if not d.consumer %}<form class="dr-new" style="margin-top:6px" hx-post="{{ root }}/draft/contests" hx-target="#draft-sec" hx-swap="innerHTML">
         <button title="read the DraftKings lobby for this slate's Battle Royale contests (name or game type holds '{{ d.cfg.contest_match }}'; {{ w.script }} contests --fetch; free)">Find contests in the lobby</button>
         <span class="muted">{{ d.listed|length }} on file</span>
-      </form>
+      </form>{% endif %}
       <details class="dr-night" title="DraftKings sorts the draft room by ADP, and that list is what the other drafters are simulated picking from. Copy the room's player table (name and ADP columns) and paste it here; with nothing pasted they pick off our public number">
         <summary><b>The room's list (ADP):</b> {% if d.lst %}<span class="ok">{{ d.lst.n }} players, loaded {{ d.lst.at[11:16] }}</span> <span class="muted">({{ d.lst.source }})</span>{% else %}<b class="warn">none pasted: the other drafters pick off our public number</b>{% endif %}</summary>
         <form class="dr-new" style="margin-top:6px" hx-post="{{ root }}/draft/list" hx-encoding="multipart/form-data" hx-target="#draft-sec" hx-swap="innerHTML">
@@ -81,8 +81,8 @@
         {% if d.night.loading %}<span class="warn"><span class="spin"></span> loading the night's other slates (the bar's job strip has the progress; the board picks them up as they arrive)</span>
         {% elif d.night.missing %}<b class="bad">{{ d.night.missing|length }} slate{{ '' if d.night.missing|length == 1 else 's' }} of tonight not held</b>
           ({% for m in d.night.missing %}{{ m.lock.strftime('%H:%M') }}{% if m.games %} · {{ m.games }} games{% endif %}{% if m.title %} · {{ m.title }}{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}): their games have no players on the board.
-          <form style="display:inline" hx-post="{{ root }}/draft/night" hx-target="#draft-sec" hx-swap="innerHTML">
-            <button class="primary" title="load every classic slate of tonight this machine does not hold, each into its own directory, projected ({{ w.script }} night; free: no props are fetched, so those players are projected from history until their slate is refreshed with odds)">Load every game tonight</button></form>
+          {% if d.consumer %}Open each from the bar's slate picker: that asks the laptop for it.{% else %}<form style="display:inline" hx-post="{{ root }}/draft/night" hx-target="#draft-sec" hx-swap="innerHTML">
+            <button class="primary" title="load every classic slate of tonight this machine does not hold, each into its own directory, projected ({{ w.script }} night; free: no props are fetched, so those players are projected from history until their slate is refreshed with odds)">Load every game tonight</button></form>{% endif %}
         {% else %}<span class="ok">every classic slate the lobby lists for tonight is held.</span>{% endif %}
       </div>{% elif w.pool_note %}<div class="dr-night">{{ w.pool_note }}</div>{% endif %}
     </div>

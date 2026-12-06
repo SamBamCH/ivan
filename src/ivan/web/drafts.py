@@ -26,6 +26,10 @@ every action is the Board's, the same functions scripts/<sport>/draft.py calls (
 A sport gives install(): slate_of(request) (the slate the request is about, or an HTTPException), render(request, template,
 slate, ctx), words (what the templates say in this sport: draft.w) and extra(slate) (more of the section's context: the
 NBA's night of slates). Each request opens its own session (Room.session) and works under the Board's lock.
+
+On a consumer (the server, Room.consumer: draft.consumer in the templates) the view asks DraftKings nothing: no lobby search
+and no contest by id (a contest is a saved one, the laptop's among them, or typed by hand), and there is no book column
+(Room.bankroll is None there).
 """
 from __future__ import annotations
 
@@ -39,6 +43,8 @@ from ivan.core.drafts import lists as L
 from ivan.core.drafts.board import Board
 
 SECTION, BOARD, EXPOSURE = "_draft.html", "_draft_board.html", "_draft_exposure.html"
+NO_FETCH = ("this desk does not ask DraftKings for a contest: pick a saved contest (the laptop's arrive with Refresh from laptop), "
+            "or type its size, fee and payouts")
 
 
 def words(board: Board, **over) -> dict:
@@ -83,7 +89,7 @@ def draft_ctx(board: Board, slate, draft_id: Optional[int] = None, error: Option
     more = dict(dict(night=None), **(extra(slate) if extra else {}))
     return dict(draft=dict(saved=kept, drafts=[dict(id=int(r["id"]), seat=int(r["seat"]), picks=len(r["picks"]), over=len(r["picks"]) >= room.spec_of(r["contest"]).n_picks, contest=r["contest"]) for r in recs],
                            ex=ex, listed=listed, st=st, fix=fix, lst=dict(n=len(lst["adp"]), at=str(lst.get("at") or ""), source=str(lst.get("source") or "")) if lst else None,
-                           open_id=int(rec["id"]) if rec is not None else None, error=error, form=form or {}, lobby=sp.lobby_size, lobby_max=max(room.LOBBY_MAX, sp.lobby_size),
+                           consumer=room.consumer(), open_id=int(rec["id"]) if rec is not None else None, error=error, form=form or {}, lobby=sp.lobby_size, lobby_max=max(room.LOBBY_MAX, sp.lobby_size),
                            cfg=room.settings(), w=w or words(board), **more))
 
 
@@ -116,6 +122,8 @@ def install(router, board: Board, *, base: str = "/draft", slate_of: Callable[[R
     @router.post(base + "/contests", response_class=HTMLResponse)
     def draft_contests(request: Request):
         slate = slate_of(request)
+        if room.consumer():
+            return section(request, slate, None, NO_FETCH)
         try:
             with room.session(slate) as session:
                 n = room.fetch_contests(session, slate, log=lambda m: None)
@@ -141,6 +149,8 @@ def install(router, board: Board, *, base: str = "/draft", slate_of: Callable[[R
                 elif payouts.strip() and entries.strip():
                     contest = C.by_hand(int(entries.replace(",", "")), float(fee or 0), payouts, name=name.strip() or (f"contest {cid}" if cid else "by hand"),
                                         contest_id=int(cid) if cid.isdigit() else 0)
+                elif cid.isdigit() and room.consumer():
+                    raise ValueError(NO_FETCH)
                 elif cid.isdigit():
                     contest = room.contest(session, int(cid), log=lambda m: None)
                 else:
