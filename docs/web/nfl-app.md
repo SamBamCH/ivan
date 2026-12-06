@@ -15,7 +15,7 @@ sign in with the site's password. The Cloudflare tunnel (`nba.prattflix.com`) re
 
 `/nfl/` lists the days with slates, `/nfl/<day>/` opens the day's main slate (the working one, else its only one;
 `?pick` lists the day's slates, as does a day with several and none working), `/nfl/<day>/<key>/` one slate with the view
-dropdown: **desk**, **draft** (the laptop only), **sim report**, **choose**, **exposures**, **backtest**.
+dropdown: **desk**, **draft**, **sim report**, **choose**, **exposures**, **backtest**.
 
 - The **working slate** (the one in the database's working tables, marked *loaded*) opens on the desk. The flat addresses
   (`/nfl/desk`, `/nfl/contests`, ...) are the same pages for the working slate; `/nfl/pipeline` redirects to the desk.
@@ -51,7 +51,7 @@ or "locked") and its mode.
    running one). Resting the pointer on **Ingest**, **Generate** or **Sim** opens its knobs under the button (they stay
    open while the pointer is in them or a field has focus):
    0 **Refresh from laptop** (the server only, `IVAN_FEED_SSH` set): the laptop's reference tables and model pickles
-   over ssh (`scripts/nfl/feed.py pull`, `ivan.core.feed.pull_ssh`, [../deployment.md](../deployment.md)); this
+   and its saved Battle Royale contests over ssh (`scripts/nfl/feed.py pull`, `ivan.core.feed.pull_ssh`, [../deployment.md](../deployment.md)); this
    machine's slate, lineups and sims are untouched. A job like the others, so its log shows below.
    1 **Ingest**: the slate (showdown and classic draft groups from DraftKings), re-fetch players, update odds
    (`ingest.py -p --draft-group ID --update-odds`). Re-run near lock for fresh odds.
@@ -111,7 +111,7 @@ or "locked") and its mode.
 
 The Battle Royale draft board of the slate ([../nfl/battle-royale.md](../nfl/battle-royale.md)): `ivan.web.nfl.draft` on the
 shared `ivan.web.drafts` (the same routes and templates as the NBA desk's Draft view: `_draft.html`, `_draft_board.html`,
-`_draft_exposure.html`), in the page `nfl_draft.html`. Not offered on a consumer (the server). The section loads itself
+`_draft_exposure.html`), in the page `nfl_draft.html`. On a consumer (the server) the view is there too, on the server's own data: its drafts and its saved contests are its own (the laptop never reads them), the laptop's saved contests are in the picker beside them, marked `laptop` (they arrive with **Refresh from laptop**; forgetting one there hides it on the server only), there is no bankroll, so no book column, and nothing is asked of DraftKings: no **Find contests in the lobby**, and a contest id is only recorded, so a contest is a saved one or typed by hand. The server drafts on the slate its own desk ingested. The section loads itself
 (`GET /nfl/<day>/<key>/draft`) and each action swaps its own part; the first load after an ingest draws the slate's
 worlds (a few seconds). A slate that is not the working one opens on the pool kept with its drafts. Every button is
 `ivan.sports.nfl.draft.room.BOARD`, the same functions as `scripts/nfl/draft.py` (routes under `/nfl/<day>/<key>`):

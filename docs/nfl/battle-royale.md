@@ -88,7 +88,8 @@ Limits to know:
 ## A draft, its contest, its field
 
 As for the NBA ([../nba/battle-royale.md](../nba/battle-royale.md)): every draft belongs to a contest (its
-size, fee and payouts; kept in `data/nfl/draft_contests.json` for the picker), the other drafters pick off
+size, fee and payouts; kept in `data/nfl/draft_contests.json` for the picker; the server's picker also lists the
+laptop's, `data/nfl/draft_contests.published.json`, which its Refresh from laptop brings), the other drafters pick off
 the room's list with looseness `tau`, the contest's field is pods drafted the same way
 (`battle_royale.field_lobbies`), a candidate is valued by finishing my team `battle_royale.rollouts` times
 and paying it against that field in the same worlds. The columns (team $, book $, new $, covered, cash,

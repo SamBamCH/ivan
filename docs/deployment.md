@@ -76,6 +76,8 @@ Every sport moves the same way (`ivan.core.feed`, one spec per sport in `feed.TA
 `scripts/<sport>/feed.py publish | pull`, one ssh key bound once on the laptop): the consumer pulls over ssh when a
 button is pressed, the producer publishes on that request and never pushes.
 
+The Battle Royale contests saved on the laptop travel with every publish of the NBA's and the NFL's feed (`feed.TABLES[sport]["draft_contests"]`: `data/<sport>/draft_contests.json`) and a pull leaves them on the server as `data/<sport>/draft_contests.published.json`, beside the server's own file and never over it. Nothing else of the drafts moves in either direction: the server's drafts, lists and saved contests belong to whoever drafts there.
+
 **NFL** (`scripts/nfl/feed.py`; the NFL desk's **Refresh from laptop**, step 0 of its actions on the server): the
 reference bundle is every table except the working set (`nfl_player`, `odds`, `projection_snapshot`, `lineup`,
 `lineup_simulation_results`, `contest_sim_report`, which the server owns for its own slates) and MLB's, gzipped

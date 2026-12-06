@@ -85,6 +85,11 @@ payout table. `draft/contests.py`:
   read seeds the file from the contests of the drafts already on file. The DraftKings id is the night's own: a
   saved contest starts with id 0 unless tonight's is given with it. A saved contest started with another
   number of teams is saved beside the first as a contest of its own (the picker names each one's teams).
+  **On the server** (a consumer) the laptop's saved contests are listed under its own: every publish of the feed
+  carries the laptop's file, a pull leaves it as `data/nba/draft_contests.published.json`, and `saved()` reads
+  both (a laptop contest forgotten on the server is marked in the server's own file and stays hidden there).
+  The server fetches no contest from DraftKings, and it has no bankroll: `Room.bankroll` is None on a consumer,
+  so its board has no book column and the highlight goes by team $.
 
 The draft's record keeps the contest, so nothing is fetched mid-draft.
 
@@ -315,6 +320,7 @@ room's list at its last pick), `created_at`, `updated_at`.
 `data/nba/draft_positions.json`: the draft room's position for every player a csv has named (`at`, `positions` by player key).
 `data/nba/models/draft_pick.json`: the fitted `tau` with its range, the picks and drafts behind it.
 `data/nba/draft_contests.json`: the saved contests by shape key (`contest_id`, `name`, `entries`, `fee`, `tiers`, `lobby`, `saved_at`).
+`data/nba/draft_contests.published.json` (the server only): the laptop's saved contests as of the last pull.
 
 ## Config (`config/nba.json` `battle_royale`)
 

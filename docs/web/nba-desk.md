@@ -38,7 +38,7 @@ The frame's bar (**Ivan › NBA › day › slate › view**, [README.md](README
   ...), so two slates' pages serve side by side and a job on one never refuses a refresh of another; `/nba/desk/` goes
   to today's main held slate.
 - **View** dropdown: **pre-lock** (the slate view below, `view=games`), **post-lock** (the late swap,
-  `view=lateswap`), **draft** (the Battle Royale draft board, `view=draft`, on the laptop only), **backtest**. With no view in the address the slate's lock picks one (above). The old
+  `view=lateswap`), **draft** (the Battle Royale draft board, `view=draft`), **backtest**. With no view in the address the slate's lock picks one (above). The old
   `view=players` and `view=exposures` links open pre-lock: the players table, with the exposures in it, is a section of
   pre-lock and post-lock.
   A team's page (below) sits one level under the slate: **Ivan › NBA › day › slate › TEAM**.
@@ -599,7 +599,7 @@ same section (its address before the two tables were one).
 ## Draft (view `draft`, `_draft.html`, `ivan.web.nba.draft` on `ivan.web.drafts`)
 
 The Battle Royale draft board ([../nba/battle-royale.md](../nba/battle-royale.md): the format, how a pick is
-valued, the pick model, what is unconfirmed). Not offered on a consumer desk. The board partial loads the section
+valued, the pick model, what is unconfirmed). On a consumer (the server) the view is there too, on the server's own data: its drafts and its saved contests are its own (the laptop never reads them), the laptop's saved contests are in the picker beside them, marked `laptop` (they arrive with **Refresh from laptop**; forgetting one there hides it on the server only), there is no bankroll, so no book column, and nothing is asked of DraftKings: no **Find contests in the lobby**, and a contest id is only recorded, so a contest is a saved one or typed by hand. The server's pool is the slates it has pulled (their projection stores come with the pull, so its numbers are the laptop's as of the last pull, 30 minutes at most); a slate of the night it does not hold is opened from the bar's slate picker, which asks the laptop for it, in place of **Load every game tonight**. The board partial loads the section
 itself (`GET /draft`); nothing of the desk is built for it, each request opens its own session on the slate, and a
 draft action is not an edit for the autopilot. The routes and the three templates (`_draft.html`, `_draft_board.html`,
 `_draft_exposure.html`) are shared with the NFL's Draft view (`ivan.web.drafts.install`; the sport's wording comes in as
