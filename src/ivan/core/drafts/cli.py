@@ -5,7 +5,7 @@ command and the Draft view's button call the same function.
 
     contests [--fetch] · new · saved [--forget KEY] · pick ID NAME [--at K] [--outside] · undo ID · board ID [--rows N] ·
     list · exposure · delete ID · sim · adp FILE [--clear] · games ID [KEYS] [--show] · news ID [--before S] [--move P=POS] ·
-    sims ID [--rollouts N] [--candidates N] [--reset] · fit [--dry]
+values ID on|off · sims ID [--rollouts N] [--candidates N] [--reset] · fit [--dry]
 
 A sport adds its own commands through `extra` ({name: (add arguments, run)}): the NBA's `night`.
 """
@@ -88,20 +88,21 @@ def print_board(st: dict, rows: int) -> None:
         log(f"  R{g['round']} {'>' if g['forward'] else '<'} " + "".join(f"{(('[' + str(c['n']) + ']') if c['current'] else (c['name'] or '.'))[:18]:<20}" for c in g["cells"]))
     if st["my_next"] is None:
         return
-    log(f"valuing my pick {st['my_next'] + 1}" + ("" if st["mine"] else f" ({st['picks_until']} picks away)") + f"  [{st['seconds']}s]"
-        + "  team $: off the even prize table (the top 1% share their prizes), my later picks down this order; real $: the contest's own table")
+    log((f"values off: picks only (draft.py values {st['draft']} on)  my pick {st['my_next'] + 1}" if not st.get("valued", True) else f"valuing my pick {st['my_next'] + 1}") + ("" if st["mine"] else f" ({st['picks_until']} picks away)") + f"  [{st['seconds']}s]"
+        + ("  team $: off the even prize table (the top 1% share their prizes), my later picks down this order; real $: the contest's own table" if st.get("valued", True) else ""))
     log(f"{'':>3} {'player':<26} {'pos':<6} {'team':<4} {'ours':>5} {'pub':>5} {'ADP':>5} {'own':>6} {'plays':>5} {'team $':>8} {'real $':>8} {'book':>8} {'new':>8} {'mine':>4} {'cov':>4} {'gap':>7} {'±':>5} {'w/mine':>6} {'cash':>5} {'top1%':>5} {'win':>6} {'gone@next':>9} {'gone after':>10}")
     for i, r in enumerate(st["rows"][:rows], 1):
         if r.get("turn"):
             log(f"    - - - - - {r['turn']['n']} gone by my pick {r['turn']['pick']} (straight down the ADP order) - - - - -")
         ev = money(r["ev"]); gap = "" if r["gap"] is None else f"{r['gap']:+.2f}"; se = "" if r["gap_se"] is None else f"{2 * r['gap_se']:.2f}"
         cash = "" if r["cash"] is None else f"{r['cash']:.0%}"
+        pct = lambda v: "" if v is None else f"{v:.0%}"   # noqa: E731
         top = "" if r["top"] is None else f"{r['top']:.1%}"; win = "" if r.get("win") is None else f"{r['win']:.2%}"; wm = "" if r.get("with_mine") is None else f"{r['with_mine']:.2f}"
         flag = (" <best" if r.get("best") else "") + ("" if r["legal"] else " (no seat)") + (" stack" if r["stack"] else "") + (f" {r['status']}" if r["status"] and r["status"] != "None" else "")
         flag += (f" (list now: {'off' if r['now'] is None else format(r['now'], 'g')})" if r.get("moved") else "")
         plays = "" if r["p_on"] >= 0.97 else f"{r['p_on']:.0%}"
         mine = f"x{r['held']}" if r["held"] else ""; cov = "" if r["covered"] is None else f"{r['covered']:.1f}"
-        log(f"{i:>3} {r['name']:<26} {r['pos']:<6} {r['team']:<4} {r['ours']:>5.1f} {r['pub']:>5.1f} {r['lst']:>5.1f} {r['own']:>6.1%} {plays:>5} {ev:>8} {money(r.get('real')):>8} {money(r['book']):>8} {money(r['new']):>8} {mine:>4} {cov:>4} {gap:>7} {se:>5} {wm:>6} {cash:>5} {top:>5} {win:>6} {r['gone_next']:>9.0%} {r['gone_after']:>10.0%}{flag}")
+        log(f"{i:>3} {r['name']:<26} {r['pos']:<6} {r['team']:<4} {r['ours']:>5.1f} {r['pub']:>5.1f} {r['lst']:>5.1f} {r['own']:>6.1%} {plays:>5} {ev:>8} {money(r.get('real')):>8} {money(r['book']):>8} {money(r['new']):>8} {mine:>4} {cov:>4} {gap:>7} {se:>5} {wm:>6} {cash:>5} {top:>5} {win:>6} {pct(r['gone_next']):>9} {pct(r['gone_after']):>10}{flag}")
 
 
 Extra = Dict[str, Tuple[Callable, Callable]]
@@ -133,6 +134,7 @@ def main(board: Board, *, doc: str, add_slate_arg: Callable, open_slate: Callabl
     p = sub.add_parser("news"); p.add_argument("draft", type=int)
     p.add_argument("--before", type=float, default=None, help="the share (0-1) of the contest's pods that drafted before the news")
     p.add_argument("--move", action="append", default=[], metavar="PLAYER=POSITION", help="his place on the list for the pods still to draft: a number, 'out', or empty to drop the move")
+    p = sub.add_parser("values"); p.add_argument("draft", type=int); p.add_argument("to", choices=("on", "off"), help="off: the board only records picks; on: the values again")
     p = sub.add_parser("sims"); p.add_argument("draft", type=int)
     p.add_argument("--rollouts", type=int, default=None, help="the finished drafts rolled for each candidate at every pick of this draft")
     p.add_argument("--candidates", type=int, default=None, help="the players valued at every pick: the next off the room's list that my roster can seat")
@@ -229,6 +231,9 @@ def main(board: Board, *, doc: str, add_slate_arg: Callable, open_slate: Callabl
                 moves[name.strip()] = to.strip() or None
             rec = board.set_news(session, slate, a.draft, before=a.before, moves=moves or None)
             log(f"draft {rec['id']}: {float(rec.get('before') or 0):.0%} of the pods drafted before the news; moves: {rec.get('moves') or 'none'}")
+        elif a.cmd == "values":
+            board.set_values(slate, a.draft, a.to == "on")
+            log(f"draft {a.draft}: values {a.to}" + ("" if a.to == "on" else " (picks are recorded, nothing is valued)"))
         elif a.cmd == "sims":
             s = board.sims_of(board.set_sims(slate, a.draft, rollouts=a.rollouts, candidates=a.candidates, reset=a.reset))
             log(f"draft {a.draft}: {s['candidates']} candidates x {s['rollouts']} rollouts at every pick" + (f" (set on this draft: {s['own']})" if s["own"] else " (the config's)"))

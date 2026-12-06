@@ -117,6 +117,20 @@ def test_a_draft_through_new_pick_undo_and_its_board(slate):
     with pytest.raises(ValueError):
         BOARD.set_sims(KEY, 1, rollouts=100000)
     assert BOARD.sims_of(BOARD.set_sims(KEY, 1, reset=True))["own"] == {}
+    off = BOARD.state(slate, KEY, BOARD.set_values(KEY, 1, False))                                      # values off: the room and my turns, no dollars
+    assert st["valued"] and not off["valued"] and all(r["ev"] is None and r["gone_next"] is None and not r["best"] for r in off["rows"])
+    assert [r["key"] for r in off["rows"]] == [r["key"] for r in st["rows"]] and off["turns"] == st["turns"] and off["my_next"] == st["my_next"]
+    from pathlib import Path
+    from jinja2 import Environment, FileSystemLoader
+    import ivan.web as web
+    from ivan.web import drafts
+    env = Environment(loader=FileSystemLoader(Path(web.__file__).parent / "templates"), autoescape=True)
+    html = env.get_template("_draft_board.html").render(root="/r", draft=dict(st=off, error=None, drafts=[1], open_id=1, w=drafts.words(BOARD)))
+    assert "values off" in html and ">Values on</button>" in html and 'name="on" value="1"' in html
+    BOARD.pick(slate, KEY, 1, off["rows"][0]["key"]); mine = BOARD.pick(slate, KEY, 1, off["rows"][1]["key"])                    # picks are recorded all the same; mine keeps no board
+    assert len(mine["picks"]) == 2 and not mine.get("boards")
+    BOARD.undo(KEY, 1); BOARD.undo(KEY, 1)
+    assert BOARD.state(slate, KEY, BOARD.set_values(KEY, 1, True))["valued"]
     with pytest.raises(ValueError):
         BOARD.pick(slate, KEY, 1, "nobody at all")
     rec = BOARD.pick(slate, KEY, 1, "aaa rb2")
@@ -184,7 +198,7 @@ def test_the_shared_template_renders_the_board_in_the_nfls_words(slate):
     assert "MY PICK" in html and html.count('hx-post="/nfl/2026-12-06/990077/draft/1/pick"') == len(st["rows"]) + 1
     assert "scripts/nfl/draft.py undo" not in html and "scripts/nfl/draft.py games 1 KEYS" in html and "scripts/nba" not in html
     assert html.count('class="turnlab"') == len(st["turns"]) >= 1 and 'draft/1/sims' in html
-    assert ">win</th>" in html and ">with mine</th>" in html
+    assert ">win</th>" in html and ">with mine</th>" in html and ">Values off</button>" in html and "draft/1/values" in html
     assert ">plays</th>" not in html and "what his salary says" in html and html.count('<span class="pn">') == 42
     sec = env.get_template("_draft.html").render(root="/r", draft=drafts.draft_ctx(BOARD, KEY, w=w)["draft"])
     assert "scripts/nfl/draft.py new --teams N" in sec and "Tonight" not in sec and "Load every game tonight" not in sec and "NFL Battle Royale $20" in sec

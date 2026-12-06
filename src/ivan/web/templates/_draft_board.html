@@ -82,7 +82,10 @@
     <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px">
       <input id="draft-q" type="search" autocomplete="off" placeholder="player, team or position…" title="narrows the table; Enter takes the one row left">
       <span class="muted small">{% if fixc.cell %}<b class="warn">a click corrects pick {{ fixc.cell.n }}</b>{% elif st.over %}the draft is over{% else %}a click gives the player to <b>seat {{ st.on_clock }}{% if st.mine %} (me){% endif %}</b>{% endif %}
-        {% if st.my_next is not none %} · the values are of my pick {{ st.my_next + 1 }}{% endif %}</span>
+        {% if not st.valued %} · <b class="warn">values off</b>: picks only{% elif st.my_next is not none %} · the values are of my pick {{ st.my_next + 1 }}{% endif %}</span>
+      <form class="dr-new" hx-post="{{ root }}/draft/{{ st.draft }}/values" hx-target="#draft-board" hx-swap="innerHTML">
+        <input type="hidden" name="on" value="{{ 0 if st.valued else 1 }}">
+        <button title="{% if st.valued %}stop computing: the board only records picks (the grid, the teams, the table in ADP order with my turns), so every click comes back at once. Turn the values on again when I want to know who to take{% else %}compute the values of the board as it stands{% endif %} ({{ w.script }} values {{ st.draft }} {{ 'off' if st.valued else 'on' }})">{{ 'Values off' if st.valued else 'Values on' }}</button></form>
       {% if not st.over or fixc.cell %}<form class="dr-new" style="margin-left:auto" hx-post="{{ root }}/draft/{{ st.draft }}/pick" hx-target="#draft-board" hx-swap="innerHTML">
         <input type="hidden" name="outside" value="1">{% if fixc.cell %}<input type="hidden" name="at" value="{{ fixc.cell.n }}">{% endif %}
         <input name="player" size="18" placeholder="not listed: full name" autocomplete="off" title="a player taken who is not in the table ({{ w.outside or 'the slate does not hold him, or he is ruled out' }}): type his name and he goes to seat {{ st.on_clock }}">
@@ -125,8 +128,8 @@
       <td data-v="{{ r.cash if r.cash is not none else -1 }}">{% if r.cash is not none %}{{ '%.0f'|format(100 * r.cash) }}%{% endif %}</td>
       <td data-v="{{ r.top if r.top is not none else -1 }}">{% if r.top is not none %}{{ '%.1f'|format(100 * r.top) }}%{% endif %}</td>
       <td data-v="{{ r.win if r.win is not none else -1 }}">{% if r.win is not none %}{{ '%.2f'|format(100 * r.win) }}%{% endif %}</td>
-      <td class="gone {% if r.gone_next >= 0.5 %}hi{% endif %}" data-v="{{ r.gone_next }}">{% if st.mine %}<span class="muted">—</span>{% else %}{{ '%.0f'|format(100 * r.gone_next) }}%{% endif %}</td>
-      <td class="gone {% if r.gone_after >= 0.7 %}hi{% elif r.gone_after <= 0.3 %}lo{% endif %}" data-v="{{ r.gone_after }}">{{ '%.0f'|format(100 * r.gone_after) }}%</td>
+      {% if r.gone_next is none %}<td data-v="-1"></td><td data-v="-1"></td>{% else %}<td class="gone {% if r.gone_next >= 0.5 %}hi{% endif %}" data-v="{{ r.gone_next }}">{% if st.mine %}<span class="muted">—</span>{% else %}{{ '%.0f'|format(100 * r.gone_next) }}%{% endif %}</td>
+      <td class="gone {% if r.gone_after >= 0.7 %}hi{% elif r.gone_after <= 0.3 %}lo{% endif %}" data-v="{{ r.gone_after }}">{{ '%.0f'|format(100 * r.gone_after) }}%</td>{% endif %}
     </tr>{% endfor %}
     </tbody></table></div>
   </div>

@@ -16,6 +16,7 @@ The draft board over a sport's Room: what a desk's Draft view (ivan.web.drafts) 
     mock(session, slate, seat, contest)      a whole draft against the pick model, my seat taking the board's first every time
     set_list(slate, text)                    the room's list (DraftKings' ADP) pasted in: what the other drafters pick from
     set_games(session, slate, draft_id, games)   the games this draft is over (None: every game of the pool)
+    set_values(slate, draft_id, on)                   the draft's values off (picks only, at once) or on
     set_sims(slate, draft_id, rollouts, candidates)   how much this draft's board computes at every pick (None: the config's)
     set_news(session, slate, draft_id, before, moves)   the share of the contest's pods that drafted before the news, and
                                              where the news puts a player on the list for the pods still to draft
@@ -158,7 +159,7 @@ class Board:
             if any(p["player"] == key for p in rec["picks"]):
                 raise ValueError(f"{shown} is already taken in draft {draft_id}")
             seat = sp.seat_of_pick(k)
-            if seat == int(rec["seat"]) - 1:                          # my pick: keep what the board said
+            if seat == int(rec["seat"]) - 1 and rec.get("values", True) is not False:   # my pick: keep what the board said (nothing with the values off)
                 try:
                     st = self.state(session, slate, rec, pool=pool)
                     rec.setdefault("boards", {})[str(k)] = [dict(player=r["key"], ev=r["ev"], gap=r["gap"], gone_after=r["gone_after"], lst=r["lst"])
@@ -300,6 +301,15 @@ class Board:
             rec["sims"] = own
             return R.save(self.dir(slate), rec)
 
+    def set_values(self, slate, draft_id: int, on: bool) -> dict:
+        """Turn this draft's values off or on. Off: the board records picks and shows the room (the grid, the teams, the
+        table in the list's order with my turns) and computes no dollars and no gone chances, so every pick comes back at
+        once; on: the values of the board as it stands."""
+        with self.LOCK:
+            rec = self.record(slate, draft_id)
+            rec["values"] = bool(on)
+            return R.save(self.dir(slate), rec)
+
     def book_of(self, session, slate, rec: dict, sp: D.DraftSpec, worlds: int, pool: Optional[D.Pool] = None) -> dict:
         """My finished teams of the slate's other drafts as one book: pay [W] what they are paid in each world together (each
         against its own contest's field), best [W] what the best paid of them is paid in each world (the worlds already
@@ -340,6 +350,7 @@ class Board:
                      values (sims.candidates: the next off the list that my roster can seat); the rest have ev None. In
                      the list's order a row's turn {pick, n} says one of my turns falls above it: the room makes n picks
                      before my pick `pick`, so straight down the list the n rows above are gone by then (turns: the same)
+            valued   False when this draft's values are off (set_values): no row has dollars, gone_next and gone_after are None
             sims     {rollouts, candidates, own (set on this draft), default (the config's), limits} key, name, team, opp, pos, status, pub_source, ours, pub, lst (his place on the room's list),
                      now (his place for the pods still to draft, when the news moved it; None: off it), adp (the mean pick in
                      the simulated pods), drafted (the share of pods he goes in), own (the share of the contest's teams that
@@ -455,11 +466,15 @@ class Board:
         seed = seed_for(f"draft/rank/{room.key(slate)}/{rec['id']}/{k}", default=(room.seed(slate) * 1000 + int(rec["id"])) * 100 + k)
         sims = self.sims_of(rec)
         out["sims"] = dict(sims, default=dict(rollouts=int(st["rollouts"]), candidates=int(st["candidates"])), limits=self.SIMS)
-        rank = D.rank_candidates(sp, pool, picks, my, fld, np.random.default_rng(seed), n_cand=sims["candidates"], rollouts=sims["rollouts"])
+        out["valued"] = rec.get("values", True) is not False          # off (set_values): picks are recorded, nothing is valued
+        if out["valued"]:
+            rank = D.rank_candidates(sp, pool, picks, my, fld, np.random.default_rng(seed), n_cand=sims["candidates"], rollouts=sims["rollouts"])
+        else:
+            rank = dict(at=D.next_pick_of(sp, my, k), cand=np.zeros(0, dtype=np.int64), gone_next=None, gone_after=None)
         bank = room.bankroll()
         book_val = None
         out["book"] = None
-        bk = self.book_of(session, slate, rec, sp, pool.S.shape[0], pool=pool)
+        bk = self.book_of(session, slate, rec, sp, pool.S.shape[0], pool=pool) if out["valued"] else dict(n=0, fees=0.0, pay=np.zeros(0), best=np.zeros(0), pay_even=np.zeros(0), best_even=np.zeros(0))
         # coverage: my finished teams of the slate's other drafts, paid in the same worlds this draft is valued in
         held: Dict[str, int] = {}                                     # my teams of those drafts each player is on (finished or not)
         for other in self.records(slate):
@@ -493,7 +508,7 @@ class Board:
         can = D.legal(sp, pool, picks, my) if rank["at"] is not None else np.zeros(len(pool), dtype=bool)
         my_games = {_game(pool.meta[i]) for i in my_idx}
         # his ceiling beside my team's: what the players I hold score together on his big nights, over what they score on all
-        with_mine = D.big_nights(pool.S, pool.S[:, my_idx].sum(1).astype(np.float64), float(st.get("big_night") or 0.1)) if my_idx else None
+        with_mine = D.big_nights(pool.S, pool.S[:, my_idx].sum(1).astype(np.float64), float(st.get("big_night") or 0.1)) if my_idx and out["valued"] else None
         rows = []
         for i in range(len(pool)):
             if i in taken:
@@ -513,7 +528,7 @@ class Board:
                              ev=val("even"), real=val("ev"), gap=gap, gap_se=se, close=bool(j is not None and gap is not None and abs(gap) <= 2.0 * (se or 0.0) + 1e-9),
                              cash=val("cash"), top=val("top"), win=val("win"), first=val("first"), mean=val("mean"),
                              with_mine=None if with_mine is None else float(with_mine[i]),
-                             gone_next=float(rank["gone_next"][i]), gone_after=float(rank["gone_after"][i]), legal=bool(can[i]), stack=_game(m) in my_games))
+                             gone_next=None if rank["gone_next"] is None else float(rank["gone_next"][i]), gone_after=None if rank["gone_after"] is None else float(rank["gone_after"][i]), legal=bool(can[i]), stack=_game(m) in my_games))
         valued = [r for r in rows if r["ev"] is not None]
         for r in rows:
             r["best"] = False

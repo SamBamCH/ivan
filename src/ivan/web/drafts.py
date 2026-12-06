@@ -19,6 +19,7 @@ every action is the Board's, the same functions scripts/<sport>/draft.py calls (
                                  neither clears it
     POST <base>/{id}/games       the games this draft is over (the checked ones)                       draft.py games ID KEYS
     POST <base>/{id}/news        the share of pods that drafted before the news, one list move         draft.py news ID --before S --move P=POS
+    POST <base>/{id}/values      on=0: the board only records picks; on=1: the values again            draft.py values ID off|on
     POST <base>/{id}/sims        this draft's candidates and rollouts (both empty: the config's)       draft.py sims ID --rollouts N --candidates N
 
 A sport gives install(): slate_of(request) (the slate the request is about, or an HTTPException), render(request, template,
@@ -230,6 +231,17 @@ def install(router, board: Board, *, base: str = "/draft", slate_of: Callable[[R
                 moves[drop.strip()] = None
             with room.session(slate) as session:
                 board.set_news(session, slate, draft_id, before=share, moves=moves or None)
+        except ValueError as e:
+            err = str(e)
+        return board_part(request, slate, draft_id, err)
+
+    @router.post(base + "/{draft_id}/values", response_class=HTMLResponse)
+    def draft_values(request: Request, draft_id: int, on: str = Form("1")):
+        """This draft's values off (the board only records picks) or on."""
+        slate = slate_of(request)
+        err = None
+        try:
+            board.set_values(slate, draft_id, on.strip() not in ("0", "off", ""))
         except ValueError as e:
             err = str(e)
         return board_part(request, slate, draft_id, err)

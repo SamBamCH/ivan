@@ -128,6 +128,7 @@ worlds (a few seconds). A slate that is not the working one opens on the pool ke
 | **The room's list (ADP)**: upload the csv (its position column is the room's position for each player) or paste; empty clears | `POST /draft/list` | `draft.py adp FILE`, `draft.py adp --clear` |
 | the games checkboxes of a draft | `POST /draft/<id>/games` | `draft.py games ID KEYS` |
 | the news row (share drafted before, a player's place now) | `POST /draft/<id>/news` | `draft.py news ID --before S --move PLAYER=POSITION` |
+| **Values off** / **Values on** (beside the search box): off, the board only records picks (the grid, the teams, the table in ADP order with my turns; no dollars, no gone chances), so a click comes back at once; on computes the board as it stands. Kept on the draft | `POST /draft/<id>/values` (`on` 0 or 1) | `draft.py values ID off` / `on` |
 | the **Sims** row (this draft's candidates and rollouts; empty: the config's) | `POST /draft/<id>/sims` | `draft.py sims ID --rollouts N --candidates N` (`--reset`) |
 | the board; the drafts and exposure table (read again after every pick) | `GET /draft/<id>/board`, `GET /draft/exposure` | `draft.py board ID`, `draft.py exposure`, `draft.py list` |
 

@@ -116,6 +116,7 @@ python scripts/nfl/draft.py list | exposure | delete 2
 python scripts/nfl/draft.py adp DkPreDraftRankings.csv        # the room's list ("-": stdin; --clear)
 python scripts/nfl/draft.py games 2 ATL-DET BUF-NE            # draft 2 is over these games only (--show lists them)
 python scripts/nfl/draft.py news 2 --before 0.6 --move "burrow=out"
+python scripts/nfl/draft.py values 2 off    # record picks only, nothing computed; `values 2 on` when I want the values
 python scripts/nfl/draft.py sims 2 --candidates 60 --rollouts 48   # this draft's board values 60 players a pick (--reset: the config's)
 python scripts/nfl/draft.py sim --seat 3 --entries 4704 --fee 5 --payouts "1:2500, 2:1000, 3-5:300"   # a mock draft; nothing is written
 python scripts/nfl/draft.py fit [--dry]                       # tau from the recorded drafts
